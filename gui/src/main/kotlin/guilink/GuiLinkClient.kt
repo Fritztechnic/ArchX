@@ -1,6 +1,7 @@
 package archx.gui.guilink
 
 import java.net.Socket
+import kotlin.concurrent.thread
 
 /**
  * Verbindung der GUI zum Master (TCP 127.0.0.1, Rahmenformat siehe [FrameCodec]).
@@ -51,7 +52,17 @@ class GuiLinkClient(
     /** @throws IllegalStateException wenn schon gestartet oder geschlossen. */
     fun start() {
         // TODO: Zustand unter lock prüfen und started = true setzen, Daemon-Thread für run() starten.
-        TODO("GuiLinkClient.start")
+        synchronized(lock) {
+            check(!started) { "Already started" }
+            check(!closed) { "Already closed" }
+
+            started = true
+
+            worker = Thread(::run).apply {
+                isDaemon = true
+                start()
+            }
+        }
     }
 
     /**
@@ -62,12 +73,36 @@ class GuiLinkClient(
     fun sendCommand(command: GuiCommand): Boolean {
         // TODO: unter lock: closed -> ISE; !connected -> return false; sonst in pending ablegen
         //       (gleicher Schlüssel ersetzt den alten Eintrag), lock.notifyAll(), return true.
-        TODO("GuiLinkClient.sendCommand")
+
+        synchronized(lock) {
+            check(!closed) { "Already closed" }
+
+            if(!connected) {
+                return false
+            }
+
+            pending[Pair(port, host)] = command
+
+            lock.notifyAll()
+            return true
+        }
+
+
     }
 
     override fun close() {
         // TODO: Idempotent, darf nicht werfen. closed = true, socket?.close() (weckt blockierte
         //       Reads/Writes/connect), lock.notifyAll(), Thread mit Zeitlimit joinen (z. B. 2 s).
+
+        synchronized(lock) {
+            if (closed) {
+                return
+            }
+            closed = true
+            lock.notifyAll()
+        }
+        runCatching { socket?.close() }
+        worker?.join(2000)
     }
 
     private fun run() {

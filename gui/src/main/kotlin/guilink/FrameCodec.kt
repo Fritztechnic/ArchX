@@ -13,7 +13,30 @@ object FrameCodec {
      * @throws IllegalArgumentException bei leerer Payload oder mehr als [MAX_PAYLOAD_SIZE] Bytes.
      */
     fun encode(payload: ByteArray): ByteArray {
-        // TODO: Aus master/src/main/kotlin/dmxlink/FrameCodec.kt übernehmen (Package anpassen).
-        TODO("FrameCodec.encode")
+        require(payload.size in 1..MAX_PAYLOAD_SIZE){
+            "payload size must be between 1 and $MAX_PAYLOAD_SIZE"
+        }
+
+        val frame = ByteArray(HEADER_SIZE + payload.size)
+
+        for (i in 0 until HEADER_SIZE) {
+            frame[i] = ((payload.size shr (8*i)) and  0xFF).toByte()
+        }
+
+        payload.copyInto(frame, HEADER_SIZE)
+
+        return frame
     }
+
+    fun payloadLength(header: ByteArray): Int {
+        require(header.size >= HEADER_SIZE) {
+            "header must contain at least $HEADER_SIZE bytes"
+        }
+
+        return (header[0].toInt() and 0xFF) or
+                ((header[1].toInt() and 0xFF) shl 8) or
+                ((header[2].toInt() and 0xFF) shl 16) or
+                ((header[3].toInt() and 0xFF) shl 24)
+    }
+
 }

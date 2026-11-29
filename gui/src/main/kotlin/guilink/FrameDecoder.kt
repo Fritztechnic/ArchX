@@ -1,5 +1,7 @@
 package archx.gui.guilink
 
+import java.io.ByteArrayOutputStream
+
 /**
  * Setzt aus einem TCP-Datenstrom wieder Rahmen zusammen (Gegenstück zu [FrameCodec.encode]).
  * TCP liefert Bytes in beliebigen Stücken: ein Rahmen kann auf mehrere [feed]-Aufrufe verteilt sein,
@@ -16,21 +18,106 @@ class FrameDecoder {
     // TODO: Zustand (Vorschlag: Header-Puffer + Zähler, erwartete Länge, ByteArrayOutputStream
     //       oder ByteArray + Position für den Payload, failed-Flag).
 
+    private val headerBuffer = ByteArray(FrameCodec.HEADER_SIZE)
+
+    private var headerBytesReceived = 0
+
+    private var expectedPayloadSize = 0
+
+    private var payloadBuffer = ByteArrayOutputStream()
+
+    private var hasFailed = false
+
+
+
     /** true nach einem Protokollfehler. */
-    val failed: Boolean get() = TODO("FrameDecoder.failed")
+    val failed: Boolean get() = this.hasFailed
 
     /** Bytes eines angefangenen, noch unvollständigen Rahmens, Header eingerechnet. 0 an einer Rahmengrenze. */
-    val bufferedBytes: Int get() = TODO("FrameDecoder.bufferedBytes")
+    val bufferedBytes: Int get() = headerBytesReceived + payloadBuffer.size()
 
     /** Verarbeitet `data[offset until offset + length]` und liefert die dabei fertig gewordenen Payloads. */
     fun feed(data: ByteArray, offset: Int = 0, length: Int = data.size - offset): List<ByteArray> {
         // TODO: Zwei Zustände: Header sammeln / Payload sammeln, Schleife über die Eingabe.
         //       Gleiche Logik wie FrameDecoder::feed in native/dmx/link/frame_codec.cpp.
-        TODO("FrameDecoder.feed")
+        if(failed){
+            return emptyList()
+        }
+
+        require(offset >= 0) { "offset must be non-negative but was $offset" }
+
+        require(length >= 0) { "length must be non-negative but was $length" }
+
+        require(offset + length <= data.size) { "offset + length out of bounds $offset" }
+
+
+
+
+
+        val completedPayloads = mutableListOf<ByteArray>()
+
+        var position = offset
+
+        val end = offset + length
+
+        while (position < end) {
+            if (headerBytesReceived < FrameCodec.HEADER_SIZE) {
+                val remainingHeaderBytes = FrameCodec.HEADER_SIZE - headerBytesReceived
+                val availibleInputBytes = end - position
+                val bytesToCopy = minOf(remainingHeaderBytes, availibleInputBytes)
+
+                System.arraycopy(data, position, headerBuffer, headerBytesReceived, bytesToCopy)
+
+                headerBytesReceived += bytesToCopy
+                position += bytesToCopy
+
+                if (headerBytesReceived < FrameCodec.HEADER_SIZE) {
+                    break
+                }
+
+                expectedPayloadSize = FrameCodec.payloadLength(headerBuffer)
+
+                if (expectedPayloadSize <= 0 || expectedPayloadSize > FrameCodec.MAX_PAYLOAD_SIZE) {
+                    hasFailed = true
+                    break
+                }
+            }
+
+
+
+
+
+            val remainingPayloadBytes = expectedPayloadSize - payloadBuffer.size()
+            val availibleInputBytes = end - position
+            val bytesToCopy = minOf(remainingPayloadBytes, availibleInputBytes)
+
+            if (bytesToCopy < 0) {
+                hasFailed = true
+                break
+            }
+
+
+            payloadBuffer.write(data, position, bytesToCopy)
+            position += bytesToCopy
+
+            if (payloadBuffer.size() == expectedPayloadSize) {
+                completedPayloads.add(payloadBuffer.toByteArray())
+
+                payloadBuffer.reset()
+                headerBytesReceived = 0
+                expectedPayloadSize = 0
+            }
+        }
+
+        return completedPayloads
+
     }
 
     /** Verwirft angefangene Daten und den Fehlerzustand (neue Verbindung). */
     fun reset() {
-        TODO("FrameDecoder.reset")
+        headerBytesReceived = 0
+        payloadBuffer.reset()
+        expectedPayloadSize = 0
+        hasFailed = false
     }
 }
