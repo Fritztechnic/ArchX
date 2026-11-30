@@ -1,7 +1,11 @@
 package archx.gui.guilink
 
+import java.io.IOException
+import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
+import kotlin.collections.emptyList
 
 /**
  * Verbindung der GUI zum Master (TCP 127.0.0.1, Rahmenformat siehe [FrameCodec]).
@@ -81,7 +85,11 @@ class GuiLinkClient(
                 return false
             }
 
-            pending[Pair(port, host)] = command
+            val key = when(command) {
+                is GuiCommand.SetValue -> Pair(command.patchId, command.attribute)
+            }
+
+            pending[key] = command
 
             lock.notifyAll()
             return true
@@ -119,5 +127,133 @@ class GuiLinkClient(
         //   5. Pause bis zum Zeitpunkt (deadline), nicht bis zum nächsten notifyAll:
         //      sendCommand weckt sonst jedes Mal die Wartezeit auf (siehe DmxLinkClient.waitReconnectDelay).
         // Falle: nie unter dem lock schreiben, lesen oder den Listener aufrufen.
+
+        while(!isClosed()){
+            val s = Socket();
+            var wasConnected = false
+
+            try {
+
+                synchronized(lock) {
+
+                    if(closed) {
+                        s.close();
+                        return;
+                    }
+                    socket = s
+                }
+
+                s.connect(InetSocketAddress(host, port), 5000)
+
+                synchronized(lock) {
+                    if(closed) {
+                        s.close();
+                        return;
+                    }
+
+                    connected = true
+                }
+
+                wasConnected = true
+
+                try {
+                    listener.onConnected()
+                }catch (_: Throwable) {}
+
+                val peerGone = AtomicBoolean(false)
+                startReaderThreads(s, peerGone)
+
+                val out = s.getOutputStream()
+                while (!isClosed() && !peerGone.get()){
+                    val batch: List<GuiCommand> = synchronized(lock){
+                      while (!closed && !peerGone.get() && pending.isEmpty()){
+                          lock.wait()
+                      }
+                        if (closed|| peerGone.get()){
+                            emptyList()
+                        }
+                        else{
+                            pending.values.toList().also { pending.clear() }
+                        }
+
+                    }
+
+                    if (!batch.isEmpty()){
+                        for (cmd in batch){
+                            val frame = FrameCodec.encode(serialize(cmd))
+                            out.write(frame)
+                        }
+                        out.flush()
+                    }
+                }
+            }catch (_: IOException){}
+            finally {
+
+                val notifyDisconect: Boolean
+                synchronized(lock) {
+                    connected = false
+                    socket = null
+                    pending.clear()
+                    notifyDisconect = wasConnected  && !closed
+                }
+
+                try {
+                    s.close()
+                }catch (_: IOException){}
+
+                if (notifyDisconect) {
+                    try {
+                        listener.onDisconnected()
+                    }catch (_: Throwable){}
+                }
+            }
+
+            if (!isClosed()){
+                waitReconnectDelay()
+            }
+
+        }
+
+    }
+
+    private fun isClosed(): Boolean = synchronized(lock) { closed }
+
+    private fun waitReconnectDelay() {
+        val deadline = System.nanoTime() + reconnectDelayMs * 1_000_000
+        synchronized(lock) {
+            while (!closed) {
+                val remainingMs = (deadline - System.nanoTime()) / 1_000_000
+                if (remainingMs <= 0) break
+                lock.wait(remainingMs)
+            }
+        }
+    }
+
+    private fun startReaderThreads(s: Socket, peerGone: AtomicBoolean) {
+        thread(isDaemon = true, name = "gui-link-reader") {
+            val decoder = FrameDecoder()
+            val buffer = ByteArray(4096)
+            try {
+                val input = s.getInputStream()
+                while(!isClosed() && !peerGone.get()) {
+                    val bytesRead = input.read(buffer)
+                    if (bytesRead == -1) break
+
+                    val payloads = decoder.feed(buffer, 0, bytesRead)
+
+                    for (payload in payloads) {
+                        val event = parse(payload)?: continue
+                        try {
+                            listener.onEvent(event)
+                        }catch (_: Throwable) {}
+                    }
+                    if (decoder.failed) break
+                }
+            }catch (_: IOException){}
+            finally {
+                peerGone.set(true)
+                synchronized(lock) { lock.notifyAll() }
+            }
+        }
     }
 }

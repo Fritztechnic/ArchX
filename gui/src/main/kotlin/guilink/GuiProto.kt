@@ -1,5 +1,11 @@
 package archx.gui.guilink
 
+import archx.guilink.proto.GuiToMaster
+import archx.guilink.proto.MasterToGui
+import archx.guilink.proto.guiToMaster
+import archx.guilink.proto.setValue
+import com.google.protobuf.InvalidProtocolBufferException
+
 /**
  * Übersetzt zwischen den Datenklassen aus GuiMessages.kt und schema/gui_link.proto.
  *
@@ -14,7 +20,17 @@ object GuiProto {
      */
     fun serialize(command: GuiCommand): ByteArray {
         // TODO: when (command) { is GuiCommand.SetValue -> GuiToMaster ... setValue { ... } }
-        TODO("GuiProto.serialize")
+       var out =  when (command) {
+           is GuiCommand.SetValue -> guiToMaster{
+               setValue = setValue {
+                   patchId = command.patchId
+                   attribute = command.attribute
+                   value = command.value
+               }
+           }
+       }.toByteArray()
+
+        return out
     }
 
     /**
@@ -26,6 +42,38 @@ object GuiProto {
     fun parse(payload: ByteArray): MasterEvent? {
         // TODO: MasterToGui.parseFrom(payload) in try/catch (InvalidProtocolBufferException -> null);
         //       dann msgCase auswerten (SHOW_VIEW, VALUE_CHANGED, MSG_NOT_SET -> null).
-        TODO("GuiProto.parse")
+        val proto = try {
+            MasterToGui.parseFrom(payload)
+        }catch(_: InvalidProtocolBufferException){
+            return null
+        }
+
+        return when(proto.msgCase) {
+            MasterToGui.MsgCase.SHOW_VIEW -> {
+                val fixtures = proto.showView.fixturesList.map { f ->
+                    FixtureView(
+                        patchId = f.patchId,
+                        name = f.name,
+                        universe = f.universe,
+                        address = f.address,
+                        attributes = f.attributesList.map { a ->
+                            AttributeView(name = a.name, value = a.value)
+                        },
+                    )
+                }
+                MasterEvent.ShowView(fixtures)
+            }
+
+            MasterToGui.MsgCase.VALUE_CHANGED -> {
+                val vc = proto.valueChanged
+                MasterEvent.ValueChanged(
+                    patchId = vc.patchId,
+                    attribute = vc.attribute,
+                    value = vc.value,
+                )
+            }
+
+            MasterToGui.MsgCase.MSG_NOT_SET, null -> null
+        }
     }
 }
