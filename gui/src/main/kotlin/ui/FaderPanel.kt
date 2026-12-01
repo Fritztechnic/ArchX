@@ -1,6 +1,15 @@
 package archx.gui.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -22,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +48,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -60,10 +74,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.FaderPanelModel
+import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
 private val Bg = Color(0xFF0D0E10)
-private val Bar = Color(0xFF121316)
 private val Strip = Color(0xFF16181C)
 private val Inset = Color(0xFF0F1012)
 private val Line = Color(0xFF24272D)
@@ -72,7 +86,7 @@ private val TextHi = Color(0xFFE7E9EC)
 private val TextMid = Color(0xFFA2A7AF)
 private val TextLo = Color(0xFF6C717A)
 private val Accent = Color(0xFFD93A3A)
-private val Ok = Color(0xFF3FBF7F)
+private val Brand = Color(0xFF38B6FF)
 
 private const val ChromeHeight = 210
 
@@ -84,11 +98,10 @@ fun FaderPanel(model: FaderPanelModel, version: Int) {
         fixtures.flatMap { f -> f.attributes.map { (f.patchId to it.name) to (model.valueOf(f.patchId, it.name) ?: 0f) } }.toMap()
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        TopBar(connected, fixtures.size)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (fixtures.isEmpty()) {
-                EmptyState(connected)
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        Crossfade(targetState = connected && fixtures.isNotEmpty(), animationSpec = tween(400)) { ready ->
+            if (!ready) {
+                LoadingScreen(connected)
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val faderHeight = (maxHeight - ChromeHeight.dp).coerceIn(160.dp, 520.dp)
@@ -150,47 +163,60 @@ fun FaderPanel(model: FaderPanelModel, version: Int) {
 }
 
 @Composable
-private fun TopBar(connected: Boolean, fixtureCount: Int) {
-    Column(Modifier.fillMaxWidth().background(Bar)) {
-        Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("ARCHX", color = TextHi, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(16.dp).background(LineStrong))
-            Text("Fader", color = TextMid, fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            if (fixtureCount > 0) {
-                Text(
-                    if (fixtureCount == 1) "1 Fixture" else "$fixtureCount Fixtures",
-                    color = TextLo,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(end = 16.dp),
+private fun LoadingScreen(connected: Boolean) {
+    val logo = remember { ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
+    val t = rememberInfiniteTransition()
+    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)))
+    val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse))
+    val dots by t.animateFloat(0f, 4f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val c = center
+                val r = size.minDimension / 2 - 6.dp.toPx()
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(Brand.copy(alpha = 0.16f + 0.14f * pulse), Color.Transparent),
+                        center = c,
+                        radius = size.minDimension / 2,
+                    ),
+                    radius = size.minDimension / 2,
                 )
+                drawCircle(Line, radius = r, style = Stroke(1.dp.toPx()))
+                rotate(angle, c) {
+                    drawArc(
+                        Brush.sweepGradient(
+                            0f to Color.Transparent,
+                            0.55f to Color.Transparent,
+                            1f to Brand,
+                            center = c,
+                        ),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(c.x - r, c.y - r),
+                        size = Size(r * 2, r * 2),
+                        style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
             }
-            Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Ok else Accent))
-            Text(
-                if (connected) "Verbunden" else "Getrennt",
-                color = TextMid,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 8.dp),
+            Image(
+                logo,
+                contentDescription = "ArchX",
+                modifier = Modifier.size(150.dp).graphicsLayer {
+                    val s = 1f + 0.015f * pulse
+                    scaleX = s
+                    scaleY = s
+                },
             )
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-    }
-}
-
-@Composable
-private fun EmptyState(connected: Boolean) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            if (connected) "Warte auf Show vom Master" else "Keine Verbindung zum Master",
-            color = TextMid,
-            fontSize = 14.sp,
-        )
-        Text(
-            if (connected) "Sobald der Master eine Show schickt, erscheinen hier die Fader." else "Es wird automatisch neu verbunden.",
-            color = TextLo,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        Spacer(Modifier.height(28.dp))
+        val status = if (connected) "Warte auf Show" else "Verbinde mit Master"
+        Row(Modifier.semantics { contentDescription = status }) {
+            Text(status, color = TextMid, fontSize = 14.sp, letterSpacing = 0.5.sp)
+            Text(".".repeat(dots.toInt()), color = TextMid, fontSize = 14.sp, modifier = Modifier.width(18.dp))
+        }
     }
 }
 
