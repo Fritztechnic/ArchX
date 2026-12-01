@@ -1,0 +1,189 @@
+package archx.master.guilink
+
+import archx.guilink.proto.GuiToMaster
+import archx.guilink.proto.SetValue
+import archx.master.dmxlink.OutputLink
+import dev.archx.master.ValueEngine
+import dev.archx.schema.Attribute
+import org.junit.jupiter.api.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import archx.master.guilink.GuiTestShows as S
+
+public class RecordingOutput : OutputLink {
+    val frames = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
+    override fun sendFrame(universe: Int, data: ByteArray) {
+        frames += universe to data.copyOf()
+    }
+}
+
+private fun cmd(patch: Int, attr: String, value: Float): GuiToMaster =
+    GuiToMaster.newBuilder().setSetValue(SetValue.newBuilder().setPatchId(patch).setAttribute(attr).setValue(value)).build()
+
+private fun near(expected: Float, actual: Float) = assertTrue(abs(expected - actual) < 1e-6f, "erwartet $expected, war $actual")
+
+class GuiBridgeTest {
+    private val out = RecordingOutput()
+
+    /** Patch 1: RGBD @ Universum 1/1, Patch 2: RGB @ Universum 2/10, Patch 3: PanTilt @ Universum 2/20. */
+    private fun bridge(vararg extra: S.PatchSpec): GuiBridge {
+        val show = S.show(
+            S.PatchSpec("A", S.rgbDimmer, 1, 1),
+            S.PatchSpec("B", S.rgb, 2, 10),
+            S.PatchSpec("Kopf", S.panTilt, 2, 20),
+            *extra,
+        )
+        return GuiBridge(ValueEngine(show), out)
+    }
+
+    private fun byteAt(frame: ByteArray, index: Int) = frame[index].toInt() and 0xFF
+
+    // ------------------------------------------------------------ Befehle -> Engine -> Ausgabe
+
+    @Test
+    fun linkUniverseIsShowUniverseMinusOne() {
+        assertEquals(0, linkUniverseOf(1))
+        assertEquals(1, linkUniverseOf(2))
+    }
+
+    @Test
+    fun aCommandSendsExactlyOneFrameForTheUniverseOfThatPatch() {
+        val b = bridge()
+        b.onCommand(cmd(1, "Red", 1f))
+        assertEquals(1, out.frames.size)
+        assertEquals(0, out.frames[0].first)                    // Show-Universum 1 -> Leitung 0
+        assertEquals(512, out.frames[0].second.size)
+        assertEquals(255, byteAt(out.frames[0].second, 1))      // Rot liegt bei Adresse 1 + Offset 2
+        assertEquals(0, byteAt(out.frames[0].second, 0))        // Dimmer unberührt
+        assertEquals(1L, b.stats.commandsApplied)
+    }
+
+    @Test
+    fun theFrameContainsTheOtherPatchesOfThatUniverseToo() {
+        val b = bridge()
+        b.onCommand(cmd(2, "Blue", 1f))                         // Patch 2 @ Universum 2, Adresse 10
+        b.onCommand(cmd(3, "Dimmer", 1f))                       // Patch 3 @ Universum 2, Adresse 20
+        val last = out.frames.last()
+        assertEquals(1, last.first)
+        assertEquals(255, byteAt(last.second, 9 + 2))           // Blau von Patch 2 ist noch gesetzt
+        assertEquals(255, byteAt(last.second, 19 + 4))          // Dimmer von Patch 3 (Offset 5)
+        assertEquals(128, byteAt(last.second, 19))              // Pan-Standard (Mitte) aus dem Fixture-Typ
+    }
+
+    @Test
+    fun valuesAreClampedBeforeTheyReachTheEngine() {
+        val b = bridge()
+        b.onCommand(cmd(1, "Red", 1.5f))
+        assertEquals(255, byteAt(out.frames.last().second, 1))
+        b.onCommand(cmd(1, "Red", -3f))
+        assertEquals(0, byteAt(out.frames.last().second, 1))
+        near(0f, b.initialView().showView.fixturesList[0].attributesList.first { it.name == "Red" }.value)
+    }
+
+    @Test
+    fun virtualDimmerScalesTheColorsOfThatPatch() {
+        val show = S.show(S.PatchSpec("V", S.rgb, 1, 1, vDimmer = true))
+        val b = GuiBridge(ValueEngine(show), out)
+        b.onCommand(cmd(1, "Red", 1f))
+        assertEquals(0, byteAt(out.frames.last().second, 0))     // Virtual Dimmer noch ohne Wert -> dunkel
+        b.onCommand(cmd(1, "Dimmer", 0.5f))
+        assertEquals(128, byteAt(out.frames.last().second, 0))   // 1.0 * 0.5 * 255 = 127.5 -> 128
+    }
+
+    @Test
+    fun otherSourcesInTheEngineAreMergedWithHtp() {
+        val engine = ValueEngine(S.show(S.PatchSpec("A", S.rgbDimmer, 1, 1)))
+        val b = GuiBridge(engine, out)
+        engine.setValue(99, 1, Attribute.ATTRIBUTE_INTENSITY, 0.8f)    // z. B. ein Pult
+        b.onCommand(cmd(1, "Dimmer", 0.5f))
+        assertEquals(204, byteAt(out.frames.last().second, 0))         // der höhere Wert gewinnt (HTP)
+    }
+
+    // ------------------------------------------------------------ ungültige Befehle
+
+    @Test
+    fun invalidCommandsAreCountedAndIgnoredWithoutOutputOrException() {
+        val b = bridge()
+        b.onCommand(cmd(99, "Red", 0.5f))                      // unbekannter Patch
+        b.onCommand(cmd(1, "Foo", 0.5f))                       // unbekannter Attributname
+        b.onCommand(cmd(1, "Pan", 0.5f))                       // Attribut ohne Kanal an diesem Patch
+        b.onCommand(cmd(1, "Red", Float.NaN))
+        b.onCommand(cmd(1, "Red", Float.POSITIVE_INFINITY))
+        b.onCommand(cmd(1, "Red", Float.NEGATIVE_INFINITY))
+        b.onCommand(GuiToMaster.getDefaultInstance())          // kein oneof gesetzt
+        assertEquals(0, out.frames.size)
+        assertEquals(7L, b.stats.commandsRejected)
+        assertEquals(0L, b.stats.commandsApplied)
+    }
+
+    @Test
+    fun patchesWithoutOutputAreRejected() {
+        val show = S.withRawPatch(S.show(S.PatchSpec("A", S.rgb, 1, 1)), id = 50, typeId = 1, universe = 0, address = 0)
+        val b = GuiBridge(ValueEngine(show), out)
+        b.onCommand(cmd(50, "Red", 1f))                        // Universum 0 -> Leitung -1: darf nie ausgegeben werden
+        assertEquals(0, out.frames.size)
+        assertEquals(1L, b.stats.commandsRejected)
+    }
+
+    @Test
+    fun aRejectedCommandDoesNotDisturbTheStateOfValidOnes() {
+        val b = bridge()
+        b.onCommand(cmd(1, "Red", 1f))
+        b.onCommand(cmd(1, "Foo", 1f))
+        b.onCommand(cmd(1, "Green", 1f))
+        assertEquals(2, out.frames.size)
+        assertEquals(255, byteAt(out.frames.last().second, 1))
+        assertEquals(255, byteAt(out.frames.last().second, 2))
+    }
+
+    // ------------------------------------------------------------ Sicht und Wahrheit des Masters
+
+    @Test
+    fun theInitialViewShowsDefaultsAndLastGuiValuesAfterEveryConnect() {
+        val b = bridge()
+        near(32768f / 65535f, b.initialView().showView.fixturesList[2].attributesList.first { it.name == "Pan" }.value)
+        b.onCommand(cmd(1, "Red", 0.25f))
+        repeat(2) {   // "neu verbinden": der Stand bleibt im Master
+            val a1 = b.initialView().showView.fixturesList[0].attributesList.first { it.name == "Red" }
+            near(0.25f, a1.value)
+        }
+    }
+
+    @Test
+    fun publishAllSendsOneFramePerUniverseAscendingWithDefaults() {
+        val b = bridge()
+        b.publishAll()
+        assertEquals(listOf(0, 1), out.frames.map { it.first })
+        assertEquals(128, byteAt(out.frames[1].second, 19))     // Pan-Mitte schon vor der ersten Bedienung
+        assertEquals(0L, b.stats.commandsApplied)
+    }
+
+    // ------------------------------------------------------------ Threads
+
+    @Test
+    fun concurrentCommandsLeaveAConsistentState() {
+        val b = bridge()
+        val errors = CopyOnWriteArrayList<Throwable>()
+        val attrs = listOf(1 to "Red", 1 to "Green", 2 to "Blue", 3 to "Dimmer")
+        val threads = attrs.map { (patch, name) ->
+            Thread {
+                try {
+                    repeat(2_000) { i -> b.onCommand(cmd(patch, name, (i % 100) / 100f)) }
+                    b.onCommand(cmd(patch, name, 1f))
+                } catch (t: Throwable) {
+                    errors += t
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join(10_000) }
+        assertTrue(errors.isEmpty(), "Fehler: $errors")
+        val view = b.initialView().showView.fixturesList
+        near(1f, view[0].attributesList.first { it.name == "Red" }.value)
+        near(1f, view[0].attributesList.first { it.name == "Green" }.value)
+        near(1f, view[1].attributesList.first { it.name == "Blue" }.value)
+        near(1f, view[2].attributesList.first { it.name == "Dimmer" }.value)
+    }
+}

@@ -31,4 +31,16 @@ object FrameCodec {
 
         return frame
     }
+
+    fun payloadLength(header: ByteArray): Int {
+        require(header.size >= HEADER_SIZE) {
+            "header must contain at least ${HEADER_SIZE} bytes"
+        }
+
+        return (header[0].toInt() and 0xFF) or
+                ((header[1].toInt() and 0xFF) shl 8) or
+                ((header[2].toInt() and 0xFF) shl 16) or
+                ((header[3].toInt() and 0xFF) shl 24)
+    }
+
 }
