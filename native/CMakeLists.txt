@@ -6,7 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 enable_testing()
 
-find_package(Protobuf REQUIRED)
+set(protobuf_MODULE_COMPATIBLE ON)
+find_package(Protobuf CONFIG REQUIRED)
 find_package(nlohmann_json 3.2.0 REQUIRED)
 
 # --- Schema-Code (aus schema/*.proto), einmal gebaut und von allen Modulen genutzt ---
