@@ -1,26 +1,59 @@
 package archx.gui.ui
 
-import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.window.application
+import archx.gui.guilink.GuiCommand
+import archx.gui.guilink.GuiLinkClient
+import archx.gui.guilink.GuiLinkListener
+import archx.gui.guilink.MasterEvent
+import archx.gui.panel.FaderPanelModel
 
 /**
- * Einstiegspunkt der GUI. Von Hand getestet (Fenster), die Logik steckt in FaderPanelModel/GuiLinkClient.
- *
  * Aufruf z. B.: `./gradlew run --args="46100"` (Port des Masters bzw. von tools/fake_master.py).
  */
 fun main(args: Array<String>) = application {
     val port = args.firstOrNull()?.toIntOrNull() ?: 46100   // TODO: Standardport festlegen (ADR 0008)
+    var version by remember { mutableIntStateOf(0) }
 
-    // TODO: 1. val model = FaderPanelModel { patch, attr, value -> client.sendCommand(SetValue(...)) }
-    //       2. val client = GuiLinkClient(port, listener) mit einem GuiLinkListener, der
-    //          onConnected/onDisconnected -> model.setConnected, onEvent -> applyShowView bzw.
-    //          onRemoteValueChanged aufruft.
-    //       3. client.start(); beim Schließen des Fensters client.close() (DisposableEffect / onCloseRequest).
-    //       4. model.onChanged -> Compose-State hochzählen, damit die Oberfläche neu zeichnet.
-    //          Achtung: onChanged kommt aus dem Netzwerk-Thread; ein mutableStateOf darf von dort
-    //          beschrieben werden (Compose ist dafür gebaut), Fenster/Composables aber nicht anfassen.
-    Window(onCloseRequest = ::exitApplication, title = "ArchX GUI") {
-        FaderPanel()
+    val (model, client) = remember {
+        lateinit var c: GuiLinkClient
+        val m = FaderPanelModel { patch, attr, value -> c.sendCommand(GuiCommand.SetValue(patch, attr, value)) }
+        m.onChanged = { version++ }
+        c = GuiLinkClient(port, object : GuiLinkListener {
+            override fun onConnected() = m.setConnected(true)
+            override fun onDisconnected() = m.setConnected(false)
+            override fun onEvent(event: MasterEvent) {
+                when (event) {
+                    is MasterEvent.ShowView -> m.applyShowView(event.fixtures)
+                    is MasterEvent.ValueChanged -> m.onRemoteValueChanged(event.patchId, event.attribute, event.value)
+                }
+            }
+        })
+        m to c
+    }
+
+    DisposableEffect(client) {
+        client.start()
+        onDispose { client.close() }
+    }
+
+    Window(
+        onCloseRequest = ::exitApplication,
+        title = "ArchX",
+        state = rememberWindowState(size = DpSize(1200.dp, 760.dp)),
+    ) {
+        SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
+        MaterialTheme(colorScheme = darkColorScheme()) { FaderPanel(model, version) }
     }
 }
