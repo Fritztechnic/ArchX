@@ -1,6 +1,7 @@
 package archx.gui.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,6 @@ fun main(args: Array<String>) = application {
     }
 
     Window(onCloseRequest = ::exitApplication, title = "ArchX GUI") {
-        MaterialTheme { FaderPanel(model, version) }
+        MaterialTheme(colorScheme = darkColorScheme()) { FaderPanel(model, version) }
     }
 }
