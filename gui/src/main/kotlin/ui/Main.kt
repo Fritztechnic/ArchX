@@ -3,11 +3,15 @@ package archx.gui.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.window.application
 import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkClient
@@ -44,7 +48,12 @@ fun main(args: Array<String>) = application {
         onDispose { client.close() }
     }
 
-    Window(onCloseRequest = ::exitApplication, title = "ArchX GUI") {
+    Window(
+        onCloseRequest = ::exitApplication,
+        title = "ArchX",
+        state = rememberWindowState(size = DpSize(1200.dp, 760.dp)),
+    ) {
+        SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
         MaterialTheme(colorScheme = darkColorScheme()) { FaderPanel(model, version) }
     }
 }
