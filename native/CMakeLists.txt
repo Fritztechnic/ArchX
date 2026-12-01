@@ -3,10 +3,13 @@ project(archx_native CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(protobuf_MODULE_COMPATIBLE ON)
 
 enable_testing()
-
-find_package(Protobuf REQUIRED)
+find_package(Protobuf CONFIG QUIET)
+if(NOT TARGET protobuf::libprotobuf)
+    find_package(Protobuf REQUIRED)
+endif()
 find_package(nlohmann_json 3.2.0 REQUIRED)
 
 # --- Schema-Code (aus schema/*.proto), einmal gebaut und von allen Modulen genutzt ---
