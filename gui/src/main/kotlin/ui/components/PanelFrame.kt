@@ -5,8 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,7 +74,7 @@ fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composabl
         modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
             .border(1.dp, if (dragging) Palette.Brand else Palette.Line, shape),
     ) {
-        Row(
+        RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
             Modifier
                 .fillMaxWidth().height(38.dp)
                 .onGloballyPositioned { origin = it.positionInRoot() }
@@ -104,7 +102,7 @@ fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composabl
             }
             actions()
             if (chrome != null) PaneMenu(chrome)
-        }
+        } }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
         Box(Modifier.fillMaxSize()) { content() }
     }
@@ -119,42 +117,38 @@ private fun Grip() {
     }
 }
 
+private fun paneEntries(chrome: PaneChrome) = listOf(
+    MenuEntry.Title("Feld"),
+    MenuEntry.Item("Rechts teilen") { chrome.split(true) },
+    MenuEntry.Item("Unten teilen") { chrome.split(false) },
+    MenuEntry.Divider,
+    MenuEntry.Item(chrome.closeLabel, danger = true) { chrome.close() },
+)
+
 @Composable
 private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
+    ClickMenu(
+        entries = { chrome.modules.map { (id, name) -> MenuEntry.Item(name, checked = id == chrome.moduleId) { chrome.pick(id) } } },
+        modifier = modifier,
+    ) { open ->
         Row(
-            Modifier.clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable { open = true }.padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(title, color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("▾", color = Palette.TextLo, fontSize = 10.sp)
         }
-        DropdownMenu(open, { open = false }) {
-            for ((id, name) in chrome.modules) {
-                DropdownMenuItem(
-                    text = { Text(name, color = if (id == chrome.moduleId) Palette.Brand else Palette.TextHi, fontSize = 12.sp) },
-                    onClick = { open = false; chrome.pick(id) },
-                )
-            }
-        }
     }
 }
 
 @Composable
 private fun PaneMenu(chrome: PaneChrome) {
-    var open by remember { mutableStateOf(false) }
-    Box {
+    ClickMenu({ paneEntries(chrome) }) { open ->
         Box(
-            Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable { open = true },
+            Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
             contentAlignment = Alignment.Center,
         ) { Text("⋯", color = Palette.TextMid, fontSize = 15.sp) }
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(text = { Text("Rechts teilen", color = Palette.TextHi, fontSize = 12.sp) }, onClick = { open = false; chrome.split(true) })
-            DropdownMenuItem(text = { Text("Unten teilen", color = Palette.TextHi, fontSize = 12.sp) }, onClick = { open = false; chrome.split(false) })
-            DropdownMenuItem(text = { Text(chrome.closeLabel, color = Palette.Accent, fontSize = 12.sp) }, onClick = { open = false; chrome.close() })
-        }
     }
 }
 

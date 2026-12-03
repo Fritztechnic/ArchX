@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -37,7 +38,7 @@ import archx.gui.ui.theme.Palette
 
 /** Eintrag eines Rechtsklick-Menüs. */
 sealed interface MenuEntry {
-    class Item(val label: String, val hint: String? = null, val danger: Boolean = false, val enabled: Boolean = true, val onClick: () -> Unit) : MenuEntry
+    class Item(val label: String, val hint: String? = null, val danger: Boolean = false, val enabled: Boolean = true, val checked: Boolean = false, val onClick: () -> Unit) : MenuEntry
     class Title(val text: String) : MenuEntry
     data object Divider : MenuEntry
 }
@@ -83,6 +84,21 @@ fun RightClickMenu(
     }
 }
 
+/** Menü, das sich per Linksklick unter [content] öffnet. */
+@Composable
+fun ClickMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable (open: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var height by remember { mutableStateOf(0) }
+    Box(modifier.onSizeChanged { height = it.height }) {
+        content { open = true }
+        if (open) {
+            Popup(offset = IntOffset(0, height), onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                MenuSurface(entries()) { open = false }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
@@ -106,6 +122,7 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                 val color = when {
                     !e.enabled -> Palette.TextLo.copy(alpha = 0.5f)
                     e.danger -> Palette.Accent
+                    e.checked -> Palette.Brand
                     else -> Palette.TextHi
                 }
                 Row(
@@ -118,7 +135,8 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(e.label, color = color, fontSize = 12.sp)
+                    Text(e.label, color = color, fontSize = 12.sp, fontWeight = if (e.checked) FontWeight.SemiBold else FontWeight.Normal)
+                    if (e.checked) Text("✓", color = Palette.Brand, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp))
                     if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp))
                 }
             }

@@ -19,6 +19,7 @@ cd gui
 - `ui/Layout.kt`, `ui/LayoutCodec.kt` – Layouts als Baum, frei editierbar (Panel-Menü "⋯": teilen, schließen, Modul wählen; Tab doppelt klicken: umbenennen). Gespeichert in `~/.config/archx/gui-workspaces.txt`
 - Panels lassen sich an der Titelzeile greifen und per Drag & Drop umordnen: Mitte tauscht, an den Rändern wird geteilt (`ui/Dock.kt`)
 - Aktionen laufen über Rechtsklick (`components/ContextMenu.kt`, gemeinsame Auswahl-Einträge in `modules/Actions.kt`); Fixtures lassen sich so auf die Fader-Fläche legen (`panel/FaderBank.kt`)
+- Workspaces: Doppelklick benennt um, Rechtsklick auf den Tab (Duplizieren, Verschieben, Löschen), "+ Neu" bietet Vorlagen
 - `panel/` – reine Logik ohne UI (Auswahl, Kommandozeile, Farbmathe), mit Tests
 
 ## Neues Modul

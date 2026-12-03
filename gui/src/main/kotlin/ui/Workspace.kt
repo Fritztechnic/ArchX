@@ -67,6 +67,11 @@ import androidx.compose.ui.unit.sp
 import archx.gui.panel.FaderPanelModel
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import archx.gui.ui.components.ClickMenu
+import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.RightClickMenu
 import archx.gui.panel.FaderBank
 import archx.gui.panel.GroupStore
 import archx.gui.panel.SelectionModel
@@ -140,8 +145,21 @@ fun Workspace(
                 Row(Modifier.fillMaxSize()) {
                     Rail(
                         items.map { it.name }, idx, { active = it }, ctx.connected, modeLabel,
-                        onAdd = { items.add(WorkspaceDef("Workspace ${items.size + 1}", Layout.Leaf("fixtures"))); active = items.lastIndex },
+                        onAdd = { tpl ->
+                            var name = tpl.name
+                            var n = 2
+                            while (items.any { it.name == name }) name = "${tpl.name} ${n++}"
+                            items.add(tpl.copy(name = name)); active = items.lastIndex
+                        },
                         onRename = { i, n -> items[i] = items[i].copy(name = n.ifBlank { items[i].name }) },
+                        onDuplicate = { i ->
+                            items.add(i + 1, items[i].copy(name = "${items[i].name} Kopie")); active = i + 1
+                        },
+                        onMove = { i, d ->
+                            val j = i + d
+                            if (j in items.indices) { val t = items[i]; items[i] = items[j]; items[j] = t; active = j }
+                        },
+                        onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
                     Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -252,6 +270,7 @@ private fun LayoutHost(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Rail(
     names: List<String>,
@@ -259,8 +278,11 @@ private fun Rail(
     onSelect: (Int) -> Unit,
     connected: Boolean,
     modeLabel: String?,
-    onAdd: () -> Unit,
+    onAdd: (WorkspaceDef) -> Unit,
     onRename: (Int, String) -> Unit,
+    onDuplicate: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onDelete: (Int) -> Unit,
 ) {
     var editing by remember { mutableIntStateOf(-1) }
     Column(
@@ -282,13 +304,26 @@ private fun Rail(
         names.forEachIndexed { i, name ->
             val on = i == active
             val shape = RoundedCornerShape(8.dp)
-            Row(
+            RightClickMenu(
+                entries = {
+                    listOf(
+                        MenuEntry.Title(name),
+                        MenuEntry.Item("Umbenennen") { editing = i },
+                        MenuEntry.Item("Duplizieren") { onDuplicate(i) },
+                        MenuEntry.Divider,
+                        MenuEntry.Item("Nach oben", enabled = i > 0) { onMove(i, -1) },
+                        MenuEntry.Item("Nach unten", enabled = i < names.lastIndex) { onMove(i, 1) },
+                        MenuEntry.Divider,
+                        MenuEntry.Item("Löschen", danger = true, enabled = names.size > 1) { onDelete(i) },
+                    )
+                },
+            ) { Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
                     .hoverFill(if (on) Palette.Strip else Color.Transparent, if (on) Palette.Strip else Palette.Panel)
                     .semantics { role = Role.Tab; selected = on }
-                    .clickable { if (i == active) editing = i else onSelect(i) }
+                    .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -314,11 +349,16 @@ private fun Rail(
                     Text(name, color = if (on) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     if (i < 12) Text("F${i + 1}", color = Palette.TextLo, fontSize = 10.sp)
                 }
-            }
+            } }
         }
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Panel).clickable(onClick = onAdd).padding(horizontal = 10.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
+        ClickMenu({
+            listOf<MenuEntry>(MenuEntry.Title("Neuer Workspace"), MenuEntry.Item("Leer") { onAdd(WorkspaceDef("Workspace", Layout.Leaf("fixtures"))) }) +
+                DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
+        }) { open ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Panel).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
+        }
     }
 }
