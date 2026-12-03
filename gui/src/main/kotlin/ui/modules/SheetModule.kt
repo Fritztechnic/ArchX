@@ -106,7 +106,7 @@ object SheetModule : PanelModule {
                             items(rows, key = { it.patchId }) { f ->
                                 val on = f.patchId in sel
                                 val i = rows.indexOf(f)
-                                val base = if (on) Palette.Select.copy(alpha = 0.26f) else if (i % 2 == 1) Palette.Panel else Palette.Bg
+                                val base = if (on) Palette.Select.copy(alpha = 0.26f) else if (i % 2 == 1) Color.White.copy(alpha = 0.025f) else Color.Transparent
                                 val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
                                 Row(
                                     Modifier

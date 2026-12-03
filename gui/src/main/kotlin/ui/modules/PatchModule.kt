@@ -339,7 +339,7 @@ object PatchModule : PanelModule {
         val dens = LocalDensity.current
         var width by remember { mutableIntStateOf(0) }
         val patched = f.slot() != null
-        val base = if (on) Palette.Select.copy(alpha = 0.26f) else Palette.Bg
+        val base = if (on) Palette.Select.copy(alpha = 0.26f) else Color.Transparent
         val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
         val dim = if (patched) Palette.TextHi else Palette.TextLo
 

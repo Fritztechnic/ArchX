@@ -77,13 +77,13 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
         text = TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
     }
 
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height(44.dp)
             .clip(shape)
-            .background(Palette.Inset)
+            .background(Palette.Panel)
             .border(1.dp, Palette.Line, shape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

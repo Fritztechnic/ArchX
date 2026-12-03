@@ -73,12 +73,12 @@ fun PanelFrame(
     toolbar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     val chrome = LocalPaneChrome.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dragging = chrome != null && chrome.dock.source == chrome.path
     Column(
-        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
+        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF161A20), Palette.Panel)))
             .border(1.dp, if (dragging) Palette.Brand else Palette.Line, shape),
     ) {
         RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
@@ -110,7 +110,6 @@ fun PanelFrame(
             actions()
             if (chrome != null) PaneMenu(chrome)
         } }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
         if (toolbar != null) {
             Row(
                 Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 10.dp),
@@ -118,7 +117,6 @@ fun PanelFrame(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 content = toolbar,
             )
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
         }
         Box(Modifier.fillMaxSize()) { content() }
     }
@@ -162,7 +160,7 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
 private fun PaneMenu(chrome: PaneChrome) {
     ClickMenu({ paneEntries(chrome) }) { open ->
         Box(
-            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
+            Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Palette.Strip).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
             contentAlignment = Alignment.Center,
         ) { Text("⋯", color = Palette.TextMid, fontSize = 15.sp) }
     }

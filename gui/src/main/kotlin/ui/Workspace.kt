@@ -149,7 +149,7 @@ fun Workspace(
             if (!isReady) {
                 LoadingScreen(ctx.connected)
             } else {
-                Row(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
                     Rail(
                         items.map { it.name }, idx, { active = it }, ctx.connected, modeLabel,
                         onAdd = { tpl ->
@@ -168,7 +168,7 @@ fun Workspace(
                         },
                         onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp, end = 10.dp, bottom = 10.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
@@ -292,25 +292,25 @@ private fun Rail(
     onDelete: (Int) -> Unit,
 ) {
     var editing by remember { mutableIntStateOf(-1) }
-    Column(
-        Modifier.width(160.dp).fillMaxHeight().padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Panel).border(1.dp, Palette.Line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
             // Punkt am Logo zeigt die Verbindung, mehr Status braucht man hier nicht
             Box {
                 androidx.compose.foundation.Image(logo, "ArchX", Modifier.size(30.dp))
                 Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(CircleShape).background(Palette.Panel).padding(1.5.dp).clip(CircleShape).background(if (connected) Palette.Ok else Palette.Accent))
             }
-            Column {
-                Text("ArchX", color = Palette.TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                if (modeLabel != null) Text(modeLabel.uppercase(), color = Palette.Warn, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-            }
+            Text("ArchX", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (modeLabel != null) Text(modeLabel.uppercase(), color = Palette.Warn, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
         }
         names.forEachIndexed { i, name ->
             val on = i == active
-            val shape = RoundedCornerShape(10.dp)
+            val shape = CircleShape
             RightClickMenu(
                 entries = {
                     listOf(
@@ -326,13 +326,12 @@ private fun Rail(
                 },
             ) { Row(
                 Modifier
-                    .fillMaxWidth()
                     .clip(shape)
                     .hoverFill(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, if (on) Palette.Accent.copy(alpha = 0.22f) else Palette.Strip)
                     .semantics { role = Role.Tab; selected = on }
                     .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing == i) {
@@ -344,7 +343,7 @@ private fun Rail(
                         singleLine = true,
                         textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp),
                         cursorBrush = SolidColor(Palette.Brand),
-                        modifier = Modifier.weight(1f).focusRequester(fr).onPreviewKeyEvent {
+                        modifier = Modifier.width(110.dp).focusRequester(fr).onPreviewKeyEvent {
                             if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.Escape)) {
                                 if (it.key == Key.Enter) onRename(i, text.trim())
                                 editing = -1
@@ -353,8 +352,7 @@ private fun Rail(
                         },
                     )
                 } else {
-                    Text(name, color = if (on) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (i < 12) Text("F${i + 1}", color = Palette.TextLo, fontSize = 10.sp)
+                    Text(name, color = if (on) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } }
         }
@@ -363,9 +361,10 @@ private fun Rail(
                 DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
         }) { open ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
+                Modifier.size(34.dp).clip(CircleShape).hoverFill(Palette.Strip, Palette.Hover).clickable(onClick = open),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+            ) { Text("+", color = Palette.TextMid, fontSize = 16.sp) }
         }
+    }
     }
 }
