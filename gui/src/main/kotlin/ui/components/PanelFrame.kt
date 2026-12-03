@@ -36,7 +36,20 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import archx.gui.ui.DockState
+import archx.gui.ui.Path
 import archx.gui.ui.theme.Palette
+import java.awt.Cursor
 
 /** Was ein Feld im Workspace zusätzlich kann: Modul wechseln, teilen, schließen. */
 class PaneChrome(
@@ -46,6 +59,8 @@ class PaneChrome(
     val split: (horizontal: Boolean) -> Unit,
     val close: () -> Unit,
     val closeLabel: String,
+    val path: Path,
+    val dock: DockState,
 )
 
 val LocalPaneChrome = compositionLocalOf<PaneChrome?> { null }
@@ -55,12 +70,33 @@ val LocalPaneChrome = compositionLocalOf<PaneChrome?> { null }
 fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val chrome = LocalPaneChrome.current
-    Column(modifier.fillMaxSize().clip(shape).background(Palette.Panel).border(1.dp, Palette.Line, shape)) {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val dragging = chrome != null && chrome.dock.source == chrome.path
+    Column(
+        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
+            .border(1.dp, if (dragging) Palette.Brand else Palette.Line, shape),
+    ) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp).padding(start = 14.dp, end = 6.dp),
+            Modifier
+                .fillMaxWidth().height(38.dp)
+                .onGloballyPositioned { origin = it.positionInRoot() }
+                .then(
+                    if (chrome == null) Modifier else Modifier
+                        .pointerHoverIcon(PointerIcon(Cursor(Cursor.MOVE_CURSOR)))
+                        .pointerInput(chrome.path) {
+                            detectDragGestures(
+                                onDragStart = { chrome.dock.start(chrome.path, title, origin + it) },
+                                onDrag = { c, _ -> c.consume(); chrome.dock.move(origin + c.position) },
+                                onDragEnd = { chrome.dock.finish() },
+                                onDragCancel = { chrome.dock.cancel() },
+                            )
+                        },
+                )
+                .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            if (chrome != null) Grip()
             if (chrome == null) {
                 Text(title, color = Palette.TextMid, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             } else {
@@ -74,12 +110,21 @@ fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composabl
     }
 }
 
+/** Sechs Punkte als Hinweis, dass man das Feld an der Titelzeile greifen kann. */
+@Composable
+private fun Grip() {
+    Canvas(Modifier.size(width = 8.dp, height = 14.dp)) {
+        val r = 1.1.dp.toPx()
+        for (cx in 0..1) for (cy in 0..2) drawCircle(Palette.LineStrong, r, Offset(r + cx * 5.dp.toPx(), r + cy * 5.5.dp.toPx()))
+    }
+}
+
 @Composable
 private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.clip(RoundedCornerShape(6.dp)).clickable { open = true }.padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable { open = true }.padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -102,7 +147,7 @@ private fun PaneMenu(chrome: PaneChrome) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
-            Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).clickable { open = true },
+            Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable { open = true },
             contentAlignment = Alignment.Center,
         ) { Text("⋯", color = Palette.TextMid, fontSize = 15.sp) }
         DropdownMenu(open, { open = false }) {

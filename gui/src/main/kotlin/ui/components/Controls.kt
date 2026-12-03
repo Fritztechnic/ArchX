@@ -72,7 +72,7 @@ fun PadButton(
         modifier
             .size(size)
             .clip(shape)
-            .background(if (lit) color.copy(alpha = 0.18f) else Palette.Strip)
+            .hoverFill(if (lit) color.copy(alpha = 0.18f) else Palette.Strip, if (lit) color.copy(alpha = 0.28f) else Palette.Hover)
             .border(1.dp, if (lit) color else Palette.Line, shape)
             .semantics { role = Role.Button; contentDescription = label; selected = lit }
             .pointerInput(Unit) {
@@ -169,7 +169,7 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         maxLines = 1,
         modifier = modifier
             .clip(shape)
-            .background(if (active) Palette.Select.copy(alpha = 0.35f) else Palette.Strip)
+            .hoverFill(if (active) Palette.Select.copy(alpha = 0.35f) else Palette.Strip, if (active) Palette.Select.copy(alpha = 0.5f) else Palette.Hover)
             .border(1.dp, if (active) Palette.Select else Palette.Line, shape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { role = Role.Button }

@@ -3,7 +3,13 @@ package archx.gui.ui
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import archx.gui.ui.components.hoverFill
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
@@ -92,6 +98,7 @@ fun Workspace(
     val items = store.items
     val idx = active.coerceIn(0, items.lastIndex)
 
+    val dock = remember { DockState() }
     val ctx = remember(version) { ModuleContext(model, version, selection, groups, toasts) }
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
@@ -136,8 +143,9 @@ fun Workspace(
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
+                            dock.onDrop = { src, dst, zone -> edit { it.moveLeaf(src, dst, zone) } }
                             LayoutHost(
-                                def.layout, emptyList(), ctx,
+                                def.layout, emptyList(), ctx, dock,
                                 onModule = { p, id -> edit { it.setModule(p, id) } },
                                 onSplit = { p, h -> edit { it.splitAt(p, h, "fixtures") } },
                                 onFraction = { p, f -> edit { it.setFraction(p, f) } },
@@ -157,8 +165,36 @@ fun Workspace(
                 }
             }
         }
+        DockOverlay(dock)
         ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 64.dp))
     } }
+}
+
+/** Zeigt beim Ziehen, wo das Feld landet, und ein Etikett am Zeiger. */
+@Composable
+private fun DockOverlay(dock: DockState) {
+    if (dock.source == null) return
+    val target = dock.target
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Canvas(Modifier.fillMaxSize()) {
+        if (target != null) {
+            val r = zoneRect(dock.rectOf(target.first) ?: return@Canvas, target.second).let { androidx.compose.ui.geometry.Rect(it.left + 4.dp.toPx(), it.top + 4.dp.toPx(), it.right - 4.dp.toPx(), it.bottom - 4.dp.toPx()) }
+            drawRoundRect(Palette.Brand.copy(alpha = 0.16f), r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+            drawRoundRect(Palette.Brand, r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+        }
+    }
+    Text(
+        dock.title,
+        color = Palette.TextHi,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .offset { androidx.compose.ui.unit.IntOffset(dock.pointer.x.toInt() + with(density) { 14.dp.roundToPx() }, dock.pointer.y.toInt() + with(density) { 10.dp.roundToPx() }) }
+            .clip(RoundedCornerShape(6.dp))
+            .background(Palette.Strip)
+            .border(1.dp, Palette.Brand, RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 private val moduleNames = Modules.all.map { it.id to it.title }
@@ -168,6 +204,7 @@ private fun LayoutHost(
     layout: Layout,
     path: Path,
     ctx: ModuleContext,
+    dock: DockState,
     onModule: (Path, String) -> Unit,
     onSplit: (Path, Boolean) -> Unit,
     onFraction: (Path, Float) -> Unit,
@@ -187,17 +224,26 @@ private fun LayoutHost(
                     lastWorkspace -> "Zurücksetzen"
                     else -> "Workspace löschen"
                 },
+                path = path,
+                dock = dock,
             )
+            val slot = remember { DockState.Slot() }
+            DisposableEffect(path) {
+                dock.register(path, slot)
+                onDispose { dock.unregister(path, slot) }
+            }
             CompositionLocalProvider(LocalPaneChrome provides chrome) {
+                Box(Modifier.fillMaxSize().onGloballyPositioned { slot.rect = it.boundsInRoot() }) {
                 if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Accent, fontSize = 12.sp)
+                }
             }
         }
         is Layout.Split -> SplitPane(
             horizontal = layout.horizontal,
             fraction = layout.fraction,
             onFractionChange = { onFraction(path, it) },
-            first = { LayoutHost(layout.first, path + 0, ctx, onModule, onSplit, onFraction, onClose, lastWorkspace) },
-            second = { LayoutHost(layout.second, path + 1, ctx, onModule, onSplit, onFraction, onClose, lastWorkspace) },
+            first = { LayoutHost(layout.first, path + 0, ctx, dock, onModule, onSplit, onFraction, onClose, lastWorkspace) },
+            second = { LayoutHost(layout.second, path + 1, ctx, dock, onModule, onSplit, onFraction, onClose, lastWorkspace) },
         )
     }
 }
@@ -228,7 +274,7 @@ private fun Rail(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .background(if (on) Palette.Strip else Color.Transparent)
+                    .hoverFill(if (on) Palette.Strip else Color.Transparent, if (on) Palette.Strip else Palette.Panel)
                     .semantics { role = Role.Tab; selected = on }
                     .clickable { if (i == active) editing = i else onSelect(i) }
                     .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -259,7 +305,7 @@ private fun Rail(
             }
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onAdd).padding(horizontal = 10.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Panel).clickable(onClick = onAdd).padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
         Spacer(Modifier.weight(1f))

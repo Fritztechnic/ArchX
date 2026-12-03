@@ -40,4 +40,21 @@ class LayoutTest {
         s.items.clear(); s.items.add(WorkspaceDef("X", l)); s.save()
         assertEquals(listOf(WorkspaceDef("X", l)), WorkspaceStore(f, known, "a").items.toList())
     }
+
+    @Test fun dockCenterSwaps() {
+        val r = l.moveLeaf(listOf(0), listOf(1), DockZone.Center)
+        assertEquals(listOf("b", "a"), r.moduleIds())
+    }
+
+    @Test fun dockEdgeMovesAndLiftsSibling() {
+        val three = Layout.Split(true, Layout.Leaf("a"), Layout.Split(false, Layout.Leaf("b"), Layout.Leaf("c")), 0.3f)
+        // a links an c ablegen: b bleibt übrig und rückt hoch
+        val r = three.moveLeaf(listOf(0), listOf(1, 1), DockZone.Left)
+        assertEquals(listOf("b", "a", "c"), r.moduleIds())
+        assertEquals(false, (r as Layout.Split).horizontal)
+    }
+
+    @Test fun dockOnSelfDoesNothing() {
+        assertEquals(l, l.moveLeaf(listOf(0), listOf(0), DockZone.Right))
+    }
 }

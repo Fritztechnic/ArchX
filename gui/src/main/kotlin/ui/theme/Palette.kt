@@ -7,6 +7,7 @@ object Palette {
     val Bg = Color(0xFF08090B)
     val Panel = Color(0xFF0F1114)
     val Strip = Color(0xFF16191E)
+    val Hover = Color(0xFF1D2128)
     val Inset = Color(0xFF0F1012)
     val Line = Color(0xFF1E2127)
     val LineStrong = Color(0xFF353941)

@@ -1,6 +1,19 @@
 package archx.gui.ui.modules
 
+import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.defaultScrollbarStyle
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import archx.gui.ui.components.hoverFill
+import archx.gui.ui.components.rememberHover
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,7 +50,7 @@ import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.theme.Palette
 
-private const val ChromeHeight = 210
+private const val ChromeHeight = 330
 
 object FadersModule : PanelModule {
     override val id = "faders"
@@ -51,20 +64,26 @@ object FadersModule : PanelModule {
 
         PanelFrame(title, actions = { SmallButton("Nur Auswahl", { onlySelected = !onlySelected }, active = onlySelected) }) {
             BoxWithConstraints(Modifier.fillMaxHeight()) {
-                val faderHeight = (maxHeight - ChromeHeight.dp + 36.dp).coerceIn(120.dp, 520.dp)
+                val faderHeight = (maxHeight - ChromeHeight.dp + 36.dp).coerceIn(70.dp, 520.dp)
                 if (fixtures.isEmpty()) {
                     Text("Nichts gewählt", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
+                val listState = rememberLazyListState()
                 LazyRow(
                     Modifier.fillMaxHeight(),
+                    state = listState,
                     contentPadding = PaddingValues(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(fixtures, key = { it.patchId }) { f ->
                         val on = f.patchId in sel
                         val shape = RoundedCornerShape(10.dp)
+                        val (hoverSrc, over) = rememberHover()
+                        // ist das Feld sehr niedrig, scrollt die Karte statt unten abgeschnitten zu werden
                         Column(
-                            Modifier.clip(shape).background(Palette.Strip).border(1.dp, if (on) Palette.Select else Palette.Line, shape),
+                            Modifier.heightIn(max = maxHeight - 28.dp).clip(shape).hoverFill(Palette.Strip, Palette.Hover).hoverable(hoverSrc)
+                                .border(1.dp, if (on) Palette.Select else if (over) Palette.LineStrong else Palette.Line, shape)
+                                .verticalScroll(rememberScrollState()),
                         ) {
                             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
                                 Text(f.name, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -105,6 +124,21 @@ object FadersModule : PanelModule {
                             }
                         }
                     }
+                }
+                HorizontalScrollbar(
+                    rememberScrollbarAdapter(listState),
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp).height(6.dp),
+                    style = defaultScrollbarStyle().copy(
+                        unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp,
+                        shape = RoundedCornerShape(3.dp),
+                    ),
+                )
+                // Kante rechts ausblenden, damit man sieht, dass es weitergeht
+                if (listState.canScrollForward) {
+                    Box(
+                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, Palette.Panel))),
+                    )
                 }
             }
         }

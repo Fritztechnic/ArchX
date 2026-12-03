@@ -17,6 +17,7 @@ cd gui
 - `ui/components/` – dumme Bausteine ohne Show-Wissen (Fader, Knob, XYPad, ColorPicker, PadButton, SplitPane, ...)
 - `ui/modules/` – Panels, die sich selbst ins Layout hängen (`PanelModule`)
 - `ui/Layout.kt`, `ui/LayoutCodec.kt` – Layouts als Baum, frei editierbar (Panel-Menü "⋯": teilen, schließen, Modul wählen; Tab doppelt klicken: umbenennen). Gespeichert in `~/.config/archx/gui-workspaces.txt`
+- Panels lassen sich an der Titelzeile greifen und per Drag & Drop umordnen: Mitte tauscht, an den Rändern wird geteilt (`ui/Dock.kt`)
 - `panel/` – reine Logik ohne UI (Auswahl, Kommandozeile, Farbmathe), mit Tests
 
 ## Neues Modul
