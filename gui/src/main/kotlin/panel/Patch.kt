@@ -10,7 +10,7 @@ fun FixtureView.lastAddress(): Int = address + channels() - 1
 /** patchIds, die sich im selben Universe mit einem anderen Fixture überlappen. */
 fun patchConflicts(fixtures: List<FixtureView>): Set<Int> {
     val out = HashSet<Int>()
-    for ((_, group) in fixtures.groupBy { it.universe }) {
+    for ((_, group) in fixtures.filter { it.universe > 0 && it.address > 0 }.groupBy { it.universe }) {
         val sorted = group.sortedBy { it.address }
         var prev: FixtureView? = null
         for (f in sorted) {
