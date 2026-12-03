@@ -1,7 +1,5 @@
 package archx.gui.ui
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +16,8 @@ import archx.gui.guilink.GuiLinkClient
 import archx.gui.guilink.GuiLinkListener
 import archx.gui.guilink.MasterEvent
 import archx.gui.panel.FaderPanelModel
+import archx.gui.ui.theme.ArchXTheme
+import archx.gui.ui.modules.Modules
 
 /**
  * Aufruf z. B.: `./gradlew run --args="46100"` (Port des Masters bzw. von tools/fake_master.py).
@@ -47,6 +47,8 @@ fun main(args: Array<String>) = application {
         m to c
     }
 
+    val store = remember { WorkspaceStore(WorkspaceStore.defaultFile(), Modules.all.map { it.id }.toSet(), "fixtures") }
+
     DisposableEffect(client) {
         client?.start()
         onDispose { client?.close() }
@@ -58,8 +60,8 @@ fun main(args: Array<String>) = application {
         state = rememberWindowState(size = DpSize(1200.dp, 760.dp)),
     ) {
         SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
-        MaterialTheme(colorScheme = darkColorScheme()) {
-            if (gallery) Gallery() else Workspace(model, version, modeLabel = if (demo) "Demo" else null)
+        ArchXTheme {
+            if (gallery) Gallery() else Workspace(model, version, store, modeLabel = if (demo) "Demo" else null)
         }
     }
 }

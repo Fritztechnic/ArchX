@@ -16,14 +16,14 @@ cd gui
 - `ui/theme/Palette.kt` – alle Farben an einer Stelle
 - `ui/components/` – dumme Bausteine ohne Show-Wissen (Fader, Knob, XYPad, ColorPicker, PadButton, SplitPane, ...)
 - `ui/modules/` – Panels, die sich selbst ins Layout hängen (`PanelModule`)
-- `ui/Layout.kt` – welche Module in welchem Workspace nebeneinander liegen (F1 bis F4)
+- `ui/Layout.kt`, `ui/LayoutCodec.kt` – Layouts als Baum, frei editierbar (Panel-Menü "⋯": teilen, schließen, Modul wählen; Tab doppelt klicken: umbenennen). Gespeichert in `~/.config/archx/gui-workspaces.txt`
 - `panel/` – reine Logik ohne UI (Auswahl, Kommandozeile, Farbmathe), mit Tests
 
 ## Neues Modul
 
 1. `PanelModule` implementieren (`id`, `title`, `Content(ctx)`)
 2. In `Modules.all` eintragen
-3. In `DefaultWorkspaces` in ein Layout setzen
+3. Fertig, es taucht im Modul-Dropdown jedes Panels auf (Start-Layouts stehen in `DefaultWorkspaces`)
 
 ## Wichtig
 

@@ -40,12 +40,13 @@ import archx.gui.ui.components.ToastHost
 import archx.gui.ui.components.ToastState
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.components.XYPad
+import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
 
 /** Alle Bausteine einzeln, mit ihren Zuständen (`--gallery`). Zum Durchklicken und Reviewen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Gallery() {
+fun Gallery() = ArchXTheme {
     val toasts = remember { ToastState() }
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -66,10 +67,10 @@ fun Gallery() {
             Section("Knob (Ziehen, Mausrad, Shift = fein, Doppelklick = Reset)") {
                 var a by remember { mutableFloatStateOf(0.35f) }
                 var b by remember { mutableFloatStateOf(0.7f) }
-                Knob("normal", a, { a = it })
-                Knob("gemischt", b, { b = it }, mixed = true)
-                Knob("aus", 0.5f, {}, enabled = false)
-                Knob("groß", a, { a = it }, size = 88.dp)
+                Labeled("normal") { Knob("normal", a, { a = it }) }
+                Labeled("gemischt") { Knob("gemischt", b, { b = it }, mixed = true) }
+                Labeled("aus") { Knob("aus", 0.5f, {}, enabled = false) }
+                Labeled("groß") { Knob("groß", a, { a = it }, size = 88.dp) }
             }
 
             Section("XY-Pad & Farbe") {
@@ -123,5 +124,13 @@ private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, color = Palette.TextMid, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Labeled(text: String, content: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        content()
+        Text(text, color = Palette.TextLo, fontSize = 11.sp)
     }
 }
