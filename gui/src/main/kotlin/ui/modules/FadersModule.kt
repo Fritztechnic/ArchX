@@ -2,7 +2,9 @@ package archx.gui.ui.modules
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +55,14 @@ object FadersModule : PanelModule {
                 if (fixtures.isEmpty()) {
                     Text("Nichts gewählt", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
-                Row(
-                    Modifier.fillMaxHeight().horizontalScroll(rememberScrollState()).padding(16.dp),
+                LazyRow(
+                    Modifier.fillMaxHeight(),
+                    contentPadding = PaddingValues(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    for (f in fixtures) {
+                    items(fixtures, key = { it.patchId }) { f ->
                         val on = f.patchId in sel
-                        val shape = RoundedCornerShape(6.dp)
+                        val shape = RoundedCornerShape(10.dp)
                         Column(
                             Modifier.clip(shape).background(Palette.Strip).border(1.dp, if (on) Palette.Select else Palette.Line, shape),
                         ) {

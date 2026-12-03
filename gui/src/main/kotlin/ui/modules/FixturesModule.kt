@@ -80,7 +80,7 @@ object FixturesModule : PanelModule {
                         for (f in shown) {
                             val on = f.patchId in sel
                             val dim = ctx.values[f.patchId to "Dimmer"]
-                            val shape = RoundedCornerShape(6.dp)
+                            val shape = RoundedCornerShape(8.dp)
                             Column(
                                 Modifier
                                     .width(112.dp)
