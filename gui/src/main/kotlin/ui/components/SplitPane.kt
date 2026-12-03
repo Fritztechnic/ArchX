@@ -44,6 +44,7 @@ fun SplitPane(
 ) {
     val change by rememberUpdatedState(onFractionChange)
     val f = fraction.coerceIn(min, 1f - min)
+    val fNow by rememberUpdatedState(f)
     val handle = 7.dp
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -65,7 +66,7 @@ fun SplitPane(
                 val totalPx = with(density) { (total - handle).toPx() }
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    var cur = f
+                    var cur = fNow
                     down.consume()
                     drag(down.id) {
                         val d = if (horizontal) it.positionChange().x else it.positionChange().y
