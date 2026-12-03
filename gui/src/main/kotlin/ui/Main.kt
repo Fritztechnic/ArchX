@@ -21,12 +21,16 @@ import archx.gui.panel.FaderPanelModel
 
 /**
  * Aufruf z. B.: `./gradlew run --args="46100"` (Port des Masters bzw. von tools/fake_master.py).
+ * Ohne Master: `--args="--demo"` (lokale Demo-Show) oder `--args="--gallery"` (alle Bausteine einzeln).
  */
 fun main(args: Array<String>) = application {
-    val port = args.firstOrNull()?.toIntOrNull() ?: 46100   // TODO: Standardport festlegen (ADR 0008)
+    val gallery = "--gallery" in args
+    val demo = "--demo" in args
+    val port = args.firstNotNullOfOrNull { it.toIntOrNull() } ?: 46100   // TODO: Standardport festlegen (ADR 0008)
     var version by remember { mutableIntStateOf(0) }
 
     val (model, client) = remember {
+        if (demo || gallery) return@remember DemoShow.create { version++ } to null
         lateinit var c: GuiLinkClient
         val m = FaderPanelModel { patch, attr, value -> c.sendCommand(GuiCommand.SetValue(patch, attr, value)) }
         m.onChanged = { version++ }
@@ -44,8 +48,8 @@ fun main(args: Array<String>) = application {
     }
 
     DisposableEffect(client) {
-        client.start()
-        onDispose { client.close() }
+        client?.start()
+        onDispose { client?.close() }
     }
 
     Window(
@@ -54,6 +58,8 @@ fun main(args: Array<String>) = application {
         state = rememberWindowState(size = DpSize(1200.dp, 760.dp)),
     ) {
         SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
-        MaterialTheme(colorScheme = darkColorScheme()) { FaderPanel(model, version) }
+        MaterialTheme(colorScheme = darkColorScheme()) {
+            if (gallery) Gallery() else Workspace(model, version, modeLabel = if (demo) "Demo" else null)
+        }
     }
 }
