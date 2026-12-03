@@ -56,6 +56,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -80,6 +81,8 @@ import archx.gui.ui.components.SplitPane
 import archx.gui.ui.components.ToastHost
 import archx.gui.ui.components.ToastState
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.panel.MasterBoard
+import archx.gui.panel.PatchService
 import archx.gui.ui.modules.Modules
 import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
@@ -95,19 +98,22 @@ fun Workspace(
     model: FaderPanelModel,
     version: Int,
     store: WorkspaceStore,
+    patch: PatchService? = null,
+    masterFile: java.io.File? = MasterBoard.defaultFile(),
     modeLabel: String? = null,
 ) {
     val selection = remember { SelectionModel() }
     val groups = remember { GroupStore() }
     val bank = remember { FaderBank() }
     val toasts = remember { ToastState() }
+    val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile) }
     var active by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val items = store.items
     val idx = active.coerceIn(0, items.lastIndex)
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, patch) }
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
@@ -134,6 +140,7 @@ fun Workspace(
             .focusTarget()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.key == Key.Z && e.isCtrlPressed && patch?.canUndo == true) { patch.undo(); return@onPreviewKeyEvent true }
                 val i = hotkeys.indexOf(e.key)
                 if (i in items.indices) { active = i; true } else false
             },

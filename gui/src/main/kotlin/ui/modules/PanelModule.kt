@@ -5,6 +5,8 @@ import archx.gui.guilink.FixtureView
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.FaderBank
 import archx.gui.panel.GroupStore
+import archx.gui.panel.MasterBoard
+import archx.gui.panel.PatchService
 import archx.gui.panel.SelectionModel
 import archx.gui.ui.components.ToastState
 
@@ -16,6 +18,8 @@ class ModuleContext(
     val groups: GroupStore,
     val bank: FaderBank,
     val toasts: ToastState,
+    val master: MasterBoard,
+    val patch: PatchService? = null,
 ) {
     val connected: Boolean = model.connected
     val fixtures: List<FixtureView> = model.fixtures

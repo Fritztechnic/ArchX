@@ -29,8 +29,8 @@ fun main(args: Array<String>) = application {
     val port = args.firstNotNullOfOrNull { it.toIntOrNull() } ?: 46100   // TODO: Standardport festlegen (ADR 0008)
     var version by remember { mutableIntStateOf(0) }
 
-    val (model, client) = remember {
-        if (demo || gallery) return@remember DemoShow.create { version++ } to null
+    val (model, client, patch) = remember {
+        if (demo || gallery) return@remember DemoShow.create { version++ }.let { Triple(it.model, null, it.patch) }
         lateinit var c: GuiLinkClient
         val m = FaderPanelModel { patch, attr, value -> c.sendCommand(GuiCommand.SetValue(patch, attr, value)) }
         m.onChanged = { version++ }
@@ -44,7 +44,7 @@ fun main(args: Array<String>) = application {
                 }
             }
         })
-        m to c
+        Triple(m, c, null)
     }
 
     val store = remember { WorkspaceStore(WorkspaceStore.defaultFile(), Modules.all.map { it.id }.toSet(), "fixtures") }
@@ -61,7 +61,7 @@ fun main(args: Array<String>) = application {
     ) {
         SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
         ArchXTheme {
-            if (gallery) Gallery() else Workspace(model, version, store, modeLabel = if (demo) "Demo" else null)
+            if (gallery) Gallery() else Workspace(model, version, store, patch, modeLabel = if (demo) "Demo" else null)
         }
     }
 }
