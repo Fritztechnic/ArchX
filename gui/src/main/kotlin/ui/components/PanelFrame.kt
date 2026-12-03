@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,8 +66,14 @@ val LocalPaneChrome = compositionLocalOf<PaneChrome?> { null }
 
 /** Rahmen mit Titelzeile um ein Modul. [actions] landet rechts in der Titelzeile. */
 @Composable
-fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+fun PanelFrame(
+    title: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit = {},
+    toolbar: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(12.dp)
     val chrome = LocalPaneChrome.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dragging = chrome != null && chrome.dock.source == chrome.path
@@ -76,7 +83,7 @@ fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composabl
     ) {
         RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
             Modifier
-                .fillMaxWidth().height(38.dp)
+                .fillMaxWidth().height(40.dp)
                 .onGloballyPositioned { origin = it.positionInRoot() }
                 .then(
                     if (chrome == null) Modifier else Modifier
@@ -104,6 +111,15 @@ fun PanelFrame(title: String, modifier: Modifier = Modifier, actions: @Composabl
             if (chrome != null) PaneMenu(chrome)
         } }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
+        if (toolbar != null) {
+            Row(
+                Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = toolbar,
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Palette.Line))
+        }
         Box(Modifier.fillMaxSize()) { content() }
     }
 }
@@ -132,12 +148,12 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
         modifier = modifier,
     ) { open ->
         Row(
-            Modifier.clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text("▾", color = Palette.TextLo, fontSize = 10.sp)
+            Text(title, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("▾", color = Palette.TextLo, fontSize = 9.sp)
         }
     }
 }
@@ -146,7 +162,7 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
 private fun PaneMenu(chrome: PaneChrome) {
     ClickMenu({ paneEntries(chrome) }) { open ->
         Box(
-            Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
+            Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
             contentAlignment = Alignment.Center,
         ) { Text("⋯", color = Palette.TextMid, fontSize = 15.sp) }
     }

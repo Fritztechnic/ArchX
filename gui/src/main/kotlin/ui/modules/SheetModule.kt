@@ -90,7 +90,7 @@ object SheetModule : PanelModule {
 
         fun sortBy(k: String) { if (sortKey == k) asc = !asc else { sortKey = k; asc = true } }
 
-        PanelFrame(title, actions = { SearchField(query, { query = it }, Modifier.width(160.dp), "Filtern") }) {
+        PanelFrame(title, toolbar = { SearchField(query, { query = it }, Modifier.fillMaxWidth(), "Filtern") }) {
             RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.fillMaxSize().horizontalScroll(hScroll)) {

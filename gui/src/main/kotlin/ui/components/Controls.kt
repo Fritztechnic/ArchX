@@ -67,7 +67,7 @@ fun PadButton(
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
     val isEnabled by rememberUpdatedState(enabled)
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier
             .size(size)
@@ -135,10 +135,10 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
         decorationBox = { inner ->
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(Palette.Inset)
-                    .border(1.dp, Palette.Line, RoundedCornerShape(5.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .border(1.dp, Palette.Line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
@@ -161,19 +161,19 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
 /** Kleine Taste für Werkzeugleisten (Alle, Keine, ...). */
 @Composable
 fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, active: Boolean = false, enabled: Boolean = true) {
-    val shape = RoundedCornerShape(5.dp)
+    val shape = RoundedCornerShape(8.dp)
     Text(
         text,
         color = if (!enabled) Palette.TextLo else if (active) Palette.TextHi else Palette.TextMid,
         fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier
             .clip(shape)
-            .hoverFill(if (active) Palette.Select.copy(alpha = 0.35f) else Palette.Strip, if (active) Palette.Select.copy(alpha = 0.5f) else Palette.Hover)
-            .border(1.dp, if (active) Palette.Select else Palette.Line, shape)
+            .hoverFill(if (active) Palette.Accent.copy(alpha = 0.18f) else Palette.Strip, if (active) Palette.Accent.copy(alpha = 0.28f) else Palette.Hover)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .semantics { role = Role.Button }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     )
 }
 

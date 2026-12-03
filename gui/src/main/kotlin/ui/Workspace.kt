@@ -168,7 +168,7 @@ fun Workspace(
                         },
                         onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp, end = 10.dp, bottom = 10.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
@@ -293,7 +293,7 @@ private fun Rail(
 ) {
     var editing by remember { mutableIntStateOf(-1) }
     Column(
-        Modifier.width(150.dp).fillMaxHeight().padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.width(160.dp).fillMaxHeight().padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -310,7 +310,7 @@ private fun Rail(
         }
         names.forEachIndexed { i, name ->
             val on = i == active
-            val shape = RoundedCornerShape(8.dp)
+            val shape = RoundedCornerShape(10.dp)
             RightClickMenu(
                 entries = {
                     listOf(
@@ -328,7 +328,7 @@ private fun Rail(
                 Modifier
                     .fillMaxWidth()
                     .clip(shape)
-                    .hoverFill(if (on) Palette.Strip else Color.Transparent, if (on) Palette.Strip else Palette.Panel)
+                    .hoverFill(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, if (on) Palette.Accent.copy(alpha = 0.22f) else Palette.Strip)
                     .semantics { role = Role.Tab; selected = on }
                     .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
                     .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -363,7 +363,7 @@ private fun Rail(
                 DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
         }) { open ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Panel).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 9.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
         }

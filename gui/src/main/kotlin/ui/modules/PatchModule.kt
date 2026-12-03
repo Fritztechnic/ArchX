@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -176,14 +178,15 @@ object PatchModule : PanelModule {
 
         PanelFrame(
             title,
-            actions = {
+            toolbar = {
                 if (svc != null) {
                     SmallButton("+ Patchen", { openFor("add") })
                     SmallButton("Zurück", { report(svc.undo()) }, enabled = svc.canUndo)
                 }
                 SmallButton("Liste", { grid = false }, active = !grid)
                 SmallButton("Raster", { grid = true }, active = grid)
-                SearchField(query, { query = it }, Modifier.width(140.dp), "Filtern")
+                Spacer(Modifier.weight(1f))
+                SearchField(query, { query = it }, Modifier.widthIn(min = 100.dp, max = 180.dp).weight(1f, fill = false), "Filtern")
             },
         ) {
             Box(Modifier.fillMaxSize()) {

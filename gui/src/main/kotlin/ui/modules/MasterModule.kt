@@ -75,7 +75,7 @@ object MasterModule : PanelModule {
         val board = ctx.master
         PanelFrame(
             title,
-            actions = {
+            toolbar = {
                 ClickMenu(entries = { addEntries(ctx) }) { open -> SmallButton("+ Kachel", open) }
             },
         ) {
