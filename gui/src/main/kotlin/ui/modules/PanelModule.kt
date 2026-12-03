@@ -41,10 +41,12 @@ object Modules {
     val all: List<PanelModule> = listOf(
         FixturesModule,
         FadersModule,
+        MasterModule,
         ProgrammerModule,
         GroupsModule,
         ExecutorsModule,
         SheetModule,
+        PatchModule,
     )
 
     fun byId(id: String): PanelModule? = all.firstOrNull { it.id == id }
