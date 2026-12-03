@@ -82,5 +82,7 @@ object DefaultWorkspaces {
         ),
         WorkspaceDef("Playback", Layout.Split(false, Layout.Leaf("executors"), Layout.Leaf("faders"), 0.3f)),
         WorkspaceDef("Tabelle", Layout.Split(true, Layout.Leaf("sheet"), Layout.Leaf("programmer"), 0.62f)),
+        WorkspaceDef("Master", Layout.Split(true, Layout.Leaf("master"), Layout.Split(false, Layout.Leaf("groups"), Layout.Leaf("executors")), 0.4f)),
+        WorkspaceDef("Patch", Layout.Split(true, Layout.Leaf("patch"), Layout.Leaf("fixtures"), 0.55f)),
     )
 }

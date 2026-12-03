@@ -36,7 +36,7 @@ object GroupsModule : PanelModule {
         PanelFrame(title) {
           RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
             if (ctx.groups.groups.isEmpty()) {
-                Text("Noch keine Gruppen. Fixtures wählen, Rechtsklick, als Gruppe speichern.", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
             FlowRow(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -80,7 +80,7 @@ object ExecutorsModule : PanelModule {
 
         PanelFrame(title) {
             if (ctx.groups.groups.isEmpty()) {
-                Text("Hier erscheint pro Gruppe eine Flash-Taste.", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
             FlowRow(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),

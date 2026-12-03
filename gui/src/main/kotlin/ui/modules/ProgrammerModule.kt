@@ -64,7 +64,7 @@ object ProgrammerModule : PanelModule {
             Text(if (chosen.isEmpty()) "nichts gewählt" else "${chosen.size} gewählt", color = Palette.TextLo, fontSize = 11.sp)
         }) {
             if (chosen.isEmpty()) {
-                Text("Links Fixtures auswählen, dann hier die Werte ändern.", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 return@PanelFrame
             }
             val rgb = listOf("Red", "Green", "Blue").map { attrs[it] }
