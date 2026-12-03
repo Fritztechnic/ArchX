@@ -3,6 +3,7 @@ package archx.gui.ui.modules
 import androidx.compose.runtime.Composable
 import archx.gui.guilink.FixtureView
 import archx.gui.panel.FaderPanelModel
+import archx.gui.panel.FaderBank
 import archx.gui.panel.GroupStore
 import archx.gui.panel.SelectionModel
 import archx.gui.ui.components.ToastState
@@ -13,6 +14,7 @@ class ModuleContext(
     val version: Int,
     val selection: SelectionModel,
     val groups: GroupStore,
+    val bank: FaderBank,
     val toasts: ToastState,
 ) {
     val connected: Boolean = model.connected

@@ -65,11 +65,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.FaderPanelModel
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import archx.gui.panel.FaderBank
 import archx.gui.panel.GroupStore
 import archx.gui.panel.SelectionModel
 import archx.gui.ui.components.LoadingScreen
 import archx.gui.ui.components.SplitPane
-import archx.gui.ui.components.StatusChip
 import archx.gui.ui.components.ToastHost
 import archx.gui.ui.components.ToastState
 import archx.gui.ui.modules.ModuleContext
@@ -92,6 +94,7 @@ fun Workspace(
 ) {
     val selection = remember { SelectionModel() }
     val groups = remember { GroupStore() }
+    val bank = remember { FaderBank() }
     val toasts = remember { ToastState() }
     var active by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -99,7 +102,7 @@ fun Workspace(
     val idx = active.coerceIn(0, items.lastIndex)
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, toasts) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts) }
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
@@ -110,6 +113,7 @@ fun Workspace(
         val valid = model.fixtures.map { it.patchId }.toSet()
         selection.retain(valid)
         groups.retain(valid)
+        bank.retain(valid)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(store) {
@@ -264,8 +268,16 @@ private fun Rail(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Brand))
-            Text("ArchX", color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
+            // Punkt am Logo zeigt die Verbindung, mehr Status braucht man hier nicht
+            Box {
+                androidx.compose.foundation.Image(logo, "ArchX", Modifier.size(30.dp))
+                Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(CircleShape).background(Palette.Panel).padding(1.5.dp).clip(CircleShape).background(if (connected) Palette.Ok else Palette.Accent))
+            }
+            Column {
+                Text("ArchX", color = Palette.TextHi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (modeLabel != null) Text(modeLabel.uppercase(), color = Palette.Warn, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
+            }
         }
         names.forEachIndexed { i, name ->
             val on = i == active
@@ -308,9 +320,5 @@ private fun Rail(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Panel).clickable(onClick = onAdd).padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) { Text("+", color = Palette.TextLo, fontSize = 13.sp); Text("Neu", color = Palette.TextLo, fontSize = 13.sp) }
-        Spacer(Modifier.weight(1f))
-        if (modeLabel != null) StatusChip(modeLabel, Palette.Warn)
-        Spacer(Modifier.height(4.dp))
-        StatusChip(if (connected) "Verbunden" else "Getrennt", if (connected) Palette.Ok else Palette.Accent)
     }
 }

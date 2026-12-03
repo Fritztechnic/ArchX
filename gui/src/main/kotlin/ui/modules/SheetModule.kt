@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.ui.components.PanelFrame
+import archx.gui.ui.components.RightClickMenu
 import archx.gui.ui.components.clickWithModifiers
 import archx.gui.ui.theme.Palette
 import kotlin.math.roundToInt
@@ -90,7 +91,7 @@ object SheetModule : PanelModule {
         fun sortBy(k: String) { if (sortKey == k) asc = !asc else { sortKey = k; asc = true } }
 
         PanelFrame(title, actions = { SearchField(query, { query = it }, Modifier.width(160.dp), "Filtern") }) {
-            Column(Modifier.fillMaxSize()) {
+            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     Box(Modifier.fillMaxSize().horizontalScroll(hScroll)) {
                         LazyColumn(Modifier.width(totalWidth).fillMaxHeight(), state = listState) {
@@ -146,7 +147,7 @@ object SheetModule : PanelModule {
                         color = Palette.TextLo, fontSize = 11.sp,
                     )
                 }
-            }
+            } }
         }
     }
 

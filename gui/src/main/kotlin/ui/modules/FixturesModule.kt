@@ -37,7 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.SearchField
-import archx.gui.ui.components.SmallButton
+import archx.gui.ui.components.RightClickMenu
+import archx.gui.ui.components.hoverFill
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import archx.gui.ui.components.clickWithModifiers
 import archx.gui.ui.theme.Palette
 
@@ -61,19 +65,14 @@ object FixturesModule : PanelModule {
                 Text("${sel.size} / ${ctx.fixtures.size}", color = Palette.TextLo, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             },
         ) {
-            Column(Modifier.fillMaxSize().padding(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    SearchField(query, { query = it }, Modifier.weight(1f), "Name oder ID")
-                    SmallButton("Alle", { ctx.selection.replace(order) })
-                    SmallButton("Keine", { ctx.selection.clear() })
-                    SmallButton("Umkehren", { ctx.selection.replace(order.filter { it !in sel }) })
-                }
+            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize().padding(12.dp)) {
+                SearchField(query, { query = it }, Modifier.fillMaxWidth(), "Suchen")
                 Box(Modifier.height(12.dp))
                 if (shown.isEmpty()) {
                     Text(if (ctx.fixtures.isEmpty()) "Keine Fixtures in der Show" else "Nichts gefunden", color = Palette.TextLo, fontSize = 12.sp)
                 } else {
                     FlowRow(
-                        Modifier.verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -81,33 +80,35 @@ object FixturesModule : PanelModule {
                             val on = f.patchId in sel
                             val dim = ctx.values[f.patchId to "Dimmer"]
                             val shape = RoundedCornerShape(8.dp)
-                            Column(
-                                Modifier
-                                    .width(112.dp)
-                                    .clip(shape)
-                                    .background(if (on) Palette.Select.copy(alpha = 0.28f) else Palette.Strip)
-                                    .border(1.dp, if (on) Palette.Select else Palette.Line, shape)
-                                    .semantics { role = Role.Button; selected = on; contentDescription = "${f.name}, ID ${f.patchId}" }
-                                    .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) }
-                                    .padding(10.dp),
+                            val inBank = f.patchId in ctx.bank.ids
+                            RightClickMenu(
+                                onOpen = { if (!on) ctx.selection.replace(listOf(f.patchId)) },
+                                entries = { selectionEntries(ctx, order) },
                             ) {
-                                Text("${f.patchId}", color = Palette.TextLo, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                                Text(f.name, color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    "U${f.universe}  ${f.address.toString().padStart(3, '0')}",
-                                    color = Palette.TextLo,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                )
-                                Box(Modifier.height(8.dp))
-                                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Inset)) {
-                                    if (dim != null) Box(Modifier.fillMaxWidth(dim).height(3.dp).background(Palette.Accent))
+                                Box(
+                                    Modifier
+                                        .width(132.dp)
+                                        .clip(shape)
+                                        .hoverFill(if (on) Palette.Select.copy(alpha = 0.20f) else Palette.Strip, if (on) Palette.Select.copy(alpha = 0.28f) else Palette.Hover)
+                                        .semantics { role = Role.Button; selected = on; contentDescription = "${f.name}, ID ${f.patchId}" }
+                                        .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) },
+                                ) {
+                                    if (on) Box(Modifier.align(Alignment.CenterStart).width(3.dp).height(24.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Select))
+                                    Row(Modifier.padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("${f.patchId}", Modifier.width(20.dp), color = if (on) Palette.TextHi else Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                                        Column(Modifier.weight(1f)) {
+                                            Text(f.name, color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("U${f.universe}.${f.address.toString().padStart(3, '0')}", color = Palette.TextLo, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                        }
+                                        if (inBank) Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Brand))
+                                    }
+                                    if (dim != null) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(dim).height(2.dp).background(Palette.Accent))
                                 }
                             }
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

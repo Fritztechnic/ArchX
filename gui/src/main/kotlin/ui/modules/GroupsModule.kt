@@ -19,7 +19,9 @@ import androidx.compose.ui.unit.sp
 import archx.gui.panel.FixtureGroup
 import archx.gui.ui.components.PadButton
 import archx.gui.ui.components.PanelFrame
-import archx.gui.ui.components.SmallButton
+import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.RightClickMenu
+import androidx.compose.foundation.layout.fillMaxSize
 import archx.gui.ui.theme.Palette
 
 /** Gruppen sind nur in der GUI, der Master kennt sie (noch) nicht. */
@@ -31,14 +33,10 @@ object GroupsModule : PanelModule {
     @Composable
     override fun Content(ctx: ModuleContext) {
         val sel = ctx.selection.selected
-        PanelFrame(title, actions = {
-            SmallButton("Auswahl speichern", {
-                val g = ctx.groups.save(sel)
-                ctx.toasts.show("${g.name} gespeichert (${sel.size})")
-            }, enabled = sel.isNotEmpty())
-        }) {
+        PanelFrame(title) {
+          RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
             if (ctx.groups.groups.isEmpty()) {
-                Text("Noch keine Gruppen. Fixtures wählen und speichern.", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                Text("Noch keine Gruppen. Fixtures wählen, Rechtsklick, als Gruppe speichern.", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
             }
             FlowRow(
                 Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
@@ -46,14 +44,25 @@ object GroupsModule : PanelModule {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (g in ctx.groups.groups) {
-                    PadButton(
-                        label = "${g.name}\n${g.ids.size} Fix.",
-                        lit = g.ids.isNotEmpty() && g.ids == sel,
-                        onPress = { ctx.selection.replace(g.ids.sorted()) },
-                        color = Palette.Select,
-                    )
+                    RightClickMenu(entries = {
+                        listOf(
+                            MenuEntry.Title(g.name),
+                            MenuEntry.Item("Auswählen") { ctx.selection.replace(g.ids.sorted()) },
+                            MenuEntry.Item("Auf Fader-Fläche legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
+                            MenuEntry.Divider,
+                            MenuEntry.Item("Gruppe löschen", danger = true) { ctx.groups.remove(g) },
+                        )
+                    }) {
+                        PadButton(
+                            label = "${g.name}\n${g.ids.size} Fix.",
+                            lit = g.ids.isNotEmpty() && g.ids == sel,
+                            onPress = { ctx.selection.replace(g.ids.sorted()) },
+                            color = Palette.Select,
+                        )
+                    }
                 }
             }
+          }
         }
     }
 }

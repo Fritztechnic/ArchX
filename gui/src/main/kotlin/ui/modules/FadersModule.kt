@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.Readout
-import archx.gui.ui.components.SmallButton
+import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.RightClickMenu
+import androidx.compose.foundation.layout.fillMaxSize
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.theme.Palette
 
@@ -60,13 +62,32 @@ object FadersModule : PanelModule {
     override fun Content(ctx: ModuleContext) {
         var onlySelected by remember { mutableStateOf(false) }
         val sel = ctx.selection.selected
-        val fixtures = if (onlySelected) ctx.fixtures.filter { it.patchId in sel } else ctx.fixtures
+        val bank = ctx.bank.ids
+        val byId = ctx.fixtures.associateBy { it.patchId }
+        // leere Fläche = alles zeigen, sonst nur was draufliegt
+        val fixtures = when {
+            onlySelected -> ctx.fixtures.filter { it.patchId in sel }
+            bank.isNotEmpty() -> bank.mapNotNull { byId[it] }
+            else -> ctx.fixtures
+        }
+        val panelMenu = {
+            listOf(
+                MenuEntry.Item(if (onlySelected) "Alle der Fläche zeigen" else "Nur Auswahl zeigen") { onlySelected = !onlySelected },
+                MenuEntry.Item("Auswahl auf die Fläche legen", enabled = sel.isNotEmpty()) { ctx.bank.add(sel) },
+                MenuEntry.Divider,
+                MenuEntry.Item("Fläche leeren", danger = true, enabled = bank.isNotEmpty()) { ctx.bank.clear() },
+            )
+        }
 
-        PanelFrame(title, actions = { SmallButton("Nur Auswahl", { onlySelected = !onlySelected }, active = onlySelected) }) {
+        PanelFrame(title, actions = {
+            val note = if (onlySelected) "Auswahl" else if (bank.isEmpty()) "alle" else "${bank.size} auf der Fläche"
+            Text(note, color = Palette.TextLo, fontSize = 11.sp)
+        }) {
+          RightClickMenu(Modifier.fillMaxSize(), entries = panelMenu) {
             BoxWithConstraints(Modifier.fillMaxHeight()) {
                 val faderHeight = (maxHeight - ChromeHeight.dp + 36.dp).coerceIn(70.dp, 520.dp)
                 if (fixtures.isEmpty()) {
-                    Text("Nichts gewählt", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    Text("Keine Fixtures", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
                 val listState = rememberLazyListState()
                 LazyRow(
@@ -79,6 +100,16 @@ object FadersModule : PanelModule {
                         val on = f.patchId in sel
                         val shape = RoundedCornerShape(10.dp)
                         val (hoverSrc, over) = rememberHover()
+                        RightClickMenu(entries = {
+                            buildList {
+                                add(MenuEntry.Title(f.name))
+                                add(MenuEntry.Item(if (on) "Aus Auswahl nehmen" else "Auswählen") { ctx.selection.toggle(f.patchId) })
+                                if (f.patchId in bank) add(MenuEntry.Item("Von Fläche nehmen") { ctx.bank.remove(listOf(f.patchId)) })
+                                else add(MenuEntry.Item("Auf Fläche legen") { ctx.bank.add(listOf(f.patchId)) })
+                                add(MenuEntry.Divider)
+                                addAll(panelMenu())
+                            }
+                        }) {
                         // ist das Feld sehr niedrig, scrollt die Karte statt unten abgeschnitten zu werden
                         Column(
                             Modifier.heightIn(max = maxHeight - 28.dp).clip(shape).hoverFill(Palette.Strip, Palette.Hover).hoverable(hoverSrc)
@@ -123,6 +154,7 @@ object FadersModule : PanelModule {
                                 }
                             }
                         }
+                        }
                     }
                 }
                 HorizontalScrollbar(
@@ -141,6 +173,7 @@ object FadersModule : PanelModule {
                     )
                 }
             }
+          }
         }
     }
 }
