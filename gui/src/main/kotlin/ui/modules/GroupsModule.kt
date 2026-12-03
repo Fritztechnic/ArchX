@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import archx.gui.ui.components.FormDialog
+import archx.gui.ui.components.FormField
+import archx.gui.ui.components.SmallButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -33,36 +38,51 @@ object GroupsModule : PanelModule {
     @Composable
     override fun Content(ctx: ModuleContext) {
         val sel = ctx.selection.selected
-        PanelFrame(title) {
-          RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
-            if (ctx.groups.groups.isEmpty()) {
-                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
-            }
-            FlowRow(
-                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (g in ctx.groups.groups) {
-                    RightClickMenu(entries = {
-                        listOf(
-                            MenuEntry.Title(g.name),
-                            MenuEntry.Item("Auswählen") { ctx.selection.replace(g.ids.sorted()) },
-                            MenuEntry.Item("Auf Fader-Fläche legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
-                            MenuEntry.Divider,
-                            MenuEntry.Item("Gruppe löschen", danger = true) { ctx.groups.remove(g) },
-                        )
-                    }) {
-                        PadButton(
-                            label = "${g.name}\n${g.ids.size} Fix.",
-                            lit = g.ids.isNotEmpty() && g.ids == sel,
-                            onPress = { ctx.selection.replace(g.ids.sorted()) },
-                            color = Palette.Select,
-                        )
+        var renaming by remember { mutableStateOf<FixtureGroup?>(null) }
+        PanelFrame(
+            title,
+            toolbar = {
+                SmallButton("+ Gruppe", { ctx.groups.save(sel) }, enabled = sel.isNotEmpty())
+                Text("${ctx.groups.groups.size}", color = Palette.TextLo, fontSize = 11.sp)
+            },
+        ) {
+            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
+                Box(Modifier.fillMaxSize()) {
+                    if (ctx.groups.groups.isEmpty()) {
+                        Text("Auswahl treffen, dann + Gruppe", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                    }
+                    FlowRow(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        for (g in ctx.groups.groups) {
+                            RightClickMenu(entries = {
+                                listOf(
+                                    MenuEntry.Title(g.name),
+                                    MenuEntry.Item("Auswählen") { ctx.selection.replace(g.ids.sorted()) },
+                                    MenuEntry.Item("Auf Fader-Fläche legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
+                                    MenuEntry.Item("Umbenennen") { renaming = g },
+                                    MenuEntry.Item("Mit Auswahl überschreiben") { ctx.groups.setIds(g, sel) },
+                                    MenuEntry.Divider,
+                                    MenuEntry.Item("Gruppe löschen", danger = true) { ctx.groups.remove(g) },
+                                )
+                            }) {
+                                PadButton(
+                                    label = "${g.name}\n${g.ids.size} Fix.",
+                                    lit = g.ids.isNotEmpty() && g.ids == sel,
+                                    onPress = { ctx.selection.replace(g.ids.sorted()) },
+                                    color = Palette.Select,
+                                )
+                            }
+                        }
                     }
                 }
             }
-          }
+        }
+        renaming?.let { g ->
+            FormDialog("Umbenennen", listOf(FormField("Name", g.name)), "Übernehmen", { renaming = null },
+                onOk = { v -> ctx.groups.rename(g, v[0]).also { if (it == null) renaming = null } })
         }
     }
 }
@@ -80,12 +100,12 @@ object ExecutorsModule : PanelModule {
 
         PanelFrame(title) {
             if (ctx.groups.groups.isEmpty()) {
-                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                Box(Modifier.fillMaxSize()) { Text("Keine Gruppen", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center)) }
             }
             FlowRow(
-                Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 for (g in ctx.groups.groups) {
                     PadButton(

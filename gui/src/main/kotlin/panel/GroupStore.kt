@@ -11,8 +11,23 @@ class GroupStore {
     private var counter = 0
 
     fun save(ids: Set<Int>): FixtureGroup {
-        counter++
+        do counter++ while (groups.any { it.name == "Gruppe $counter" })
         return FixtureGroup("Gruppe $counter", ids).also { groups += it }
+    }
+
+    /** Null bei Erfolg, sonst der Grund. */
+    fun rename(group: FixtureGroup, name: String): String? {
+        val n = name.trim()
+        if (n.isEmpty()) return "Name fehlt"
+        if (groups.any { it != group && it.name == n }) return "Name gibt es schon"
+        val i = groups.indexOf(group)
+        if (i >= 0) groups[i] = group.copy(name = n)
+        return null
+    }
+
+    fun setIds(group: FixtureGroup, ids: Set<Int>) {
+        val i = groups.indexOf(group)
+        if (i >= 0) groups[i] = group.copy(ids = ids)
     }
 
     fun remove(group: FixtureGroup) {
