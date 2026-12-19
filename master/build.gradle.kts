@@ -47,3 +47,10 @@ sourceSets {
         }
     }
 }
+
+tasks.register<JavaExec>("benchTx") {
+    group = "verification"
+    description = "Run JVM benchmark sender (LinkBenchTx)"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("archx.master.bench.LinkBenchTxKt")
+}

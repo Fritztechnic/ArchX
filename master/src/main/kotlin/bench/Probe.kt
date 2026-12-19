@@ -1,5 +1,7 @@
 package archx.master.bench
 
+import java.io.ByteArrayOutputStream
+
 /**
  * Mess-Nachricht ("Probe") der Leitungsmessung, byte-genau wie native/bench/include/bench/probe.h.
  *
@@ -39,7 +41,15 @@ object Probe {
      * TEST: ProbeTest
      */
     fun encode(seq: Long, sendNs: Long, size: Int): ByteArray {
-        TODO("Probe.encode")
+        require(size in HEADER_SIZE..MAX_SIZE){
+            "Probe size must be in $HEADER_SIZE..$MAX_SIZE, got $size"
+        }
+        val out = ByteArray(size){0xA5.toByte()}
+        for(i in 0 until 8){
+            out[i] = (seq ushr (8 * i)).toByte()
+            out[i + 8] = (sendNs ushr (8 * i)).toByte()
+        }
+        return out
     }
 
     /**
@@ -52,6 +62,15 @@ object Probe {
      * TEST: ProbeTest
      */
     fun decode(payload: ByteArray): Decoded? {
-        TODO("Probe.decode")
+        if (payload.size < HEADER_SIZE) return null
+
+        var seq = 0L
+        var sendNs = 0L
+        for(i in 0 until 8){
+            val shift = 8 * i
+            seq = seq or ((payload[i].toLong() and 0xFFL) shl shift)
+            sendNs = sendNs or ((payload[i + 8].toLong() and 0xFFL) shl shift)
+        }
+        return Decoded(seq = seq, sendNs = sendNs)
     }
 }

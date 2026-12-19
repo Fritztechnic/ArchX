@@ -1,5 +1,14 @@
 package archx.master.bench
 
+import archx.master.dmxlink.FrameCodec
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.Locale
+import java.util.concurrent.locks.LockSupport
+import javax.xml.catalog.CatalogFeatures.defaults
+import kotlin.system.exitProcess
+
 /**
  * Sender der Messung auf der JVM-Seite (Gegenstück zu native/bench/tools/link_bench_tx.cpp), damit auch der Weg
  * JVM -> TCP -> C++ gemessen wird (Garbage Collector, JIT). Der Empfänger ist dasselbe C++-Programm `link_bench_rx`.
@@ -53,7 +62,117 @@ object LinkBenchTx {
      * TEST: LinkBenchTxTest (parse_*)
      */
     fun parseArgs(args: Array<String>): Args {
-        TODO("LinkBenchTx.parseArgs")
+        var host: String? = null
+        var port: Int? = null
+        var size: Int? = null
+        var hz: Double? = null
+        var burst: Int? = null
+        var batched: Boolean? = null
+        var seconds: Double? = null
+        var nodelay: Boolean? = null
+
+        var i = 0
+        while (i < args.size) {
+            val opt = args[i]
+            if (opt == "-h" || opt == "--help"){
+                return Args.Help
+            }
+
+            fun nextValue(): String? = if (i+1 < args.size) args[++i] else null
+
+            when (opt) {
+                "--host" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--host: Value missing")
+                    if (v.isBlank()) return Args.Invalid("--host: Value is blank")
+                    host = v
+                }
+                "--port" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--port: Value missing")
+                    val p = v.toIntOrNull()
+                        ?: return Args.Invalid("--port: Invalid Intger: $v")
+                    if (p !in 1..65535) return Args.Invalid("--port: Value must be between 1 to 65535")
+                    port = p
+                }
+                "--size" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--size: Value missing")
+                    val s = v.toIntOrNull()
+                        ?: return Args.Invalid("--size: Invalid Intger: $v")
+                    if (s !in 16..65536) return Args.Invalid("--size: Value must be between 16 to 65536")
+                    size = s
+                }
+                "--hz" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--hz: Value missing")
+                    val h = v.toDoubleOrNull()
+                        ?: return Args.Invalid("--hz: Invalid Double: $v")
+                    if (!h.isFinite() || h <= 0.0 || h > 100_000.0) return Args.Invalid("--hz: must be finite, bigger than 0 and smaller than 100_000.0")
+                    hz = h
+                }
+                "--burst" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--burst: Value missing")
+                    val b = v.toIntOrNull()
+                        ?: return Args.Invalid("--burst: Invalid Integer: $v")
+                    if (b < 1) return Args.Invalid("--burst: Value must be bigger or equal to 1")
+                    burst = b
+                }
+                "--batched" -> {
+                    val v = nextValue()
+                    ?: return Args.Invalid("--batched: Value missing")
+                    batched = parseSwitch(v)
+                        ?: return Args.Invalid("--batched: expects 'on' or 'off'")
+                }
+                "--seconds" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--seconds: Value missing")
+                    val sec = v.toDoubleOrNull()
+                        ?:  return Args.Invalid("--seconds: Invalid Double: $v")
+                    if (!sec.isFinite() || sec <= 0.0) return Args.Invalid("--seconds: must be bigger than zero and finite")
+                    seconds = sec
+                }
+                "--nodelay" -> {
+                    val v = nextValue()
+                        ?: return Args.Invalid("--nodelay: Value missing")
+                    nodelay = parseSwitch(v)
+                        ?: return Args.Invalid("--nodelay: expects 'on' or 'off'")
+                }
+                else -> return Args.Invalid("Invalid Option: $opt")
+
+            }
+            i++
+        }
+        val resolvedPort = port
+            ?:return Args.Invalid("--port: port missing")
+        val defaults = BenchTxOptions(port = resolvedPort)
+
+        return Args.Run(
+            defaults.copy(
+                host = host
+                    ?: defaults.host,
+                size = size
+                    ?: defaults.size,
+                hz = hz
+                    ?: defaults.hz,
+                burst = burst
+                    ?: defaults.burst,
+                batched = batched
+                    ?: defaults.batched,
+                seconds = seconds
+                    ?: defaults.seconds,
+                nodelay = nodelay
+                    ?:defaults.nodelay,
+            )
+        )
+
+    }
+
+    private fun parseSwitch(value: String): Boolean? = when (value) {
+        "on" -> true
+        "off" -> false
+        else -> null
     }
 
     /**
@@ -82,7 +201,99 @@ object LinkBenchTx {
      * TEST: LinkBenchTxTest (run_*)
      */
     fun run(options: BenchTxOptions): BenchTxResult {
-        TODO("LinkBenchTx.run")
+        val socket = Socket()
+        try {
+            socket.connect(InetSocketAddress(options.host, options.port), 2_000)
+        }catch (e: Exception) {
+            runCatching { socket.close() }
+            return BenchTxResult(
+                connected = false,
+                error = e.message
+                    ?: e.javaClass.simpleName,
+                sent = 0L,
+                skippedTicks = 0L,
+                durationS = 0.0,
+            )
+        }
+
+        var sent = 0L
+        var skippedTicks = 0L
+        val startNs = System.nanoTime()
+
+        try {
+            socket.tcpNoDelay = options.nodelay
+            val out = socket.getOutputStream()
+
+            val periodNs = 1_000_000_000.0 / options.hz
+            val endNs = startNs + (options.seconds * 1_000_000_000).toLong()
+            val batchBuffer = if (options.batched) ByteArrayOutputStream(options.burst * (options.size + 16)) else null
+
+
+            var tick = 0L
+            while (true) {
+                val targetNs = startNs + (tick * periodNs).toLong()
+                if (targetNs >= endNs) break
+
+                while (true) {
+                    val remaining = targetNs - System.nanoTime()
+                    if (remaining <= 0L) break
+                    LockSupport.parkNanos(remaining)
+                }
+
+                val afterWaitsNs = System.nanoTime()
+                val latensNs = afterWaitsNs - targetNs
+                if (latensNs > periodNs) {
+                    val missed = (latensNs / periodNs).toLong()
+                    skippedTicks += missed
+                    tick += missed
+                    if (startNs + (tick * periodNs).toLong() >= endNs) break
+                }
+
+                if (options.batched && batchBuffer != null) {
+                    batchBuffer.reset()
+                    val ts = System.nanoTime()
+                    for (b in 0 until options.burst) {
+                        val payload = Probe.encode(sent, ts, options.size)
+                        val frame = FrameCodec.encode(payload)
+                        batchBuffer.write(frame)
+                        sent++
+                    }
+                    batchBuffer.writeTo(out)
+                    out.flush()
+                } else {
+                    for (b in 0 until options.burst) {
+                        val ts = System.nanoTime()
+                        val payload = Probe.encode(sent, ts, options.size)
+                        val frame = FrameCodec.encode(payload)
+                        out.write(frame)
+                        out.flush()
+                        sent++
+                    }
+                }
+                tick++
+            }
+            runCatching { socket.shutdownOutput() }
+            val durationS = (System.nanoTime() - startNs ) /  1_000_000_000.0
+            return BenchTxResult(
+                connected = true,
+                error = "",
+                sent = sent,
+                skippedTicks = skippedTicks,
+                durationS = durationS,
+            )
+        }catch (e: Exception) {
+            val durationS = (System.nanoTime() - startNs ) /  1_000_000_000.0
+            return BenchTxResult(
+                connected = true,
+                error = e.message
+                    ?:e.javaClass.simpleName,
+                sent = sent,
+                skippedTicks = skippedTicks,
+                durationS = durationS,
+            )
+        }finally {
+            runCatching { socket.close() }
+        }
     }
 }
 
@@ -95,5 +306,45 @@ object LinkBenchTx {
  *       !connected Meldung auf System.err und exitProcess(1), sonst die JSON-Zeile auf stdout (nur stdout, alles andere stderr).
  */
 fun main(args: Array<String>) {
-    System.err.println("LinkBenchTx: noch nicht implementiert (siehe TODO in LinkBenchTx.kt) - Argumente: ${args.joinToString(" ")}")
+    when (val parsed = LinkBenchTx.parseArgs(args)) {
+        is LinkBenchTx.Args.Help -> {
+            println(
+                """
+                Verwendung: LinkBenchTx --port N [OPTIONEN]
+                  --port N          Destination-Port (Has to be, 1..65535)
+                  --host H          Destination-Host (Standard: 127.0.0.1)
+                  --size N          Payload size in Bytes (16..65536, Standard: 520)
+                  --hz X            Clock rate in Hz (> 0..100000, Standard: 44.0)
+                  --burst N         Messages per Tick (>= 1, Standard: 1)
+                  --batched on|off  All Burst-Messages send bundled together (Standard: off)
+                  --seconds X       Measurement duration in seconds (> 0, Standard: 10.0)
+                  --nodelay on|off  set TCP_NODELAY  (Standard: on)
+                  --help, -h        Show help
+                """.trimIndent()
+            )
+        }
+
+        is LinkBenchTx.Args.Invalid -> {
+            System.err.println(parsed.message)
+            exitProcess(2)
+        }
+
+        is LinkBenchTx.Args.Run -> {
+            val result = LinkBenchTx.run(parsed.options)
+            if (!result.connected){
+                System.err.println("Connection to ${parsed.options.host}:${parsed.options.port} failed: ${result.error}")
+                exitProcess(1)
+            }
+            if (result.error.isNotEmpty()) {
+                System.err.println("Error during sending: ${result.error}")
+            }
+
+            val durationFormatted = String.format(Locale.US, "%.6f", result.durationS)
+            println(
+                    """{"scenario":"kotlin","sent":${result.sent},"skipped_ticks":${result.skippedTicks},"duration_s":$durationFormatted,"nodelay":${parsed.options.nodelay}}"""
+            )
+        }
+    }
+
+
 }
