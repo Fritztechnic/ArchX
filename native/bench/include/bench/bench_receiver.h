@@ -46,6 +46,7 @@ class BenchReceiver {
   mutable std::mutex mutex_;
   LatencyRecorder recorder_;
   std::int64_t first_ns_ = 0, last_ns_ = 0;
+  std::uint64_t received_count_ = 0;
 };
 
 }  // namespace archx::bench

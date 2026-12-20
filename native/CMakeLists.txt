@@ -116,3 +116,29 @@ foreach(t dmx_output_sink submaster_config dmx_submaster)
     add_test(NAME link_${t} COMMAND test_${t})
 endforeach()
 
+# --- 3.1: Leitungsmessung ---
+add_library(archx_bench STATIC
+        bench/src/probe.cpp bench/src/stats.cpp bench/src/pacer.cpp bench/src/recorder.cpp
+        bench/src/report.cpp bench/src/bench_sender.cpp bench/src/bench_receiver.cpp)
+target_include_directories(archx_bench PUBLIC ${CMAKE_CURRENT_LIST_DIR}/bench/include)
+target_compile_features(archx_bench PUBLIC cxx_std_20)
+target_link_libraries(archx_bench PUBLIC archx_dmx_link Threads::Threads)
+target_compile_options(archx_bench PRIVATE -Wall -Wextra -pedantic)
+
+get_filename_component(ARCHX_BENCH_VECTORS_FILE
+        ${CMAKE_CURRENT_LIST_DIR}/../schema/testdata/bench_probe_vectors.txt ABSOLUTE)
+foreach(t probe stats pacer recorder report scenario loopback)
+    add_executable(test_bench_${t} bench/tests/test_bench_${t}.cpp)
+    target_link_libraries(test_bench_${t} PRIVATE archx_bench)
+    target_compile_definitions(test_bench_${t} PRIVATE ARCHX_BENCH_VECTORS_PATH="${ARCHX_BENCH_VECTORS_FILE}")
+    add_test(NAME bench_${t} COMMAND test_bench_${t})
+endforeach()
+
+# Tests mit echter Zeit können auf ausgelasteten CI-Rechnern wackeln: in der CI mit `ctest -LE timing` auslassen.
+set_tests_properties(bench_pacer bench_loopback PROPERTIES LABELS timing)
+
+add_executable(link_bench_rx bench/tools/link_bench_rx.cpp)
+target_link_libraries(link_bench_rx PRIVATE archx_bench)
+add_executable(link_bench_tx bench/tools/link_bench_tx.cpp)
+target_link_libraries(link_bench_tx PRIVATE archx_bench)
+
