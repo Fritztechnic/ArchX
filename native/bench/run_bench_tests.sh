@@ -15,7 +15,7 @@ TESTS=("$@")
 status=0
 for t in "${TESTS[@]}"; do
   echo "=== test_bench_$t"
-  if ! g++ -std=c++20 -Wall -Wextra -pedantic -g -O1 -pthread \
+  if ! g++ -std=c++20 -Wall -Wextra -pedantic -g -O1 -pthread -I.. \
         -DARCHX_BENCH_VECTORS_PATH="\"$VEC\"" \
         "tests/test_bench_$t.cpp" src/*.cpp ../dmx/link/frame_codec.cpp -o "$OUT/test_bench_$t"; then
     echo "  BUILD-FEHLER"; status=1; continue
