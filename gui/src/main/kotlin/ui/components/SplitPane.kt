@@ -50,7 +50,7 @@ fun SplitPane(
     val change by rememberUpdatedState(onFractionChange)
     val f = fraction.coerceIn(min, 1f - min)
     val fNow by rememberUpdatedState(f)
-    val handle = 12.dp
+    val handle = 8.dp
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val total = if (horizontal) maxWidth else maxHeight
