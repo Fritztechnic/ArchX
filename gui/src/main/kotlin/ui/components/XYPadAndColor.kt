@@ -42,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import archx.gui.panel.Hsv
 import archx.gui.panel.hsvToRgb
-import archx.gui.ui.theme.CardShape
+import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 
 /** Pan/Tilt-Fläche. x und y laufen von 0 bis 1, y=0 ist oben. Doppelklick = Mitte. */
@@ -64,9 +64,9 @@ fun XYPad(
 
     Canvas(
         modifier
-            .clip(CardShape)
+            .clip(InnerShape)
             .background(Palette.Inset)
-            .then(if (focused) Modifier.border(2.dp, Palette.Brand, CardShape) else Modifier)
+            .then(if (focused) Modifier.border(2.dp, Palette.Brand, InnerShape) else Modifier)
             .semantics { contentDescription = label }
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -127,6 +127,7 @@ fun ColorPicker(
     onChange: (Hsv) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    ratio: Float = 1f,
 ) {
     val change by rememberUpdatedState(onChange)
     val isEnabled by rememberUpdatedState(enabled)
@@ -136,8 +137,8 @@ fun ColorPicker(
     Column(modifier) {
         Canvas(
             Modifier
-                .fillMaxWidth().aspectRatio(1f)
-                .clip(CardShape)
+                .fillMaxWidth().aspectRatio(ratio)
+                .clip(InnerShape)
                 .semantics { contentDescription = "Sättigung und Helligkeit" }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -166,7 +167,7 @@ fun ColorPicker(
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(18.dp)
+                .height(14.dp)
                 .clip(CircleShape)
                 .semantics { contentDescription = "Farbton" }
                 .pointerInput(Unit) {
