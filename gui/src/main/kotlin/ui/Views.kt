@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.Programmer
 import archx.gui.ui.components.ClickMenu
 import archx.gui.ui.components.FieldBox
 import archx.gui.ui.components.Glyph
@@ -49,21 +50,19 @@ import archx.gui.ui.modules.Modules
 import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 
-/** Feste Ansicht der Seitenleiste. Aufbau steht im Code, eigene Ansichten liegen im [WorkspaceStore]. */
-class BuiltinView(val name: String, val section: String, val glyph: Glyph, val layout: Layout)
+/** Feste Ansicht der Leiste links. Aufbau steht im Code, eigene Ansichten liegen im [WorkspaceStore]. */
+class BuiltinView(val name: String, val glyph: Glyph, val layout: Layout)
 
 object BuiltinViews {
     val all = listOf(
         BuiltinView(
-            "Live", "Show", Glyph.Sliders,
-            Layout.Split(true, Layout.Leaf("faders"), Layout.Split(false, Layout.Leaf("executors"), Layout.Leaf("master"), 0.5f), 0.72f),
+            "Presets", Glyph.Group,
+            Layout.Split(false, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("groups"), 0.5f), Layout.Leaf("presets"), 0.52f),
         ),
-        BuiltinView(
-            "Programmer", "Show", Glyph.Bulb,
-            Layout.Split(true, Layout.Split(false, Layout.Leaf("fixtures"), Layout.Leaf("groups"), 0.66f), Layout.Leaf("programmer"), 0.6f),
-        ),
-        BuiltinView("Tabelle", "Show", Glyph.Table, Layout.Split(true, Layout.Leaf("sheet"), Layout.Leaf("programmer"), 0.68f)),
-        BuiltinView("Patch", "Einrichtung", Glyph.Plug, Layout.Leaf("patch")),
+        BuiltinView("Fader", Glyph.Sliders, Layout.Leaf("faders")),
+        BuiltinView("Tabelle", Glyph.Table, Layout.Leaf("sheet")),
+        BuiltinView("Farbe & Position", Glyph.Palette, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("programmer"), 0.42f)),
+        BuiltinView("Patch", Glyph.Plug, Layout.Leaf("patch")),
     )
 
     /** Ausgangspunkte für eine neue eigene Ansicht. */
@@ -71,7 +70,8 @@ object BuiltinViews {
         WorkspaceDef("Ein Feld", Layout.Leaf("faders")),
         WorkspaceDef("Zwei Spalten", Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("programmer"), 0.5f)),
         WorkspaceDef("Fader mit Leiste", Layout.Split(false, Layout.Leaf("executors"), Layout.Leaf("faders"), 0.3f)),
-    ) + all.take(3).map { WorkspaceDef(it.name, it.layout) }
+    ) + all.filter { it.layout is Layout.Split }.map { WorkspaceDef(it.name, it.layout) } +
+        WorkspaceDef("Fader und Flash", Layout.Split(true, Layout.Leaf("faders"), Layout.Split(false, Layout.Leaf("executors"), Layout.Leaf("master"), 0.5f), 0.72f))
 
     /**
      * Die Start-Workspaces älterer Versionen. Unverändert gespeicherte fallen beim Laden weg,
@@ -167,13 +167,13 @@ fun ManageViewsDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Eigene Ansichten", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text("Die Reihenfolge gilt auch für die Seitenleiste und die F-Tasten.", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("Die Reihenfolge gilt auch für die Leiste links und die F-Tasten.", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
             }
             IconButton(Glyph.Close, "Schließen", onClose, filled = true)
         }
         Spacer(Modifier.height(16.dp))
         if (items.isEmpty()) {
-            Text("Noch keine. Lege eine an oder kopiere eine feste Ansicht über ihr Menü in der Seitenleiste.", color = Palette.TextMid, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
+            Text("Noch keine. Lege eine an oder kopiere eine feste Ansicht per Rechtsklick in der Leiste links.", color = Palette.TextMid, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.forEachIndexed { i, d ->
