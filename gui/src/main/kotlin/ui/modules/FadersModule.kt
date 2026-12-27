@@ -103,8 +103,8 @@ object FadersModule : PanelModule {
                 LazyRow(
                     Modifier.fillMaxHeight(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(fixtures, key = { it.patchId }) { f ->
                         val on = f.patchId in sel
