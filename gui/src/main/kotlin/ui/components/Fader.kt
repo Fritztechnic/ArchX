@@ -139,10 +139,11 @@ fun laneShape(index: Int, count: Int): Shape {
 
 /**
  * Fader als volle Bahn in Kanalfarbe, oben in der Füllung sitzen Griff und Wert.
+ * [text] steht statt der Zahl da, etwa eine Spanne; [onType] bekommt eingetippte Werte, sonst [onValueChange].
  * Klick auf die Bahn setzt den Wert, Klick auf den Griff öffnet die genaue Eingabe, Ziehen mit Shift regelt fein.
  */
 @Composable
-fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, shape: Shape = laneShape(0, 1), onValueChange: (Float) -> Unit) {
+fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, shape: Shape = laneShape(0, 1), text: String? = null, onType: ((Float) -> Unit)? = null, onValueChange: (Float) -> Unit) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
@@ -238,15 +239,15 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
         drawRoundRect(ink.copy(alpha = 0.55f), Offset((size.width - bar.width) / 2, top + 7.dp.toPx()), bar, CornerRadius(bar.height / 2))
         if (editing) return@Canvas
         val number = measurer.measure(
-            (value * 100).roundToInt().toString(),
-            TextStyle(color = ink, fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = Digits),
+            text ?: (value * 100).roundToInt().toString(),
+            TextStyle(color = ink, fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = if (text == null) 20.sp else 13.sp, fontFeatureSettings = Digits),
         )
         drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + 14.dp.toPx()))
     }
         if (editing) Box(Modifier.offset { IntOffset(0, ((1f - current) * (height - CapHeight).toPx() + 14.dp.toPx()).roundToInt()) }.fillMaxWidth(), contentAlignment = Alignment.Center) {
             CellEdit((value * 100).roundToInt().toString(), Modifier.width(44.dp)) { t ->
                 editing = false
-                t?.let(::parsePercent)?.let(onValueChange)
+                t?.let(::parsePercent)?.let(onType ?: onValueChange)
             }
         }
     }
