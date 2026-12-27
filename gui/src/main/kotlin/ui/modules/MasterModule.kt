@@ -58,7 +58,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
-/** Eigene Kacheln für den Betrieb. Grand Master und Blackout stehen immer in der Seitenleiste. Welche Kacheln da sind, bestimmt man per Rechtsklick oder über "+". */
+/** Eigene Kacheln für den Betrieb. Grand Master und Blackout stehen immer in der Kopfzeile. Welche Kacheln da sind, bestimmt man per Rechtsklick oder über "+". */
 object MasterModule : PanelModule {
     override val id = "master"
     override val title = "Schnellzugriff"
@@ -184,14 +184,14 @@ object MasterModule : PanelModule {
                 val picked = ctx.selection.selected.filter { it in dimmers }
                 val avg = if (picked.isEmpty()) 0f else picked.map { gm.shown(it) }.average().toFloat()
                 FaderTile("Auswahl") {
-                    VerticalFader("Auswahl", avg, on && picked.isNotEmpty(), t.size.fader(), width = TileWidth) { gm.setBase(picked, it) }
+                    VerticalFader("Auswahl", avg, on && picked.isNotEmpty(), t.size.fader(), width = TileWidth) { v -> picked.forEach { ctx.programmer.set(it, GrandMaster.DIMMER, v) } }
                 }
             }
             TileKind.BLACKOUT -> PadButton("Blackout", gm.blackout, { gm.changeBlackout(!gm.blackout) }, enabled = on, color = color, size = pad)
-            TileKind.FULL -> PadButton("Voll", false, { gm.setBase(dimmers, 1f) }, enabled = on, color = color, size = pad)
+            TileKind.FULL -> PadButton("Voll", false, { dimmers.forEach { ctx.programmer.set(it, GrandMaster.DIMMER, 1f) } }, enabled = on, color = color, size = pad)
             TileKind.CLEAR -> PadButton("Alles 0", false, {
                 for (f in ctx.fixtures) for (a in f.attributes) {
-                    if (a.name == GrandMaster.DIMMER) gm.setBase(listOf(f.patchId), 0f) else ctx.model.setValueFromUser(f.patchId, a.name, 0f)
+                    ctx.programmer.set(f.patchId, a.name, 0f)
                 }
             }, enabled = on, color = color, size = pad)
             TileKind.TAP -> TapTile(color, pad)
