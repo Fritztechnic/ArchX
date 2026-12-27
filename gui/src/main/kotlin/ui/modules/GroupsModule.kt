@@ -41,7 +41,7 @@ object GroupsModule : PanelModule {
                     RightClickMenu(entries = { groupEntries(ctx, slot) }) {
                         PoolCell(
                             slot, g?.name, { pressGroup(ctx, slot) },
-                            lit = g != null && g.ids.isNotEmpty() && sel.containsAll(g.ids), note = g?.ids?.size?.toString(), tint = Palette.hue(slot - 1),
+                            lit = g != null && g.ids.isNotEmpty() && sel.containsAll(g.ids), note = g?.ids?.size?.toString(),
                             strip = g?.let { x -> x.ids.mapNotNull { ctx.lights[it] }.takeIf { it.isNotEmpty() }?.let(::tone) },
                             armed = if (verb == Verb.RECORD || (verb != null && g != null)) Palette.Warn else null,
                         )
