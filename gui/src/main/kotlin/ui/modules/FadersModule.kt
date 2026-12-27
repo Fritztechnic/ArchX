@@ -1,8 +1,9 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.components.laneShape
 import androidx.compose.foundation.layout.IntrinsicSize
 import archx.gui.ui.components.LaneWidth
-import archx.gui.ui.components.Tape
+import archx.gui.ui.components.NameTag
 import archx.gui.ui.theme.Edge
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -49,8 +50,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.theme.Palette
 
-/** Alles um die Bahn herum: Rand 30, Attributname 24, Band 26, Adresse 22. */
-private const val ChromeHeight = 102
+/** Alles um die Bahn herum: Rand 30, Attributname 24, Name 28, Adresse 22. */
+private const val ChromeHeight = 104
 
 object FadersModule : PanelModule {
     override val id = "faders"
@@ -79,7 +80,7 @@ object FadersModule : PanelModule {
 
         PanelFrame(title, actions = {
             val note = if (onlySelected) "Auswahl" else if (bank.isEmpty()) "alle" else "${bank.size} auf der Fläche"
-            Text(note, color = Palette.TextLo, fontSize = 14.sp)
+            Text(note, color = Palette.TextLo, fontSize = 12.sp)
         }) {
           RightClickMenu(Modifier.fillMaxSize(), entries = panelMenu) {
             BoxWithConstraints(Modifier.fillMaxHeight()) {
@@ -93,7 +94,7 @@ object FadersModule : PanelModule {
                     Modifier.fillMaxHeight(),
                     state = listState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(fixtures, key = { it.patchId }) { f ->
                         val on = f.patchId in sel
@@ -109,10 +110,10 @@ object FadersModule : PanelModule {
                         }) {
                         // ist das Feld sehr niedrig, scrollt die Karte statt unten abgeschnitten zu werden
                         Column(Modifier.heightIn(max = maxHeight - 30.dp).width(IntrinsicSize.Min).verticalScroll(rememberScrollState())) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                // eine einzelne Bahn wird breiter, sonst passt der Name nicht auf das Band
-                                val lane = if (f.attributes.size == 1) 76.dp else LaneWidth
-                                for (a in f.attributes) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                // eine einzelne Bahn wird breiter, sonst passt der Name nicht darunter
+                                val lane = if (f.attributes.size == 1) 88.dp else LaneWidth
+                                f.attributes.forEachIndexed { i, a ->
                                     Column(Modifier.width(lane)) {
                                         VerticalFader(
                                             label = "${f.name} ${a.name}",
@@ -121,10 +122,11 @@ object FadersModule : PanelModule {
                                             height = faderHeight,
                                             color = Palette.attribute(a.name),
                                             width = lane,
+                                            shape = laneShape(i, f.attributes.size),
                                             onValueChange = { ctx.model.setValueFromUser(f.patchId, a.name, it) },
                                         )
                                         Box(Modifier.height(24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            Text(a.name, color = Palette.TextMid, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(a.name, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -134,11 +136,11 @@ object FadersModule : PanelModule {
                                     .semantics { role = Role.Button; selected = on; contentDescription = "${f.name} auswählen" }
                                     .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, fixtures.map { it.patchId }, ctrl, shift) },
                             ) {
-                                Tape(f.name, on, Modifier.fillMaxWidth())
+                                NameTag(f.name, on, Modifier.fillMaxWidth())
                                 Text(
                                     "${f.universe}.${f.address.toString().padStart(3, '0')}",
-                                    color = Palette.TextLo, fontSize = 14.sp, maxLines = 1,
-                                    modifier = Modifier.height(22.dp).padding(start = 7.dp, top = 3.dp),
+                                    color = Palette.TextLo, fontSize = 12.sp, maxLines = 1,
+                                    modifier = Modifier.height(22.dp).padding(start = 8.dp, top = 2.dp),
                                 )
                             }
                         }

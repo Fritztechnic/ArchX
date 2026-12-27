@@ -48,7 +48,7 @@ fun Gallery() = ArchXTheme {
     val toasts = remember { ToastState() }
     Box(Modifier.fillMaxSize().background(Palette.Bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            Text("Bausteine", color = Palette.TextHi, fontSize = 22.sp)
+            Text("Bausteine", color = Palette.TextHi, fontSize = 20.sp)
 
             Section("Fader & Anzeige") {
                 var a by remember { mutableFloatStateOf(0.6f) }
@@ -120,7 +120,7 @@ fun Gallery() = ArchXTheme {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, color = Palette.TextMid, fontSize = 14.sp)
+        Text(title, color = Palette.TextMid, fontSize = 12.sp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() }
     }
 }
@@ -129,6 +129,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun Labeled(text: String, content: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         content()
-        Text(text, color = Palette.TextLo, fontSize = 13.sp)
+        Text(text, color = Palette.TextLo, fontSize = 12.sp)
     }
 }

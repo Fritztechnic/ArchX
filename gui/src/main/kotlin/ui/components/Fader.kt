@@ -1,12 +1,17 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Digits
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.lerp
 import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,20 +71,27 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
         Text(
             if (mixed) "—" else (value * 100).roundToInt().toString(),
             color = if (mixed) Palette.Mixed else Palette.TextHi,
-            fontSize = 14.sp,
-            fontFamily = Console,
+            fontSize = 12.sp,
+            fontFamily = Rubik,
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
-val LaneWidth = 58.dp
-private val CapHeight = 28.dp
+val LaneWidth = 60.dp
+private val CapHeight = 44.dp
 
-/** Fader als volle Bahn, die mit dem Wert heller wird. Der Wert steht auf der Kappe. */
+/** Bahnform für eine Reihe zusammengehöriger Fader: außen rund, innen fast gerade. */
+fun laneShape(index: Int, count: Int): Shape {
+    val l = if (index == 0) 18.dp else 5.dp
+    val r = if (index == count - 1) 18.dp else 5.dp
+    return RoundedCornerShape(topStart = l, bottomStart = l, topEnd = r, bottomEnd = r)
+}
+
+/** Fader als volle Bahn in Kanalfarbe. Oben in der Füllung sitzen Griff und Wert. */
 @Composable
-fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, onValueChange: (Float) -> Unit) {
+fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, shape: Shape = laneShape(0, 1), onValueChange: (Float) -> Unit) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
@@ -95,8 +107,8 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
     Canvas(
         Modifier
             .size(width = width, height = height)
-            .clip(Edge)
-            .then(if (focused) Modifier.border(2.dp, Palette.Brand, Edge) else Modifier)
+            .clip(shape)
+            .then(if (focused) Modifier.border(2.dp, Palette.Brand, shape) else Modifier)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -140,19 +152,22 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
         val capH = CapHeight.toPx()
         val travel = size.height - capH
         val top = (1f - value) * travel
-        drawRect(Palette.Inset)
-        for (i in 1..3) {
-            val y = capH / 2 + i * travel / 4
-            drawLine(Palette.Line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        drawRect(Palette.Strip)
+        // bei 0 bleibt nur der Griff stehen, ohne Farbe: aus ist aus
+        val lit = enabled && value > 0f
+        val fill = if (lit) lerp(Palette.Strip, color, 0.6f + 0.4f * value) else Palette.Raised
+        drawRect(fill, Offset(0f, top), Size(size.width, size.height - top))
+        val ink = when {
+            !enabled -> Palette.TextLo
+            fill.luminance() > 0.18f -> Palette.Ink
+            else -> Palette.TextHi
         }
-        val lane = if (enabled) lerp(Palette.Inset, color, 0.3f + 0.55f * value) else Palette.Strip
-        drawRect(lane, Offset(0f, top + capH / 2), Size(size.width, size.height - top - capH / 2))
-        drawRect(Color.Black, Offset(0f, top - 2.dp.toPx()), Size(size.width, capH + 4.dp.toPx()))
-        drawRect(if (enabled) Palette.TextHi else Palette.Raised, Offset(0f, top), Size(size.width, capH))
+        val bar = Size(20.dp.toPx(), 3.dp.toPx())
+        drawRoundRect(ink.copy(alpha = 0.55f), Offset((size.width - bar.width) / 2, top + 7.dp.toPx()), bar, CornerRadius(bar.height / 2))
         val number = measurer.measure(
             (value * 100).roundToInt().toString(),
-            TextStyle(color = if (enabled) Palette.Ink else Palette.TextLo, fontFamily = Console, fontWeight = FontWeight.Black, fontSize = 22.sp),
+            TextStyle(color = ink, fontFamily = Rubik, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = Digits),
         )
-        drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + (capH - number.size.height) / 2))
+        drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + 14.dp.toPx()))
     }
 }

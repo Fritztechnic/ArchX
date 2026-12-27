@@ -51,7 +51,7 @@ fun SplitPane(
     val change by rememberUpdatedState(onFractionChange)
     val f = fraction.coerceIn(min, 1f - min)
     val fNow by rememberUpdatedState(f)
-    val handle = 6.dp
+    val handle = 9.dp
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val total = if (horizontal) maxWidth else maxHeight
@@ -88,8 +88,9 @@ fun SplitPane(
                     dragging = false
                 }
             }
-        // keine Linie, nur ein kleiner Griff, der beim Drüberfahren erscheint
+        // Haarlinie trennt die Panels, der Griff erscheint beim Drüberfahren
         Box(grip, contentAlignment = Alignment.Center) {
+            Box((if (horizontal) Modifier.width(1.dp).fillMaxHeight() else Modifier.height(1.dp).fillMaxWidth()).background(Palette.Line))
             val pill = if (horizontal) Modifier.width(3.dp).height(40.dp) else Modifier.height(3.dp).width(40.dp)
             Box(pill.clip(CircleShape).background(if (dragging) Palette.Brand else if (lit) Palette.LineStrong else Color.Transparent))
         }

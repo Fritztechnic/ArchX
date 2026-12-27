@@ -1,7 +1,8 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Tile
 import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +70,7 @@ fun FormDialog(
         if (c != null && values[i] !in c) c.firstOrNull().orEmpty() else values[i]
     }
     val now = eff()
-    val shape = Edge
+    val shape = Tile
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).pointerInput(Unit) {
@@ -78,23 +79,22 @@ fun FormDialog(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(340.dp).clip(shape).background(Palette.Panel).border(1.dp, Palette.LineStrong, shape)
-                .padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.width(340.dp).clip(shape).background(Palette.Inset).border(1.dp, Palette.Raised, shape)
+                .padding(20.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             fields.forEachIndexed { i, f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(f.label, color = Palette.TextMid, fontSize = 14.sp, modifier = Modifier.width(96.dp))
+                    Text(f.label, color = Palette.TextMid, fontSize = 12.sp, modifier = Modifier.width(96.dp))
                     val choices = f.choices?.invoke(values.toList())
                     if (choices != null) {
                         ClickMenu(entries = { choices.map { c -> MenuEntry.Item(c, checked = c == now[i]) { values[i] = c } } }, modifier = Modifier.weight(1f)) { open ->
                             Row(
-                                Modifier.fillMaxWidth().clip(Edge).hoverFill(Palette.Inset, Palette.Hover)
-                                    .border(1.dp, Palette.Line, Edge).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 7.dp),
+                                Modifier.fillMaxWidth().clip(Edge).hoverFill(Palette.Strip, Palette.Hover).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(now[i], color = Palette.TextHi, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(now[i], color = Palette.TextHi, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
                                 Icon(Glyph.ChevronDown, Palette.TextLo, Modifier.align(Alignment.CenterVertically))
                             }
                         }
@@ -106,7 +106,7 @@ fun FormDialog(
                 }
             }
             val note = error ?: preview(now)
-            if (note != null) Text(note, color = if (error != null) Palette.Danger else Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
+            if (note != null) Text(note, color = if (error != null) Palette.Danger else Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 SmallButton("Abbrechen", onClose)
                 SmallButton(okLabel, { error = onOk(eff()) }, active = true)
@@ -132,7 +132,7 @@ fun FieldBox(
         value = tf,
         onValueChange = { tf = it; onValueChange(it.text) },
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 15.sp, fontFamily = Console),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Rubik),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier.focusRequester(focus).onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -144,8 +144,7 @@ fun FieldBox(
         },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(Edge).background(Palette.Inset)
-                    .border(1.dp, Palette.Line, Edge).padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().clip(Edge).background(Palette.Strip).padding(horizontal = 10.dp, vertical = 7.dp),
             ) { inner() }
         },
     )
@@ -162,7 +161,7 @@ fun CellEdit(initial: String, modifier: Modifier = Modifier, mono: Boolean = fal
         value = tf,
         onValueChange = { tf = it },
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 14.sp, fontFamily = if (mono) Console else Console),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 12.sp, fontFamily = if (mono) Rubik else Rubik),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier.focusRequester(focus)
             .onFocusChanged { if (it.isFocused) seen = true else if (seen) onDone(null) }

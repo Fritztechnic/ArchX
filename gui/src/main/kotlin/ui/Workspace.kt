@@ -1,8 +1,9 @@
 package archx.gui.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import archx.gui.ui.theme.Outfit
 import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.semantics.contentDescription
@@ -41,7 +42,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -177,7 +177,7 @@ fun Workspace(
                         onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
                     Column(Modifier.weight(1f).fillMaxWidth()) {
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
                             dock.onDrop = { src, dst, zone -> edit { it.moveLeaf(src, dst, zone) } }
@@ -223,8 +223,8 @@ private fun DockOverlay(dock: DockState) {
     Text(
         dock.title,
         color = Palette.TextHi,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier
             .offset { androidx.compose.ui.unit.IntOffset(dock.pointer.x.toInt() + with(density) { 14.dp.roundToPx() }, dock.pointer.y.toInt() + with(density) { 10.dp.roundToPx() }) }
             .clip(Edge)
@@ -271,7 +271,7 @@ private fun LayoutHost(
             }
             CompositionLocalProvider(LocalPaneChrome provides chrome) {
                 Box(Modifier.fillMaxSize().onGloballyPositioned { slot.rect = it.boundsInRoot() }) {
-                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 14.sp)
+                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 12.sp)
                 }
             }
         }
@@ -301,23 +301,23 @@ private fun Rail(
 ) {
     var editing by remember { mutableIntStateOf(-1) }
     Row(
-        Modifier.fillMaxWidth().height(44.dp).background(Palette.Panel).padding(start = 10.dp),
+        Modifier.fillMaxWidth().height(56.dp).background(Palette.Panel).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
         androidx.compose.foundation.Image(logo, null, Modifier.size(28.dp))
-        Text("ArchX", color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Outfit)
-        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("ArchX", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Outfit)
+        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     // passt nicht alles hin, scrollen die Tabs, der Status rechts bleibt immer sichtbar
     Row(
         Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         names.forEachIndexed { i, name ->
             val on = i == active
-            val shape = Edge
+            val shape = CircleShape
             RightClickMenu(
                 entries = {
                     listOf(
@@ -335,11 +335,11 @@ private fun Rail(
                 Modifier
                     .focusRing(shape)
                     .clip(shape)
-                    .fillMaxHeight()
-                    .hoverFill(if (on) Palette.Brand else Color.Transparent, if (on) Palette.Brand else Palette.Hover)
+                    .height(36.dp)
+                    .hoverFill(if (on) Palette.TextHi else Color.Transparent, if (on) Palette.TextHi else Palette.Hover)
                     .semantics { role = Role.Tab; selected = on }
                     .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
-                    .padding(horizontal = 13.dp),
+                    .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -350,7 +350,7 @@ private fun Rail(
                     BasicTextField(
                         text, { text = it.take(24) },
                         singleLine = true,
-                        textStyle = TextStyle(color = if (on) Palette.Ink else Palette.TextHi, fontSize = 17.sp, fontFamily = Console),
+                        textStyle = TextStyle(color = if (on) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontFamily = Rubik),
                         cursorBrush = SolidColor(if (on) Palette.Ink else Palette.Brand),
                         modifier = Modifier.width(110.dp).focusRequester(fr).onPreviewKeyEvent {
                             if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.Escape)) {
@@ -361,8 +361,8 @@ private fun Rail(
                         },
                     )
                 } else {
-                    Text(name, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Ink else Palette.TextLo, fontSize = 13.sp)
+                    Text(name, color = if (on) Palette.Ink else Palette.TextMid, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Ink else Palette.TextLo, fontSize = 12.sp)
                 }
             } }
         }
@@ -387,10 +387,10 @@ private fun StatusStrip(ctx: ModuleContext) {
     val gm = ctx.master.gm
     val count = ctx.selection.selected.size
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (count > 0) Text("$count gewählt", color = Palette.Brand, fontSize = 15.sp, maxLines = 1)
+        if (count > 0) Text("$count gewählt", color = Palette.Brand, fontSize = 13.sp, maxLines = 1)
         if (gm.blackout) {
-            Box(Modifier.fillMaxHeight().background(Palette.Danger).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                Text("BLACKOUT", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            Box(Modifier.height(36.dp).clip(CircleShape).background(Palette.Danger).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text("Blackout", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         } else if (gm.level < 1f) {
             StatusChip("Grand ${(gm.level * 100).roundToInt()} %", Palette.Level)

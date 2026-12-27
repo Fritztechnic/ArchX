@@ -13,8 +13,8 @@ cd gui
 
 ## Aufbau
 
-- `ui/theme/Palette.kt` – alle Farben an einer Stelle. Farbe trägt Bedeutung: `Level` = Licht, `Brand`/`Select` = ausgewählt oder aktiv (immer volle Fläche mit `Ink` darauf), `Tape` = Beschriftungsstreifen, `Mixed` = unterschiedliche Werte, `Danger` = nur Fehler, Löschen, Blackout. Attribute (Red, Green, ...) haben mit `Palette.attribute()` ihre eigene Farbe
-- Gestaltung: Pult im dunklen Saal. Harte Kanten (`Edge`), keine Rahmen um Rahmen, Farbe nur für Licht oder Zustand. Schrift ist Inconsolata Condensed (`Console`, OFL, Lizenz liegt bei `resources/fonts`), Outfit nur noch im Schriftzug
+- `ui/theme/Palette.kt` – alle Farben an einer Stelle. Farbe trägt Bedeutung: `Level` = Licht, `Brand`/`Select` = ausgewählt, `TextHi` als Fläche = aktive Ansicht oder Schalter, `Mixed` = unterschiedliche Werte, `Danger` = nur Fehler, Löschen, Blackout. Attribute (Red, Green, ...) haben mit `Palette.attribute()` ihre eigene Farbe
+- Gestaltung: Schwarz ist die Bühne. Panels haben keine eigene Fläche, nur Licht und Bedienung heben sich ab. Zwei Formen: `Edge` für kleine Bedienelemente, `Tile` für Leuchtflächen und Menüs. Schrift ist Rubik (OFL, Lizenz liegt bei `resources/fonts`), Outfit nur noch im Schriftzug
 - `ui/components/Icons.kt` – gezeichnete Symbole (`Glyph`) statt Schriftzeichen
 - Kopfleiste: Workspaces (F1 bis F12), rechts immer sichtbar Auswahl, Blackout, Grand Master und Verbindung
 - `ui/components/` – dumme Bausteine ohne Show-Wissen (Fader, Knob, XYPad, ColorPicker, PadButton, SplitPane, ...)

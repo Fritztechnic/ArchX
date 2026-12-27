@@ -1,9 +1,9 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.theme.Tile
 import androidx.compose.foundation.layout.fillMaxWidth
-import archx.gui.ui.components.Tape
-import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Console
+import archx.gui.ui.components.NameTag
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
@@ -71,7 +71,7 @@ object MasterModule : PanelModule {
         TileColor.OK -> Palette.Ok
     }
 
-    private fun TileSize.pad(): Dp = when (this) { TileSize.S -> 84.dp; TileSize.M -> 96.dp; TileSize.L -> 128.dp }
+    private fun TileSize.pad(): Dp = when (this) { TileSize.S -> 88.dp; TileSize.M -> 96.dp; TileSize.L -> 128.dp }
     private fun TileSize.fader(): Dp = when (this) { TileSize.S -> 180.dp; TileSize.M -> 260.dp; TileSize.L -> 340.dp }
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -90,8 +90,8 @@ object MasterModule : PanelModule {
               Box(Modifier.fillMaxSize()) {
                 FlowRow(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val anyFader = board.tiles.any { it.kind.fader }
                     for (run in tileRuns(board.tiles)) {
@@ -101,8 +101,8 @@ object MasterModule : PanelModule {
                             // Tasten neben Fadern stapeln sich, statt eine lange Zeile mit Loch darunter zu bilden
                             FlowRow(
                                 Modifier.widthIn(max = stackWidth(run)),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 for (t in run) key(t.id) { RightClickMenu(entries = { tileEntries(ctx, t) }) { TileView(ctx, t) } }
                             }
@@ -128,9 +128,9 @@ object MasterModule : PanelModule {
 
     /** Breite für höchstens drei Reihen, aber mindestens zwei Tasten nebeneinander. */
     private fun stackWidth(run: List<Tile>): Dp {
-        val unit = run.maxOf { it.size.pad() } + 6.dp
+        val unit = run.maxOf { it.size.pad() } + 8.dp
         val units = run.sumOf { t -> if (t.kind == TileKind.CLOCK || t.kind == TileKind.STATUS) 2 else 1 }
-        return unit * maxOf(2, (units + 2) / 3) - 6.dp
+        return unit * maxOf(2, (units + 2) / 3) - 8.dp
     }
 
     private fun addEntries(ctx: ModuleContext): List<MenuEntry> {
@@ -227,38 +227,38 @@ object MasterModule : PanelModule {
         var now by remember { mutableStateOf(LocalTime.now()) }
         LaunchedEffect(Unit) { while (true) { now = LocalTime.now(); delay(500) } }
         val run = (System.currentTimeMillis() - started) / 1000
-        val shape = Edge
+        val shape = Tile
         Column(
-            Modifier.size(size * 2 + 6.dp, size).clip(shape).background(Palette.Strip).padding(10.dp),
+            Modifier.size(size * 2 + 8.dp, size).clip(shape).background(Palette.Strip).padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(clockFmt.format(now), color = color, fontSize = 34.sp, fontWeight = FontWeight.Black)
-            Text("%d:%02d:%02d".format(run / 3600, run / 60 % 60, run % 60), color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
+            Text(clockFmt.format(now), color = color, fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            Text("%d:%02d:%02d".format(run / 3600, run / 60 % 60, run % 60), color = Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
         }
     }
 
     @Composable
     private fun StatusTile(ctx: ModuleContext, color: Color, size: Dp) {
         val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures).size }
-        val shape = Edge
+        val shape = Tile
         Column(
-            Modifier.size(size * 2 + 6.dp, size).clip(shape).background(Palette.Strip).padding(10.dp),
+            Modifier.size(size * 2 + 8.dp, size).clip(shape).background(Palette.Strip).padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(if (ctx.connected) "Verbunden" else "Getrennt", color = if (ctx.connected) Palette.Ok else Palette.Danger, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("${ctx.fixtures.size} Fixtures", color = Palette.TextHi, fontSize = 14.sp)
-            Text(if (conflicts == 0) "Patch ok" else "$conflicts überlappen", color = if (conflicts == 0) Palette.TextLo else Palette.Danger, fontSize = 14.sp)
+            Text(if (ctx.connected) "Verbunden" else "Getrennt", color = if (ctx.connected) Palette.Ok else Palette.Danger, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text("${ctx.fixtures.size} Fixtures", color = Palette.TextHi, fontSize = 12.sp)
+            Text(if (conflicts == 0) "Patch ok" else "$conflicts überlappen", color = if (conflicts == 0) Palette.TextLo else Palette.Danger, fontSize = 12.sp)
         }
     }
 }
 
-private val TileWidth = 84.dp
+private val TileWidth = 88.dp
 
 @Composable
 private fun FaderTile(label: String, content: @Composable () -> Unit) {
     Column(Modifier.width(TileWidth), horizontalAlignment = Alignment.CenterHorizontally) {
         content()
         Spacer(Modifier.height(6.dp))
-        Tape(label, false, Modifier.fillMaxWidth())
+        NameTag(label, false, Modifier.fillMaxWidth())
     }
 }

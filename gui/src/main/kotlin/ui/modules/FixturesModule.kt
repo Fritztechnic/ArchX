@@ -1,10 +1,16 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.theme.Tile
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import archx.gui.panel.Rgb
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.pow
 import archx.gui.ui.components.rememberHover
 import androidx.compose.foundation.hoverable
 import androidx.compose.ui.graphics.luminance
-import archx.gui.ui.components.Tape
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -62,7 +68,7 @@ object FixturesModule : PanelModule {
         PanelFrame(
             title,
             actions = {
-                Text("${sel.size} / ${ctx.fixtures.size}", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
+                Text("${sel.size} / ${ctx.fixtures.size}", color = Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
             },
         ) {
             RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -73,10 +79,10 @@ object FixturesModule : PanelModule {
                     else EmptyState("Nichts gefunden", "Gesucht wird nach Name oder ID.")
                 } else {
                     LazyVerticalGrid(
-                        GridCells.Adaptive(104.dp),
+                        GridCells.Adaptive(116.dp),
                         Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(shown, key = { it.patchId }) { f ->
                             val on = f.patchId in sel
@@ -88,25 +94,30 @@ object FixturesModule : PanelModule {
                             ) {
                                 // das Feld leuchtet so, wie das Gerät gerade leuchtet
                                 val light = outputColor(f.attributes.associate { it.name to (ctx.values[f.patchId to it.name] ?: 0f) })
-                                val lamp = if (light == null) Palette.Strip else Color(maxOf(light.r, Palette.Strip.red), maxOf(light.g, Palette.Strip.green), maxOf(light.b, Palette.Strip.blue))
+                                val lamp = if (light == null) Palette.Strip else lampColor(light)
                                 val (hoverSrc, over) = rememberHover()
                                 val ink = if (lamp.luminance() > 0.18f) Palette.Ink else Palette.TextHi
-                                Column(
+                                // Auswahl ist ein Ring mit Abstand, damit die Lichtfarbe unverfälscht bleibt
+                                val ring = if (on) 5.dp else 0.dp
+                                Box(
                                     Modifier
                                         .fillMaxWidth()
+                                        .height(92.dp)
                                         .hoverable(hoverSrc)
+                                        .then(if (on) Modifier.border(2.5.dp, Palette.Brand, Tile).padding(ring) else Modifier)
+                                        .clip(if (on) RoundedCornerShape(11.dp) else Tile)
+                                        .background(lamp)
+                                        .then(if (over && !on) Modifier.border(1.5.dp, Palette.TextMid, Tile) else Modifier)
                                         .semantics { role = Role.Button; selected = on; contentDescription = "${f.name}, ID ${f.patchId}" }
-                                        .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) },
+                                        .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) }
+                                        .padding(horizontal = 12.dp - ring, vertical = 10.dp - ring),
                                 ) {
-                                    Box(Modifier.fillMaxWidth().height(58.dp).background(lamp).then(if (on) Modifier.border(3.dp, Palette.Brand) else if (over) Modifier.border(1.dp, Palette.TextMid) else Modifier).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                                        Text("${f.patchId}", color = ink, fontSize = 30.sp, fontWeight = FontWeight.Black, lineHeight = 30.sp)
-                                        if (dim != null) Text("${(dim * 100).roundToInt()}%", Modifier.align(Alignment.TopEnd), color = ink, fontSize = 15.sp)
-                                        Text(
-                                            (if (inBank) "Fader  " else "") + "${f.universe}.${f.address.toString().padStart(3, '0')}",
-                                            Modifier.align(Alignment.BottomEnd), color = ink, fontSize = 13.sp, maxLines = 1,
-                                        )
+                                    Text("${f.patchId}", color = ink, fontSize = 24.sp, fontWeight = FontWeight.Medium)
+                                    if (dim != null) Text("${(dim * 100).roundToInt()}", Modifier.align(Alignment.TopEnd).padding(top = 3.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Column(Modifier.align(Alignment.BottomStart)) {
+                                        Text(f.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${f.universe}.${f.address.toString().padStart(3, '0')}" + if (inBank) "  Fader" else "", color = ink, fontSize = 12.sp, maxLines = 1)
                                     }
-                                    Tape(f.name, on, Modifier.fillMaxWidth())
                                 }
                             }
                         }
@@ -115,4 +126,12 @@ object FixturesModule : PanelModule {
             } }
         }
     }
+}
+
+/** Lampenfarbe für den Schirm: Farbton bleibt, Helligkeit wird angehoben, weil 40 % Licht nicht wie 40 % Pixel aussehen. */
+private fun lampColor(c: Rgb): Color {
+    val max = maxOf(c.r, c.g, c.b)
+    if (max <= 0f) return Palette.Strip
+    val gain = max.pow(0.45f) / max
+    return lerp(Palette.Strip, Color(c.r * gain, c.g * gain, c.b * gain), (max * 6f).coerceAtMost(1f))
 }

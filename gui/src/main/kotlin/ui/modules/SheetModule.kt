@@ -1,5 +1,7 @@
 package archx.gui.ui.modules
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -107,7 +109,7 @@ object SheetModule : PanelModule {
                             }
                             itemsIndexed(rows, key = { _, f -> f.patchId }) { i, f ->
                                 val on = f.patchId in sel
-                                val base = if (on) Palette.Brand else if (i % 2 == 1) Color.White.copy(alpha = 0.035f) else Color.Transparent
+                                val base = if (on) Palette.Brand else if (i % 2 == 1) Color.Transparent else Color.Transparent
                                 val hover = if (on) Palette.Brand else Palette.Hover
                                 Row(
                                     Modifier
@@ -145,7 +147,7 @@ object SheetModule : PanelModule {
                 Row(Modifier.fillMaxWidth().height(28.dp).background(Palette.Strip).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${rows.size} von ${ctx.fixtures.size} Fixtures" + if (sel.isNotEmpty()) "  ·  ${sel.size} gewählt" else "",
-                        color = Palette.TextLo, fontSize = 15.sp,
+                        color = Palette.TextLo, fontSize = 13.sp,
                     )
                 }
             } }
@@ -161,7 +163,7 @@ object SheetModule : PanelModule {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                label, color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 15.sp,
+                label, color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 13.sp,
                 fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
@@ -174,8 +176,8 @@ object SheetModule : PanelModule {
         Box(Modifier.width(width).fillMaxHeight().padding(end = 2.dp, bottom = 2.dp), contentAlignment = Alignment.CenterEnd) {
             if (v == null) return@Box
             // Zelle füllt sich wie eine liegende Faderbahn
-            if (!on) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).background(lerp(Palette.Inset, color, 0.45f)))
-            Text("${(v * 100).roundToInt()}", color = if (on) Palette.Ink else if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp))
+            if (!on) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).clip(RoundedCornerShape(5.dp)).background(lerp(Palette.Bg, color, 0.42f)))
+            Text("${(v * 100).roundToInt()}", color = if (on) Palette.Ink else if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(end = 6.dp))
         }
     }
 
@@ -184,8 +186,8 @@ object SheetModule : PanelModule {
         Text(
             text,
             color = if (on) Palette.Ink else if (dim) Palette.TextMid else Palette.TextHi,
-            fontSize = 15.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 13.sp,
+            fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,

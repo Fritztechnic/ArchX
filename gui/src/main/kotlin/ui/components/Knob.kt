@@ -1,11 +1,13 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Digits
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
@@ -134,21 +136,21 @@ fun Knob(
                 }
             },
     ) {
-        val stroke = 9.dp.toPx()
+        val stroke = 7.dp.toPx()
         val r = this.size.minDimension / 2 - stroke / 2 - 2.dp.toPx()
         val tl = Offset(center.x - r, center.y - r)
         val sz = Size(r * 2, r * 2)
         // 270 Grad Bogen, Lücke unten
-        drawArc(Palette.Strip, 135f, 270f, false, tl, sz, style = Stroke(stroke))
+        drawArc(Palette.Strip, 135f, 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
         val col = when {
             !enabled -> Palette.LineStrong
             mixed -> Palette.Mixed
             else -> color
         }
-        if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke))
+        if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
         val number = measurer.measure(
             if (mixed) "–" else (value * 100).roundToInt().toString(),
-            TextStyle(color = if (enabled) Palette.TextHi else Palette.TextLo, fontFamily = Console, fontWeight = FontWeight.Black, fontSize = (this.size.minDimension / density * 0.34f).sp),
+            TextStyle(color = if (enabled) Palette.TextHi else Palette.TextLo, fontFamily = Rubik, fontFeatureSettings = Digits, fontWeight = FontWeight.Medium, fontSize = (this.size.minDimension / density * 0.29f).sp),
         )
         drawText(number, topLeft = Offset(center.x - number.size.width / 2, center.y - number.size.height / 2))
     }

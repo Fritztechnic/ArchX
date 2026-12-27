@@ -57,7 +57,7 @@ fun Modifier.focusRing(shape: Shape): Modifier = composed {
 @androidx.compose.runtime.Composable
 fun EmptyState(title: String, hint: String? = null, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(4.dp)) {
-        Text(title, color = Palette.TextHi, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        if (hint != null) Text(hint, color = Palette.TextMid, fontSize = 15.sp, modifier = Modifier.widthIn(max = 380.dp))
+        Text(title, color = Palette.TextHi, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        if (hint != null) Text(hint, color = Palette.TextMid, fontSize = 13.sp, modifier = Modifier.widthIn(max = 380.dp))
     }
 }

@@ -1,6 +1,6 @@
 package archx.gui.ui.modules
 
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.Icon
@@ -326,8 +326,8 @@ object PatchModule : PanelModule {
         ) {
             Icon(if (closed) Glyph.ChevronRight else Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
             Spacer(Modifier.width(8.dp))
-            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(if (h.uni == 0) "${h.count}" else "${h.count} Fixtures, ${h.used}/$DMX_SIZE", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
+            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(if (h.uni == 0) "${h.count}" else "${h.count} Fixtures, ${h.used}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
         }
     }
 
@@ -402,9 +402,9 @@ object PatchModule : PanelModule {
             Box(mod.padding(end = 6.dp)) { CellEdit(editText, mono = mono) { onDone(col, it) } }
         } else {
             Text(
-                text, color = color, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontFamily = if (mono) Console else null,
-                fontWeight = if (bold) FontWeight.Bold else null,
+                text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontFamily = if (mono) Rubik else null,
+                fontWeight = if (bold) FontWeight.Medium else null,
                 modifier = mod,
             )
         }
@@ -413,7 +413,7 @@ object PatchModule : PanelModule {
     @Composable
     private fun RowScope.Head(label: String, width: Dp?) {
         Text(
-            label, color = Palette.TextLo, fontSize = 14.sp, fontWeight = FontWeight.Normal,
+            label, color = Palette.TextLo, fontSize = 12.sp, fontWeight = FontWeight.Normal,
             modifier = if (width == null) Modifier.weight(1f) else Modifier.width(width),
         )
     }
@@ -451,8 +451,8 @@ object PatchModule : PanelModule {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        Text("Universe $u", color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
+                        Text("Universe $u", color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
                     }
                     Canvas(
                         Modifier.fillMaxWidth().aspectRatio(32f / 16f).pointerInput(owner) {

@@ -41,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -82,12 +81,12 @@ fun PanelFrame(
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dragging = chrome != null && chrome.dock.source == chrome.path
     Column(
-        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
+        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).background(Palette.Panel)
             .then(if (dragging) Modifier.border(2.dp, Palette.Brand, shape) else Modifier),
     ) {
         RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
             Modifier
-                .fillMaxWidth().height(36.dp)
+                .fillMaxWidth().height(44.dp)
                 .onGloballyPositioned { origin = it.positionInRoot() }
                 .then(
                     if (chrome == null) Modifier else Modifier
@@ -107,7 +106,7 @@ fun PanelFrame(
         ) {
             if (chrome != null) Grip()
             if (chrome == null) {
-                Text(title, color = Palette.TextMid, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(title, color = Palette.TextMid, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             } else {
                 ModulePicker(title, chrome, Modifier.weight(1f))
             }
@@ -118,7 +117,7 @@ fun PanelFrame(
             Row(
                 Modifier.fillMaxWidth().height(42.dp).padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 content = toolbar,
             )
         }
@@ -154,7 +153,7 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Icon(Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
         }
     }

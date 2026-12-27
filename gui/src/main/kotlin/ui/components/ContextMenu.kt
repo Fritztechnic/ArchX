@@ -1,5 +1,6 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Tile
 import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,20 +102,20 @@ fun ClickMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, con
 
 @Composable
 private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
-    val shape = Edge
+    val shape = Tile
     Column(
         Modifier
             .padding(6.dp)
             .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(Palette.Strip)
-            .border(1.dp, Palette.LineStrong, shape)
+            .border(1.dp, Palette.Raised, shape)
             .widthIn(min = 200.dp, max = 300.dp)
-            .padding(vertical = 5.dp),
+            .padding(vertical = 6.dp),
     ) {
         for (e in entries) when (e) {
             is MenuEntry.Title -> Text(
-                e.text.uppercase(), color = Palette.TextLo, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                e.text, color = Palette.TextLo, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
             )
             MenuEntry.Divider -> Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(1.dp).background(Palette.Line))
@@ -127,7 +128,7 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                 }
                 Row(
                     Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 6.dp)
                         .fillMaxWidth()
                         .clip(Edge)
                         .focusRing(Edge)
@@ -136,9 +137,9 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(e.label, color = color, fontSize = 15.sp, fontWeight = if (e.checked) FontWeight.Bold else FontWeight.Normal)
+                    Text(e.label, color = color, fontSize = 13.sp, fontWeight = if (e.checked) FontWeight.Medium else FontWeight.Normal)
                     if (e.checked) Icon(Glyph.Check, Palette.Brand, Modifier.padding(start = 20.dp))
-                    if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp))
+                    if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp))
                 }
             }
         }

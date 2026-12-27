@@ -1,6 +1,7 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Edge
+import androidx.compose.foundation.shape.CircleShape
+import archx.gui.ui.theme.Tile
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,9 +62,9 @@ fun XYPad(
 
     Canvas(
         modifier
-            .clip(Edge)
+            .clip(Tile)
             .background(Palette.Inset)
-            .border(1.dp, if (focused) Palette.Brand else Palette.Line, Edge)
+            .then(if (focused) Modifier.border(2.dp, Palette.Brand, Tile) else Modifier)
             .semantics { contentDescription = label }
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -134,8 +135,7 @@ fun ColorPicker(
         Canvas(
             Modifier
                 .fillMaxWidth().aspectRatio(1f)
-                .clip(Edge)
-                .border(1.dp, Palette.Line, Edge)
+                .clip(Tile)
                 .semantics { contentDescription = "Sättigung und Helligkeit" }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -165,8 +165,7 @@ fun ColorPicker(
             Modifier
                 .fillMaxWidth()
                 .height(18.dp)
-                .clip(Edge)
-                .border(1.dp, Palette.Line, Edge)
+                .clip(CircleShape)
                 .semantics { contentDescription = "Farbton" }
                 .pointerInput(Unit) {
                     awaitEachGesture {

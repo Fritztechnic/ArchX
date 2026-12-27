@@ -1,7 +1,8 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Tile
 import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Console
+import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +81,7 @@ fun PadButton(
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
     val isEnabled by rememberUpdatedState(enabled)
-    val shape = Edge
+    val shape = Tile
     // per Tastatur gehalten; muss auch bei Fokusverlust losgelassen werden, sonst hängt ein Flash
     var keyHeld by remember { mutableStateOf(false) }
     fun keyUp() { if (keyHeld) { keyHeld = false; release() } }
@@ -116,7 +117,7 @@ fun PadButton(
                     release()
                 }
             }
-            .padding(8.dp),
+            .padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         val ink = when {
@@ -126,8 +127,8 @@ fun PadButton(
             else -> Palette.TextHi
         }
         val lines = label.split('\n', limit = 2)
-        Text(lines[0], color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (lines.size > 1) Text(lines[1], color = if (lit) Palette.Ink else Palette.TextMid, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(lines[0], color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (lines.size > 1) Text(lines[1], color = if (lit) Palette.Ink else Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -135,22 +136,17 @@ fun PadButton(
 @Composable
 fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(9.dp).background(color))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(7.dp))
-        Text(text, color = Palette.TextHi, fontSize = 15.sp, maxLines = 1)
+        Text(text, color = Palette.TextHi, fontSize = 13.sp, maxLines = 1)
     }
 }
 
-/** Beschriftungsstreifen wie am Pult: schwarze Schrift auf hellem Klebeband, cyan wenn ausgewählt. */
+/** Name unter einer Bahn. Ausgewählt liegt er auf einer cyanfarbenen Fläche. */
 @Composable
-fun Tape(text: String, on: Boolean, modifier: Modifier = Modifier, side: String? = null) {
-    Row(
-        modifier.height(26.dp).background(if (on) Palette.Brand else Palette.Tape).padding(horizontal = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(text, color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (side != null) Text(side, color = Palette.Ink, fontSize = 14.sp, maxLines = 1)
+fun NameTag(text: String, on: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.height(28.dp).clip(Edge).background(if (on) Palette.Brand else Color.Transparent).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+        Text(text, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -161,7 +157,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 15.sp, fontFamily = Console),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Rubik),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier,
         decorationBox = { inner ->
@@ -169,14 +165,13 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
                 Modifier
                     .clip(Edge)
                     .background(Palette.Inset)
-                    .border(1.dp, Palette.Line, Edge)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Glyph.Search, Palette.TextLo, size = 13.dp)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(placeholder, color = Palette.TextLo, fontSize = 15.sp)
+                    if (value.isEmpty()) Text(placeholder, color = Palette.TextLo, fontSize = 13.sp)
                     inner()
                 }
                 if (value.isNotEmpty()) {
@@ -211,7 +206,7 @@ fun SmallButton(
             .then(
                 when {
                     !enabled -> Modifier
-                    active -> Modifier.background(Palette.Brand)
+                    active -> Modifier.background(Palette.TextHi)
                     else -> Modifier.hoverFill(Palette.Strip, Palette.Hover)
                 },
             )
@@ -222,7 +217,7 @@ fun SmallButton(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (icon != null) Icon(icon, color, size = 11.dp)
-        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -261,7 +256,7 @@ fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(if (t.error) Glyph.Close else Glyph.Check, if (t.error) Palette.Danger else Palette.Ok)
-                    Text(t.text, color = Palette.TextHi, fontSize = 14.sp)
+                    Text(t.text, color = Palette.TextHi, fontSize = 12.sp)
                 }
             }
         }

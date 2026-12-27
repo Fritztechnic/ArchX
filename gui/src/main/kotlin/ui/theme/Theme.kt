@@ -19,12 +19,13 @@ val Outfit = FontFamily(
     Font("fonts/Outfit-Bold.ttf", FontWeight.Bold),
 )
 
-/** Schrift der ganzen Oberfläche: schmal und mit gleich breiten Ziffern, damit Werte beim Ziehen nicht springen. */
-val Console = FontFamily(
-    Font("fonts/Inconsolata-CondensedMedium.ttf", FontWeight.Normal),
-    Font("fonts/Inconsolata-CondensedBold.ttf", FontWeight.Bold),
-    Font("fonts/Inconsolata-ExtraCondensedBlack.ttf", FontWeight.Black),
+/** Schrift der ganzen Oberfläche. Ziffern laufen über [Digits] gleich breit, damit Werte beim Ziehen nicht springen. */
+val Rubik = FontFamily(
+    Font("fonts/Rubik-Regular.ttf", FontWeight.Normal),
+    Font("fonts/Rubik-Medium.ttf", FontWeight.Medium),
+    Font("fonts/Rubik-SemiBold.ttf", FontWeight.SemiBold),
 )
+const val Digits = "tnum"
 
 /** Material nur für Menüs und Fokus, alles andere zeichnet die [Palette]. */
 @Composable
@@ -40,16 +41,16 @@ fun ArchXTheme(content: @Composable () -> Unit) {
             primary = Palette.Brand,
         ),
         typography = base.copy(
-            bodyLarge = base.bodyLarge.copy(fontFamily = Console),
-            bodyMedium = base.bodyMedium.copy(fontFamily = Console),
-            bodySmall = base.bodySmall.copy(fontFamily = Console),
-            labelLarge = base.labelLarge.copy(fontFamily = Console),
-            labelMedium = base.labelMedium.copy(fontFamily = Console),
-            labelSmall = base.labelSmall.copy(fontFamily = Console),
-            titleMedium = base.titleMedium.copy(fontFamily = Console),
+            bodyLarge = base.bodyLarge.copy(fontFamily = Rubik),
+            bodyMedium = base.bodyMedium.copy(fontFamily = Rubik),
+            bodySmall = base.bodySmall.copy(fontFamily = Rubik),
+            labelLarge = base.labelLarge.copy(fontFamily = Rubik),
+            labelMedium = base.labelMedium.copy(fontFamily = Rubik),
+            labelSmall = base.labelSmall.copy(fontFamily = Rubik),
+            titleMedium = base.titleMedium.copy(fontFamily = Rubik),
         ),
     ) {
         // bewusst ersetzt statt gemischt: Material gibt sonst jedem Text 24sp Zeilenhöhe und Sperrung mit
-        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Console), content = content)
+        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Rubik, fontFeatureSettings = Digits), content = content)
     }
 }
