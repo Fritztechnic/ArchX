@@ -22,9 +22,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -43,6 +46,7 @@ import archx.gui.panel.CommandResult
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.Icon
 import archx.gui.ui.components.IconButton
+import archx.gui.ui.components.KeyCap
 import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.card
 import archx.gui.ui.modules.ModuleContext
@@ -54,12 +58,12 @@ import archx.gui.ui.theme.Palette
 
 /** Fußzeile unter jeder Ansicht: Befehle links, rechts die Auswahl und was man mit ihr tun kann. */
 @Composable
-fun ActionBar(ctx: ModuleContext) {
+fun ActionBar(ctx: ModuleContext, commandFocus: FocusRequester = remember { FocusRequester() }) {
     val sel = ctx.selection.selected
-    BoxWithConstraints(Modifier.fillMaxWidth().card(ControlShape).padding(8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().card(ControlShape).padding(6.dp)) {
         val roomy = maxWidth > 760.dp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CommandLine(ctx, Modifier.weight(1f))
+            CommandLine(ctx, Modifier.weight(1f), commandFocus)
             if (sel.isEmpty()) {
                 if (roomy) Text("Nichts gewählt", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
                 return@Row
@@ -76,7 +80,7 @@ fun ActionBar(ctx: ModuleContext) {
 
 /** Kommandozeile, z. B. `1 thru 5 + 8 @ 50`. Pfeil hoch/runter blättert durch die Eingaben. */
 @Composable
-fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
+fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier, focus: FocusRequester = remember { FocusRequester() }) {
     var text by remember { mutableStateOf(TextFieldValue("")) }
     var feedback by remember { mutableStateOf<CommandResult?>(null) }
     val history = remember { mutableStateListOf<String>() }
@@ -110,7 +114,7 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
     }
 
     Row(
-        modifier.height(40.dp).clip(ControlShape).background(Palette.Strip).padding(horizontal = 15.dp),
+        modifier.height(34.dp).clip(ControlShape).background(Palette.Strip).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -125,10 +129,14 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
             keyboardActions = KeyboardActions(onDone = { run() }),
             modifier = Modifier
                 .weight(1f)
+                .focusRequester(focus)
                 .semantics { contentDescription = "Kommandozeile" }
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    // in der leeren Zeile gelten Strg+A und Esc der Auswahl, sonst dem Text
+                    if (text.text.isEmpty() && e.key == Key.A && e.isCtrlPressed) { ctx.selection.replace(ctx.fixtures.map { it.patchId }); return@onPreviewKeyEvent true }
                     when (e.key) {
+                        Key.Escape -> if (text.text.isEmpty()) false else { text = TextFieldValue(""); true }
                         Key.DirectionUp -> { browse(-1); true }
                         Key.DirectionDown -> { browse(1); true }
                         Key.Enter, Key.NumPadEnter -> { run(); true }
@@ -142,6 +150,7 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 }
             },
         )
+        if (feedback == null && text.text.isEmpty()) KeyCap("Strg+K")
         when (val f = feedback) {
             is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 13.sp, maxLines = 1) }
             is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 13.sp, maxLines = 1) }

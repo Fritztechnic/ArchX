@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -211,7 +212,7 @@ object PatchModule : PanelModule {
                         } else {
                             LazyColumn(Modifier.fillMaxSize()) {
                                 stickyHeader {
-                                    Row(Modifier.fillMaxWidth().height(34.dp).background(Palette.Popup).padding(horizontal = PAD), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.fillMaxWidth().height(30.dp).background(Palette.Popup).padding(horizontal = PAD), verticalAlignment = Alignment.CenterVertically) {
                                         Head("Nr", W[Col.NR])
                                         Head("Name", null)
                                         Head("Typ", W[Col.TYP]); Head("Mode", W[Col.MODE]); Head("Uni", W[Col.UNI])
@@ -324,7 +325,7 @@ object PatchModule : PanelModule {
     @Composable
     private fun GroupHead(h: Line.Head, closed: Boolean, toggle: () -> Unit) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp).hoverFill(Palette.Inset, Palette.Strip)
+            Modifier.fillMaxWidth().height(30.dp).hoverFill(Palette.Inset, Palette.Strip)
                 .pointerInput(Unit) { detectTapGestures { toggle() } }.padding(horizontal = PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -368,7 +369,7 @@ object PatchModule : PanelModule {
         }
 
         Row(
-            Modifier.fillMaxWidth().height(36.dp).hoverFill(base, hover).onSizeChanged { width = it.width }
+            Modifier.fillMaxWidth().height(30.dp).drawBehind { drawLine(Palette.Line, Offset(0f, size.height), Offset(size.width, size.height)) }.hoverFill(base, hover).onSizeChanged { width = it.width }
                 .rowTaps(onClick) { x -> onEdit(colAt(x)) }
                 .padding(horizontal = PAD),
             verticalAlignment = Alignment.CenterVertically,

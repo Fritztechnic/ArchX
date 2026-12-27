@@ -29,12 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import archx.gui.ui.components.ToastState
 import archx.gui.ui.components.card
 import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.Modules
+import archx.gui.ui.modules.saveAsGroup
 import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
 import java.io.File
@@ -91,6 +95,10 @@ fun Workspace(
     val toasts = remember { ToastState() }
     val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile) }
     val focus = remember { FocusRequester() }
+    val command = remember { FocusRequester() }
+    // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
+    var focusLost by remember { mutableStateOf(false) }
+    LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
     val own = store.items
     // Aufteilung fester Ansichten gilt bis zum Beenden
     val builtin = remember { mutableStateListOf<Layout>().also { l -> l.addAll(BuiltinViews.all.map { it.layout }) } }
@@ -171,6 +179,7 @@ fun Workspace(
     ArchXTheme { BoxWithConstraints(
         Modifier
             .fillMaxSize()
+            .onFocusChanged { focusLost = !it.hasFocus }
             .focusRequester(focus)
             .focusTarget()
             .onPreviewKeyEvent { e ->
@@ -178,8 +187,20 @@ fun Workspace(
                 if (e.key == Key.Z && e.isCtrlPressed && patch?.canUndo == true) { patch.undo(); return@onPreviewKeyEvent true }
                 if (e.key == Key.B && e.isCtrlPressed) { narrowChoice = !narrow; return@onPreviewKeyEvent true }
                 if (e.key == Key.Escape && draft != null) { draft = null; dock.cancel(); return@onPreviewKeyEvent true }
+                if (e.key == Key.K && e.isCtrlPressed && draft == null && ready) { command.requestFocus(); return@onPreviewKeyEvent true }
                 val i = hotkeys.indexOf(e.key)
                 if (i in 0 until builtin.size + own.size) { open(i); true } else false
+            }
+            // erst nach den Eingabefeldern, dort haben diese Tasten ihre eigene Bedeutung
+            .onKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when {
+                    e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
+                    e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
+                    e.key == Key.Escape -> selection.clear()
+                    else -> return@onKeyEvent false
+                }
+                true
             },
     ) {
         val tight = maxWidth < WideFrom
@@ -189,7 +210,8 @@ fun Workspace(
             if (!isReady) {
                 LoadingScreen(ctx.connected)
             } else {
-                Row(Modifier.fillMaxSize().padding(Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                Column(Modifier.fillMaxSize().padding(start = Gap, end = Gap, top = Gap)) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     var n = 0
                     Sidebar(
                         ctx,
@@ -233,15 +255,18 @@ fun Workspace(
                                 )
                             }
                         }
-                        if (d == null) ActionBar(ctx)
+                        if (d == null) ActionBar(ctx, command)
                     }
+                }
+                StatusBar(ctx) { dialog = ViewDialog.Keys }
                 }
             }
         }
         DockOverlay(dock)
-        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 92.dp))
+        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 100.dp))
         when (val w = dialog) {
             null -> {}
+            ViewDialog.Keys -> KeysDialog { dialog = null }
             ViewDialog.New -> NewViewDialog({ dialog = null }) { name, layout -> dialog = null; edit(add(name, layout)) }
             ViewDialog.Manage -> ManageViewsDialog(
                 own, onClose = { dialog = null }, onOpen = { dialog = null; open(builtin.size + it) }, onNew = { dialog = ViewDialog.New },
@@ -260,11 +285,12 @@ fun Workspace(
     } }
 }
 
-private val Gap = 12.dp
+private val Gap = 8.dp
 
 private sealed interface ViewDialog {
     data object New : ViewDialog
     data object Manage : ViewDialog
+    data object Keys : ViewDialog
     class Rename(val view: WorkspaceDef) : ViewDialog
 }
 

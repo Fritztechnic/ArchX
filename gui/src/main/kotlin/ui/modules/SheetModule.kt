@@ -33,8 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -103,7 +104,7 @@ object SheetModule : PanelModule {
                     Box(Modifier.fillMaxSize().horizontalScroll(hScroll)) {
                         LazyColumn(Modifier.width(totalWidth).fillMaxHeight(), state = listState) {
                             stickyHeader {
-                                Row(Modifier.fillMaxWidth().height(34.dp).background(Palette.Popup), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().height(30.dp).background(Palette.Popup), verticalAlignment = Alignment.CenterVertically) {
                                     Head("ID", 56.dp, Id, sortKey, asc, false, ::sortBy)
                                     Head("Name", 180.dp, Name, sortKey, asc, false, ::sortBy)
                                     Head("Adresse", 84.dp, Adr, sortKey, asc, false, ::sortBy)
@@ -116,7 +117,7 @@ object SheetModule : PanelModule {
                                 val hover = if (on) Palette.Raised else Palette.Inset
                                 Row(
                                     Modifier
-                                        .height(34.dp).fillMaxWidth()
+                                        .height(30.dp).fillMaxWidth().drawBehind { drawLine(Palette.Line, Offset(0f, size.height), Offset(size.width, size.height)) }
                                         .hoverFill(base, hover)
                                         .semantics { role = Role.Button; selected = on }
                                         .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) },
@@ -170,11 +171,13 @@ object SheetModule : PanelModule {
 
     @Composable
     private fun ValueCell(v: Float?, width: Dp, color: Color) {
-        Box(Modifier.width(width).fillMaxHeight().padding(horizontal = 2.dp, vertical = 4.dp), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.width(width).fillMaxHeight().padding(horizontal = 2.dp, vertical = 5.dp), contentAlignment = Alignment.CenterEnd) {
             if (v == null) return@Box
-            // Zelle füllt sich wie eine liegende Faderbahn
-            Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).clip(RoundedCornerShape(5.dp)).background(lerp(Palette.Track, color, 0.38f)))
-            Text("${(v * 100).roundToInt()}", color = if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
+            // feiner Balken unter der Zahl, damit Zahlen immer auf ruhigem Grund stehen
+            Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Strip)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).background(color))
+            }
+            Text("${(v * 100).roundToInt()}", color = if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 13.sp, lineHeight = 14.sp, modifier = Modifier.padding(end = 6.dp, bottom = 5.dp))
         }
     }
 

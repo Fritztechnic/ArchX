@@ -1,6 +1,8 @@
 package archx.gui.ui.modules
 
 import androidx.compose.foundation.HorizontalScrollbar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.defaultScrollbarStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,11 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,19 +48,18 @@ import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.LaneWidth
 import archx.gui.ui.components.MenuEntry
-import archx.gui.ui.components.NameTag
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.RightClickMenu
 import archx.gui.ui.components.Segmented
 import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.components.clickWithModifiers
-import archx.gui.ui.components.laneShape
 import archx.gui.ui.theme.ControlShape
+import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 
-/** Alles um die Bahn herum: Rand 30, Attributname 24, Name 28, Adresse 22. */
-private const val ChromeHeight = 104
+/** Alles um die Bahn herum: Listenrand 22, Zugrand 14, Attributname 22, Trennung 9, Beschriftung 38. */
+private const val ChromeHeight = 105
 
 private enum class Show { ALL, BANK, SELECTED }
 
@@ -103,8 +107,8 @@ object FadersModule : PanelModule {
                 LazyRow(
                     Modifier.fillMaxHeight(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     items(fixtures, key = { it.patchId }) { f ->
                         val on = f.patchId in sel
@@ -119,12 +123,17 @@ object FadersModule : PanelModule {
                             }
                         }) {
                         // ist das Feld sehr niedrig, scrollt die Karte statt unten abgeschnitten zu werden
-                        Column(Modifier.heightIn(max = maxHeight - 30.dp).width(IntrinsicSize.Min).verticalScroll(rememberScrollState())) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(
+                            Modifier.heightIn(max = maxHeight - 22.dp).width(IntrinsicSize.Min).clip(InnerShape)
+                                .background(if (on) Palette.Strip else Palette.Inset)
+                                .border(1.dp, if (on) Palette.Primary else Color.Transparent, InnerShape)
+                                .verticalScroll(rememberScrollState()).padding(vertical = 7.dp),
+                        ) {
+                            Row(Modifier.padding(horizontal = 6.dp)) {
                                 // eine einzelne Bahn wird breiter, sonst passt der Name nicht darunter
-                                val lane = if (f.attributes.size == 1) 88.dp else LaneWidth
-                                f.attributes.forEachIndexed { i, a ->
-                                    Column(Modifier.width(lane)) {
+                                val lane = if (f.attributes.size == 1) 80.dp else LaneWidth
+                                f.attributes.forEach { a ->
+                                    Column(Modifier.width(lane), horizontalAlignment = Alignment.CenterHorizontally) {
                                         VerticalFader(
                                             label = "${f.name} ${a.name}",
                                             value = ctx.values[f.patchId to a.name] ?: 0f,
@@ -132,26 +141,26 @@ object FadersModule : PanelModule {
                                             height = faderHeight,
                                             color = Palette.attribute(a.name),
                                             width = lane,
-                                            shape = laneShape(i, f.attributes.size),
                                             onValueChange = { ctx.model.setValueFromUser(f.patchId, a.name, it) },
                                         )
-                                        Box(Modifier.height(24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            Text(a.name, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+                                            Text(a.name, color = Palette.TextLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
                             }
-                            Column(
-                                Modifier.fillMaxWidth()
+                            Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Palette.Line))
+                            Row(
+                                Modifier.fillMaxWidth().height(38.dp)
                                     .semantics { role = Role.Button; selected = on; contentDescription = "${f.name} auswählen" }
-                                    .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, fixtures.map { it.patchId }, ctrl, shift) },
+                                    .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, fixtures.map { it.patchId }, ctrl, shift) }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                NameTag(f.name, on, Modifier.fillMaxWidth())
-                                Text(
-                                    "${f.universe}.${f.address.toString().padStart(3, '0')}",
-                                    color = Palette.TextLo, fontSize = 12.sp, maxLines = 1,
-                                    modifier = Modifier.height(22.dp).padding(start = 8.dp, top = 2.dp),
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(f.name, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${f.patchId}  ·  ${f.universe}.${f.address.toString().padStart(3, '0')}", color = Palette.TextLo, fontSize = 12.sp, maxLines = 1)
+                                }
                             }
                         }
                         }

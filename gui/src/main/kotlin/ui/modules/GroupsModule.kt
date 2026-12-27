@@ -51,7 +51,7 @@ object GroupsModule : PanelModule {
                         EmptyState("Noch keine Gruppen", "Speichere eine Auswahl, um sie später mit einem Klick zurückzuholen.", Glyph.Group)
                     }
                     FlowRow(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -68,7 +68,7 @@ object GroupsModule : PanelModule {
                                 )
                             }) {
                                 PadButton(
-                                    label = "${g.name}\n${g.ids.size} Fixtures",
+                                    label = "${g.name}\n${g.ids.size} ${if (g.ids.size == 1) "Fixture" else "Fixtures"}",
                                     lit = g.ids.isNotEmpty() && g.ids == sel,
                                     onPress = { ctx.selection.replace(g.ids.sorted()) },
                                     color = Palette.Select,
@@ -104,7 +104,7 @@ object ExecutorsModule : PanelModule {
                 }))
             }
             FlowRow(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

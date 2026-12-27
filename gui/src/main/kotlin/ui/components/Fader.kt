@@ -3,15 +3,21 @@ package archx.gui.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,31 +37,33 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.parsePercent
 import archx.gui.ui.theme.ControlShape
-import archx.gui.ui.theme.Digits
 import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Zahlenanzeige 0..100 in einem kleinen Kasten. */
@@ -81,97 +89,136 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
     }
 }
 
-val LaneWidth = 60.dp
-private val CapHeight = 44.dp
+val LaneWidth = 48.dp
+private val CapHeight = 18.dp
+private val ValueHeight = 24.dp
 
-/** Bahnform für eine Reihe zusammengehöriger Fader: außen rund, innen fast gerade. */
-fun laneShape(index: Int, count: Int): Shape {
-    val l = if (index == 0) 18.dp else 5.dp
-    val r = if (index == count - 1) 18.dp else 5.dp
-    return RoundedCornerShape(topStart = l, bottomStart = l, topEnd = r, bottomEnd = r)
+/** Wert als Zahl. Ein Klick darauf öffnet ein Feld für die genaue Eingabe. */
+@Composable
+fun ValueText(
+    label: String,
+    value: Float,
+    enabled: Boolean,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    text: String = (value * 100).roundToInt().toString(),
+    fontSize: TextUnit = 14.sp,
+    align: Alignment = Alignment.CenterEnd,
+) {
+    var editing by remember { mutableStateOf(false) }
+    Box(modifier, contentAlignment = align) {
+        if (editing) {
+            CellEdit((value * 100).roundToInt().toString(), Modifier.width(44.dp)) { t ->
+                editing = false
+                t?.let(::parsePercent)?.let(onValueChange)
+            }
+        } else Box(
+            Modifier.widthIn(min = 40.dp).heightIn(min = 22.dp).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, if (enabled) Palette.Hover else Color.Transparent)
+                .semantics { contentDescription = "$label eingeben" }
+                .clickable(enabled = enabled, role = Role.Button) { editing = true }
+                .padding(horizontal = 5.dp),
+            contentAlignment = align,
+        ) { Text(text, color = if (enabled) Palette.TextHi else Palette.TextLo, fontSize = fontSize, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
+    }
 }
 
-/** Fader als volle Bahn in Kanalfarbe. Oben in der Füllung sitzen Griff und Wert. */
+/**
+ * Fader mit Skala, Bahn und Kappe, oben der Wert zum Eintippen. [height] zählt die Zahl mit.
+ * Klick setzt den Wert, Ziehen mit Shift regelt fein.
+ */
 @Composable
-fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, shape: Shape = laneShape(0, 1), onValueChange: (Float) -> Unit) {
+fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, onValueChange: (Float) -> Unit) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
     val focus = remember { FocusRequester() }
-    val measurer = rememberTextMeasurer()
     var focused by remember { mutableStateOf(false) }
+    val (hoverSrc, over) = rememberHover()
 
     fun toValue(y: Float, h: Float, cap: Float): Float {
         val travel = h - cap
         return if (travel <= 0f) 0f else (1f - (y - cap / 2) / travel).coerceIn(0f, 1f)
     }
 
-    Canvas(
-        Modifier
-            .size(width = width, height = height)
-            .clip(shape)
-            .then(if (focused) Modifier.border(2.dp, Palette.Brand, shape) else Modifier)
-            .semantics {
-                contentDescription = label
-                progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-                setProgress { v -> if (isEnabled) onChange(v.coerceIn(0f, 1f)); isEnabled }
-            }
-            .focusRequester(focus)
-            .onFocusChanged { focused = it.isFocused }
-            .focusable()
-            .onKeyEvent { e ->
-                if (!isEnabled || e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                val step = when (e.key) {
-                    Key.DirectionUp -> 0.01f
-                    Key.DirectionDown -> -0.01f
-                    Key.PageUp -> 0.1f
-                    Key.PageDown -> -0.1f
-                    else -> null
+    Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+        ValueText(label, value, enabled, onValueChange, Modifier.height(ValueHeight).fillMaxWidth(), align = Alignment.Center)
+        Canvas(
+            Modifier
+                .size(width = width, height = height - ValueHeight)
+                .hoverable(hoverSrc)
+                .semantics {
+                    contentDescription = label
+                    progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+                    setProgress { v -> if (isEnabled) onChange(v.coerceIn(0f, 1f)); isEnabled }
                 }
-                when {
-                    step != null -> onChange((current + step).coerceIn(0f, 1f))
-                    e.key == Key.Home -> onChange(1f)
-                    e.key == Key.MoveEnd -> onChange(0f)
-                    else -> return@onKeyEvent false
-                }
-                true
-            }
-            .pointerInput(Unit) {
-                val cap = CapHeight.toPx()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    focus.requestFocus()
-                    if (!isEnabled) return@awaitEachGesture
-                    onChange(toValue(down.position.y, size.height.toFloat(), cap))
-                    down.consume()
-                    drag(down.id) {
-                        it.consume()
-                        onChange(toValue(it.position.y, size.height.toFloat(), cap))
+                .focusRequester(focus)
+                .onFocusChanged { focused = it.isFocused }
+                .focusable()
+                .onKeyEvent { e ->
+                    if (!isEnabled || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val step = when (e.key) {
+                        Key.DirectionUp -> 0.01f
+                        Key.DirectionDown -> -0.01f
+                        Key.PageUp -> 0.1f
+                        Key.PageDown -> -0.1f
+                        else -> null
                     }
+                    when {
+                        step != null -> onChange((current + step).coerceIn(0f, 1f))
+                        e.key == Key.Home -> onChange(1f)
+                        e.key == Key.MoveEnd -> onChange(0f)
+                        else -> return@onKeyEvent false
+                    }
+                    true
                 }
-            },
-    ) {
-        val capH = CapHeight.toPx()
-        val travel = size.height - capH
-        val top = (1f - value) * travel
-        drawRect(Palette.Track)
-        // bei 0 bleibt nur der Griff stehen, ohne Farbe: aus ist aus
-        val lit = enabled && value > 0f
-        val fill = if (lit) lerp(Palette.Track, color, 0.6f + 0.4f * value) else Color(0xFF3B3C3C)
-        // unten schneidet die Bahnform ab, sichtbar rund ist nur die Oberkante
-        val round = 10.dp.toPx()
-        drawRoundRect(fill, Offset(0f, top), Size(size.width, size.height - top + round), CornerRadius(round))
-        val ink = when {
-            !enabled -> Palette.TextLo
-            fill.luminance() > 0.18f -> Palette.Ink
-            else -> Palette.TextHi
+                .pointerInput(Unit) {
+                    val cap = CapHeight.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+                        focus.requestFocus()
+                        if (!isEnabled) return@awaitEachGesture
+                        val travel = (size.height - cap).coerceAtLeast(1f)
+                        // wer die Kappe greift, verschiebt sie von dort aus, statt dass sie zum Zeiger springt
+                        val onCap = abs(down.position.y - (cap / 2 + (1f - current) * travel)) <= cap / 2
+                        var v = if (onCap || currentEvent.keyboardModifiers.isShiftPressed) current else toValue(down.position.y, size.height.toFloat(), cap)
+                        if (v != current) onChange(v)
+                        down.consume()
+                        drag(down.id) {
+                            val fine = if (currentEvent.keyboardModifiers.isShiftPressed) 0.15f else 1f
+                            v -= it.positionChange().y / travel * fine
+                            it.consume()
+                            onChange(v.coerceIn(0f, 1f))
+                        }
+                    }
+                },
+        ) {
+            val cap = Size((size.width - 14.dp.toPx()).coerceAtMost(34.dp.toPx()), CapHeight.toPx())
+            val travel = size.height - cap.height
+            val top = (1f - value) * travel
+            val mid = size.width / 2
+            val first = cap.height / 2
+            // Skala: alle 10 %, die Viertel sind länger. Zu eng wird sie unleserlich, dann nur die Viertel.
+            val fine = travel > 170.dp.toPx()
+            fun tick(v: Float, len: Float, c: Color) {
+                val y = first + (1f - v) * travel
+                for (side in listOf(-1f, 1f)) drawLine(c, Offset(mid + side * 7.dp.toPx(), y), Offset(mid + side * (7.dp.toPx() + len), y), 1.dp.toPx())
+            }
+            if (fine) for (i in 1..9) if (i != 5) tick(i / 10f, 4.dp.toPx(), Palette.Hover)
+            for (v in listOf(0f, 0.5f, 1f)) tick(v, 8.dp.toPx(), Palette.LineStrong)
+            if (!fine) for (v in listOf(0.25f, 0.75f)) tick(v, 4.dp.toPx(), Palette.Hover)
+
+            val w = 5.dp.toPx()
+            val r = CornerRadius(w / 2)
+            drawRoundRect(Palette.Raised, Offset(mid - w / 2, first), Size(w, travel), r)
+            if (value > 0f) drawRoundRect(if (enabled) color else Palette.LineStrong, Offset(mid - w / 2, first + top), Size(w, travel - top), r)
+
+            val at = Offset(mid - cap.width / 2, top)
+            val round = CornerRadius(5.dp.toPx())
+            drawRoundRect(Color.Black.copy(alpha = 0.35f), at + Offset(0f, 2.dp.toPx()), cap, round)
+            drawRoundRect(if (!enabled) Color(0xFF4A4B4B) else if (over || focused) Color.White else Palette.Primary, at, cap, round)
+            drawLine(Palette.Ink, Offset(at.x + 6.dp.toPx(), top + cap.height / 2), Offset(at.x + cap.width - 6.dp.toPx(), top + cap.height / 2), 1.5.dp.toPx())
+            if (focused) drawRoundRect(Palette.TextHi, at - Offset(3.dp.toPx(), 3.dp.toPx()), Size(cap.width + 6.dp.toPx(), cap.height + 6.dp.toPx()), CornerRadius(8.dp.toPx()), style = Stroke(1.dp.toPx()))
         }
-        val bar = Size(20.dp.toPx(), 3.dp.toPx())
-        drawRoundRect(ink.copy(alpha = 0.55f), Offset((size.width - bar.width) / 2, top + 7.dp.toPx()), bar, CornerRadius(bar.height / 2))
-        val number = measurer.measure(
-            (value * 100).roundToInt().toString(),
-            TextStyle(color = ink, fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = Digits),
-        )
-        drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + 14.dp.toPx()))
     }
 }

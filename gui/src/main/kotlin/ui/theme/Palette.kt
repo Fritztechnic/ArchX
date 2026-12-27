@@ -61,10 +61,10 @@ object Palette {
 }
 
 /** Karten, Menüs, Dialoge. */
-val CardShape = RoundedCornerShape(22.dp)
+val CardShape = RoundedCornerShape(18.dp)
 
 /** Flächen in einer Karte: Tasten, Fixture-Felder, Vorlagen. */
-val InnerShape = RoundedCornerShape(14.dp)
+val InnerShape = RoundedCornerShape(12.dp)
 
 /** Tasten, Eingaben, Navigationszeilen. */
 val ControlShape = CircleShape

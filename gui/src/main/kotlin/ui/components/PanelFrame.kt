@@ -43,13 +43,13 @@ fun PanelFrame(
 ) {
     Column(modifier.fillMaxSize().card()) {
         BoxWithConstraints { val room = maxWidth; Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = Palette.TextHi, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, color = Palette.TextLo, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                Text(title, color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) Text(subtitle, color = Palette.TextLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // der Titel behält immer etwas Platz, auch wenn rechts viel steht
             Row(Modifier.widthIn(max = room * 0.62f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), content = actions)

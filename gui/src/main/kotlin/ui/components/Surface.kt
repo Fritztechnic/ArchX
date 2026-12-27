@@ -1,6 +1,8 @@
 package archx.gui.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +10,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,7 +51,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -99,7 +105,8 @@ fun IconButton(
     enabled: Boolean = true,
     filled: Boolean = false,
     danger: Boolean = false,
-) {
+    shortcut: String? = null,
+) = Hint(label, shortcut) {
     val color = if (!enabled) Palette.LineStrong else if (danger) Palette.Danger else Palette.TextHi
     Box(
         modifier.size(32.dp).focusRing(CircleShape).clip(CircleShape)
@@ -108,6 +115,31 @@ fun IconButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(glyph, color, size = 14.dp) }
+}
+
+/** Beschriftung nach kurzem Verweilen, mit Tastenkürzel, wenn es eins gibt. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Hint(text: String, shortcut: String? = null, content: @Composable () -> Unit) {
+    TooltipArea(
+        tooltip = {
+            Row(
+                Modifier.clip(RoundedCornerShape(9.dp)).background(Palette.Popup).border(1.dp, Palette.Raised, RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text, color = Palette.TextHi, fontSize = 12.sp)
+                if (shortcut != null) KeyCap(shortcut)
+            }
+        },
+        delayMillis = 500,
+        content = content,
+    )
+}
+
+/** Taste, wie sie auf der Tastatur steht. */
+@Composable
+fun KeyCap(text: String) {
+    Text(text, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Palette.Strip).padding(horizontal = 6.dp, vertical = 1.dp))
 }
 
 /** Umschalter für wenige, sich ausschließende Möglichkeiten. */
@@ -147,7 +179,10 @@ fun Modal(onClose: () -> Unit, width: Dp = 380.dp, content: @Composable ColumnSc
     }
 }
 
-/** Waagerechter Regler: links der Name, rechts groß der Wert, darunter die Bahn. */
+/**
+ * Waagerechter Regler in einer Zeile, mit [big] zweizeilig und großem Wert. Shift regelt fein.
+ * [spread] ist die Spanne wie "14–92", wenn die Auswahl unterschiedliche Werte hat.
+ */
 @Composable
 fun ValueSlider(
     label: String,
@@ -155,23 +190,20 @@ fun ValueSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    mixed: Boolean = false,
+    spread: String? = null,
     color: Color = Palette.Primary,
     big: Boolean = false,
 ) {
+    val mixed = spread != null
     val change by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(label, color = if (big) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(bottom = if (big) 3.dp else 0.dp))
-            if (mixed) Text("gemischt", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp, bottom = if (big) 3.dp else 0.dp))
-            Text("${(value * 100).roundToInt()}", color = if (enabled) Palette.TextHi else Palette.TextLo, fontSize = if (big) 24.sp else 14.sp, fontWeight = FontWeight.Medium)
-        }
+    val shown = spread ?: (value * 100).roundToInt().toString()
+    val bar: @Composable (Modifier) -> Unit = { barModifier ->
         Canvas(
-            Modifier.fillMaxWidth().height(24.dp)
+            barModifier.height(22.dp)
                 .semantics {
                     contentDescription = label
                     progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -197,22 +229,38 @@ fun ValueSlider(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         focus.requestFocus()
                         if (!isEnabled) return@awaitEachGesture
-                        fun at(x: Float) = change((x / size.width).coerceIn(0f, 1f))
-                        at(down.position.x)
+                        var v = if (currentEvent.keyboardModifiers.isShiftPressed) current else (down.position.x / size.width).coerceIn(0f, 1f)
+                        if (v != current) change(v)
                         down.consume()
-                        drag(down.id) { at(it.position.x); it.consume() }
+                        drag(down.id) {
+                            val fine = if (currentEvent.keyboardModifiers.isShiftPressed) 0.15f else 1f
+                            v += it.positionChange().x / size.width * fine
+                            it.consume()
+                            change(v.coerceIn(0f, 1f))
+                        }
                     }
                 },
         ) {
-            val h = 8.dp.toPx()
+            val h = 6.dp.toPx()
             val y = (size.height - h) / 2
             val r = CornerRadius(h / 2)
             drawRoundRect(Palette.Strip, Offset(0f, y), Size(size.width, h), r)
-            if (value > 0f) drawRoundRect(if (!enabled) Palette.LineStrong else if (mixed) Palette.Mixed else color, Offset(0f, y), Size((size.width * value).coerceAtLeast(h), h), r)
-            if (focused) {
-                val x = (size.width * value).coerceIn(h, size.width - h)
-                drawCircle(Palette.TextHi, 7.dp.toPx(), Offset(x, size.height / 2))
-            }
+            // der Knopf bleibt an beiden Enden ganz auf der Bahn
+            val knob = 6.dp.toPx()
+            val x = knob + (size.width - 2 * knob) * value
+            if (value > 0f) drawRoundRect(if (!enabled) Palette.LineStrong else if (mixed) Palette.Mixed else color, Offset(0f, y), Size(x, h), r)
+            if (enabled && !mixed) drawCircle(Palette.TextHi, if (focused) knob * 1.25f else knob, Offset(x, size.height / 2))
         }
+    }
+    if (big) Column(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            ValueText(label, value, enabled, onValueChange, Modifier.height(32.dp), text = shown, fontSize = 20.sp)
+        }
+        bar(Modifier.fillMaxWidth())
+    } else Row(modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Palette.TextMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(64.dp))
+        bar(Modifier.weight(1f))
+        ValueText(label, value, enabled, onValueChange, Modifier.width(60.dp), text = shown, fontSize = 13.sp)
     }
 }

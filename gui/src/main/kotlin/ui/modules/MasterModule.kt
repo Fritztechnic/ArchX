@@ -90,7 +90,7 @@ object MasterModule : PanelModule {
             }) {
               Box(Modifier.fillMaxSize()) {
                 FlowRow(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -253,7 +253,7 @@ object MasterModule : PanelModule {
     }
 }
 
-private val TileWidth = 88.dp
+private val TileWidth = 72.dp
 
 @Composable
 private fun FaderTile(label: String, content: @Composable () -> Unit) {
