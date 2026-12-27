@@ -1,18 +1,29 @@
 package archx.gui.ui.modules
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import archx.gui.guilink.FixtureView
+import archx.gui.panel.ControlHub
 import archx.gui.panel.CueStore
 import archx.gui.panel.Cuelist
 import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
+import archx.gui.panel.FxEditor
 import archx.gui.panel.GroupStore
+import archx.gui.panel.MacroStore
 import archx.gui.panel.MasterBoard
+import archx.gui.panel.MorphPad
 import archx.gui.panel.PatchService
 import archx.gui.panel.PlaybackEngine
 import archx.gui.panel.PresetStore
 import archx.gui.panel.Programmer
+import archx.gui.panel.Rgb
 import archx.gui.panel.SelectionModel
+import archx.gui.panel.Spot
+import archx.gui.panel.StageStore
+import archx.gui.panel.outputColor
 import archx.gui.panel.slot
 import archx.gui.ui.ConsoleState
 import archx.gui.ui.components.ToastState
@@ -31,6 +42,11 @@ class ModuleContext(
     val console: ConsoleState,
     val cues: CueStore,
     val playback: PlaybackEngine,
+    val stage: StageStore,
+    val macros: MacroStore,
+    val morph: MorphPad,
+    val control: ControlHub,
+    val fx: FxEditor,
     val patch: PatchService? = null,
 ) {
     val connected: Boolean = model.connected
@@ -38,6 +54,14 @@ class ModuleContext(
 
     /** Liste, auf die Leertaste und Befehle ohne Nummer wirken. */
     val mainList: Cuelist? get() = console.cuelist?.let(cues::byId) ?: cues.lists.minByOrNull { it.slot }
+
+    /** Bühnenplätze aller Fixtures. */
+    val spots: Map<Int, Spot> by derivedStateOf { stage.spots(fixtures.groupBy { typeName(it) }.values.map { l -> l.map { it.patchId } }) }
+
+    /** Licht je Fixture. Im Blind-Betrieb das, was der Programmer vorhat. */
+    val lights: Map<Int, Rgb> by derivedStateOf {
+        fixtures.mapNotNull { f -> outputColor(f.attributes.associate { it.name to if (programmer.blind) programmer.level(f.patchId, it.name) else values[f.patchId to it.name] ?: 0f })?.let { f.patchId to it } }.toMap()
+    }
 
     fun has(id: Int, attribute: String): Boolean = (id to attribute) in values
 
@@ -73,6 +97,11 @@ object Modules {
         CuelistsModule,
         CuesModule,
         EffectsModule,
+        StageModule,
+        IdeasModule,
+        MorphModule,
+        MacrosModule,
+        ControlModule,
         MasterModule,
         ProgrammerModule,
         GroupsModule,
