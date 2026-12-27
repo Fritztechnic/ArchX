@@ -1,8 +1,17 @@
 package archx.gui.ui.modules
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.selected
+import archx.gui.panel.FixtureGroup
+import archx.gui.panel.Programmer
+import archx.gui.panel.Rgb
+import archx.gui.panel.slot
+import archx.gui.ui.Verb
 import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.theme.Palette
+import kotlin.math.pow
 
 fun putOnFaders(ctx: ModuleContext) {
     val sel = ctx.selection.selected
@@ -10,9 +19,47 @@ fun putOnFaders(ctx: ModuleContext) {
     ctx.toasts.show("${sel.size} auf der Fader-Fläche")
 }
 
-fun saveAsGroup(ctx: ModuleContext) {
-    val g = ctx.groups.save(ctx.selection.selected)
-    ctx.toasts.show("${g.name} gespeichert (${g.ids.size})")
+/** Auswahl auf einen Gruppenplatz legen, ohne [slot] auf den nächsten freien. Überschreiben lässt sich zurücknehmen. */
+fun saveAsGroup(ctx: ModuleContext, slot: Int = ctx.groups.freeSlot()) {
+    val sel = ctx.selection.selected
+    if (sel.isEmpty()) { ctx.toasts.show("Wähle zuerst Fixtures, dann den Platz", error = true); return }
+    val old = ctx.groups.at(slot)
+    val g = ctx.groups.save(sel, slot)
+    if (old == null) ctx.toasts.show("${g.name} auf Platz $slot gespeichert")
+    else ctx.toasts.show("${g.name} überschrieben", action = "Rückgängig") { ctx.groups.at(slot)?.let { ctx.groups.setIds(it, old.ids) } }
+}
+
+fun deleteGroup(ctx: ModuleContext, g: FixtureGroup) {
+    ctx.groups.remove(g)
+    ctx.toasts.show("${g.name} gelöscht", action = "Rückgängig") { if (ctx.groups.at(g.slot) == null) ctx.groups.groups += g }
+}
+
+/** Druck auf einen Gruppenplatz, im Pool wie in der Playback-Leiste: je nach Vorwahl aufnehmen, löschen oder auswählen. */
+fun pressGroup(ctx: ModuleContext, slot: Int) {
+    val g = ctx.groups.at(slot)
+    val verb = ctx.console.verb
+    when {
+        verb == Verb.RECORD -> { saveAsGroup(ctx, slot); ctx.console.verb = null }
+        g == null -> ctx.toasts.show("Platz $slot ist frei. Mit Record belegst du ihn.")
+        verb == Verb.DELETE -> { deleteGroup(ctx, g); ctx.console.verb = null }
+        // nochmal drücken nimmt die Gruppe wieder heraus
+        ctx.selection.selected.containsAll(g.ids) -> ctx.selection.replace(ctx.selection.selected - g.ids)
+        else -> ctx.selection.add(g.ids)
+    }
+}
+
+fun groupEntries(ctx: ModuleContext, slot: Int): List<MenuEntry> {
+    val sel = ctx.selection.selected
+    val g = ctx.groups.at(slot) ?: return listOf(MenuEntry.Title("Platz $slot"), MenuEntry.Item("Auswahl hier speichern", enabled = sel.isNotEmpty()) { saveAsGroup(ctx, slot) })
+    return listOf(
+        MenuEntry.Title(g.name),
+        MenuEntry.Item("Nur diese auswählen") { ctx.selection.replace(g.ids) },
+        MenuEntry.Item("Auf Fader legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
+        MenuEntry.Item("Umbenennen …") { ctx.console.renameGroup = g },
+        MenuEntry.Item("Mit Auswahl überschreiben", enabled = sel.isNotEmpty()) { saveAsGroup(ctx, slot) },
+        MenuEntry.Divider,
+        MenuEntry.Item("Gruppe löschen", danger = true) { deleteGroup(ctx, g) },
+    )
 }
 
 /** Das Rechtsklick-Menü für eine Fixture-Auswahl, überall gleich. [order] ist die sichtbare Reihenfolge. */
@@ -24,6 +71,9 @@ fun selectionEntries(ctx: ModuleContext, order: List<Int>): List<MenuEntry> {
         add(MenuEntry.Item("Auf Fader legen", enabled = sel.isNotEmpty()) { putOnFaders(ctx) })
         if (onBank.isNotEmpty()) add(MenuEntry.Item("Von den Fadern nehmen") { ctx.bank.remove(onBank) })
         add(MenuEntry.Item("Als Gruppe speichern", enabled = sel.isNotEmpty()) { saveAsGroup(ctx) })
+        add(MenuEntry.Item("Aus dem Programmer nehmen", enabled = sel.any { it in ctx.programmer.fixtures }) {
+            ctx.programmer.release(sel, ctx.fixtures.filter { it.patchId in sel }.flatMapTo(HashSet()) { f -> f.attributes.map { it.name } })
+        })
         add(MenuEntry.Divider)
         add(MenuEntry.Item("Alle auswählen", enabled = order.isNotEmpty()) { ctx.selection.replace(order) })
         add(MenuEntry.Item("Auswahl umkehren", enabled = order.isNotEmpty()) { ctx.selection.replace(order.filter { it !in sel }) })
@@ -34,3 +84,11 @@ fun selectionEntries(ctx: ModuleContext, order: List<Int>): List<MenuEntry> {
 /** Patchen geht nur mit PatchService, mit echtem Master kommt der Patch von dort. */
 fun noFixturesHint(ctx: ModuleContext): String =
     if (ctx.patch != null) "Lege in der Ansicht „Patch“ welche an." else "Der Master hat noch keine geschickt."
+
+/** Lampenfarbe für den Schirm: Farbton bleibt, Helligkeit wird angehoben, weil 40 % Licht nicht wie 40 % Pixel aussehen. */
+fun lampColor(c: Rgb?): Color {
+    val max = if (c == null) 0f else maxOf(c.r, c.g, c.b)
+    if (c == null || max <= 0f) return Palette.Track
+    val gain = max.pow(0.45f) / max
+    return lerp(Palette.Track, Color(c.r * gain, c.g * gain, c.b * gain), (max * 6f).coerceAtMost(1f))
+}
