@@ -155,20 +155,40 @@ private fun showCommand(line: String, ctx: ModuleContext): CommandResult? {
         "clear" -> { ctx.programmer.clear(); ctx.selection.clear(); ok("Programmer geleert") }
         "grand" -> { gm.changeLevel(parsePercent(arg) ?: return wrong); ok("Grand ${(gm.level * 100).roundToInt()} %") }
         "bpm" -> { ctx.playback.changeBpm(arg.toIntOrNull() ?: return wrong); ok("${ctx.playback.bpm} BPM") }
-        else -> { val macro = arg.toIntOrNull()?.let(ctx.macros::at) ?: return CommandResult.Error("Makro $arg gibt es nicht"); runMacro(ctx, macro); ok("Makro ${macro.name}") }
+        else -> { val macro = arg.toIntOrNull()?.let(ctx.macros::at) ?: return CommandResult.Error("Makro $arg gibt es nicht"); callMacro(ctx, macro) }
     }
 }
 
-private var macroDepth = 0
+/** Makros, die gerade laufen, und wie viele Zeilen dieser Start noch darf. */
+private val running = ArrayList<Int>()
+private var budget = 0
+private const val MACRO_DEPTH = 5
+private const val MACRO_LINES = 200
 
-/** Zeile für Zeile. Der erste Fehler bricht ab und wird gemeldet. */
-fun runMacro(ctx: ModuleContext, macro: Macro) {
-    // ein Makro darf andere starten, aber sich nicht endlos selbst
-    if (macroDepth >= 5) { ctx.toasts.show("„${macro.name}“ ruft sich selbst auf", error = true); return }
-    macroDepth++
+/** Zeile für Zeile. Der erste Fehler bricht alles ab, auch die Makros, die dieses gestartet haben. */
+private fun callMacro(ctx: ModuleContext, macro: Macro): CommandResult {
+    if (macro.slot in running) return CommandResult.Error("„${macro.name}“ ruft sich selbst auf")
+    if (running.size >= MACRO_DEPTH) return CommandResult.Error("Zu viele Makros ineinander")
+    if (running.isEmpty()) budget = MACRO_LINES
+    running += macro.slot
     try {
-        for (line in macro.lines) (ctx.console.execute(line, ctx) as? CommandResult.Error)?.let { ctx.toasts.show("„${macro.name}“, $line: ${it.message}", error = true); return }
-    } finally { macroDepth-- }
+        for (line in macro.lines) {
+            if (--budget < 0) return CommandResult.Error("Mehr als $MACRO_LINES Befehle auf einmal")
+            val r = ctx.console.execute(line, ctx)
+            if (r is CommandResult.Error) return CommandResult.Error("„${macro.name}“, $line: ${r.message}")
+        }
+    } finally { running.removeLast() }
+    return CommandResult.Ok(null, null, "Makro ${macro.name}")
+}
+
+fun runMacro(ctx: ModuleContext, macro: Macro) { (callMacro(ctx, macro) as? CommandResult.Error)?.let { ctx.toasts.show(it.message, error = true) } }
+
+private val localOnly = Regex("""\s*(rec|record|clear)\b.*""", RegexOption.IGNORE_CASE)
+
+/** Befehl aus dem Netz: abspielen und Werte setzen geht, aufnehmen und leeren nur am Pult. */
+fun runRemote(ctx: ModuleContext, line: String) {
+    val r = if (localOnly.matches(line)) CommandResult.Error("geht nur am Pult") else ctx.console.execute(line, ctx)
+    if (r is CommandResult.Error) ctx.toasts.show("OSC, ${line.take(40)}: ${r.message}", error = true)
 }
 
 /** Taste oder Regler an einem Pult, per MIDI oder OSC. */

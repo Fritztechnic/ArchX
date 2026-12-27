@@ -67,7 +67,7 @@ object CommandParser {
                     to = tokens.getOrNull(pos + 1)?.toIntOrNull() ?: error("Nach \"thru\" fehlt eine Zahl")
                     pos += 2
                 }
-                val hit = (minOf(from, to)..maxOf(from, to)).mapNotNull { groups[it] }
+                val hit = groups.filterKeys { it in minOf(from, to)..maxOf(from, to) }.toSortedMap().values
                 if (hit.isEmpty()) error(if (from == to) "Gruppe $from gibt es nicht" else "Zwischen $from und $to gibt es keine Gruppe")
                 return hit.flatten().filterTo(LinkedHashSet()) { it in ids }
             }

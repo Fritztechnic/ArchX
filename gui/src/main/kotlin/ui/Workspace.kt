@@ -175,7 +175,7 @@ fun Workspace(
     LaunchedEffect(playback) { drive { ms ->
         playback.tick(ms)
         morph.tick(playback.beat)
-        control.drain({ t, v -> runTarget(latest, t, v) }) { line -> (console.execute(line, latest) as? CommandResult.Error)?.let { toasts.show("OSC, $line: ${it.message}", error = true) } }
+        control.drain({ t, v -> runTarget(latest, t, v) }) { line -> runRemote(latest, line) }
     } }
     LaunchedEffect(control) { withContext(Dispatchers.IO) { control.restore() }.forEach { toasts.show(it, error = true) } }
     DisposableEffect(control) { onDispose { control.close() } }

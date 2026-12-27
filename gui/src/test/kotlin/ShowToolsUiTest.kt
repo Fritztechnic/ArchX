@@ -90,6 +90,25 @@ class ShowToolsUiTest : UiTest() {
         shot("macros")
     }
 
+    @Test fun remoteCannotRecordAndMacrosStop() {
+        val macros = MacroStore().apply {
+            put(Macro(1, "Kreis", listOf("macro 2", "grand 10")))
+            put(Macro(2, "Zurück", listOf("macro 1", "grand 20")))
+            put(Macro(3, "Flut", List(150) { "macro 4" }))
+            put(Macro(4, "Klein", listOf("tap", "tap")))
+        }
+        scene(8, macros = macros) {
+            fun osc(line: String) { control.offer(ControlEvent.Osc("/archx/cmd", listOf(line))); wait(100) }
+            osc("1 @ 50"); assertEquals(50, dimmers(1)[0])
+            osc("record cue"); osc(" REC  cue 4"); osc("clear")
+            assertTrue(cues.lists.isEmpty()); assertEquals(50, dimmers(1)[0])
+            // der Fehler im inneren Makro hält auch das äußere an, Grand bleibt oben
+            osc("macro 1"); osc("macro 3"); assertEquals(50, dimmers(1)[0])
+            osc("group 1 thru 2147483647 @ 30"); assertEquals(30, dimmers(1)[0])
+            osc("1 @ 70" + " ".repeat(300)); assertEquals(30, dimmers(1)[0])
+        }
+    }
+
     @Test fun changingAPresetChangesTheCue() {
         val d = DemoShow.create {}
         cues = DemoShow.cues(d.model)
