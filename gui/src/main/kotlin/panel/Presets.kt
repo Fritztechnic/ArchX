@@ -1,7 +1,13 @@
 package archx.gui.panel
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import kotlin.math.abs
+
+/** Verweis auf einen Preset-Platz. Ändert sich das Preset, ändern sich alle Cues mit, die darauf verweisen. */
+data class PresetRef(val group: ParamGroup, val slot: Int)
 
 /** Fertige Werte einer Parametergruppe. [own] gilt für die Fixtures, mit denen aufgenommen wurde, [values] für alle anderen. */
 data class Preset(
@@ -18,7 +24,12 @@ data class Preset(
 class PresetStore {
     val presets = mutableStateListOf<Preset>().apply { addAll(defaults()) }
 
-    fun at(group: ParamGroup, slot: Int): Preset? = presets.firstOrNull { it.group == group && it.slot == slot }
+    private val index by derivedStateOf { presets.associateBy { PresetRef(it.group, it.slot) } }
+
+    fun at(group: ParamGroup, slot: Int): Preset? = index[PresetRef(group, slot)]
+
+    /** Der Wert, der gerade gilt: der des Presets, sonst der beim Aufnehmen gemerkte. */
+    fun resolve(channel: Channel, look: Look): Float = look.ref?.let { index[it] }?.valuesFor(channel.first)?.get(channel.second) ?: look.value
 
     fun count(group: ParamGroup) = presets.count { it.group == group }
 
@@ -48,7 +59,7 @@ class PresetStore {
     }
 
     fun apply(p: Preset, ids: Collection<Int>, programmer: Programmer) {
-        for (id in ids) for ((a, v) in p.valuesFor(id)) programmer.set(id, a, v)
+        for (id in ids) for ((a, v) in p.valuesFor(id)) programmer.set(id, a, v, PresetRef(p.group, p.slot))
     }
 
     /** Steht die Auswahl gerade genau auf diesem Preset? */
