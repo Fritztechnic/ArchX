@@ -55,7 +55,7 @@ class RenderTest {
                 it.items.add(WorkspaceDef("Aufbau", BuiltinViews.templates[1].layout))
             }
         }
-        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo", startView = view, groups = remember { DemoShow.groups(demo.model) }, cues = remember { DemoShow.cues(demo.model) }, drive = frames)
+        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo", startView = view, groups = remember { DemoShow.groups(demo.model) }, cues = remember { DemoShow.cues(demo.model) }, macros = remember { DemoShow.macros() }, corners = remember { DemoShow.corners(demo.model) }, drive = frames)
     }
 
     @Test
