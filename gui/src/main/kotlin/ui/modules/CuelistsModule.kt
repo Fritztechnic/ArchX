@@ -1,23 +1,30 @@
 package archx.gui.ui.modules
 
-import androidx.compose.runtime.key
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import archx.gui.panel.Cue
 import archx.gui.panel.Cuelist
 import archx.gui.panel.Programmer
@@ -33,6 +40,7 @@ import archx.gui.ui.components.GridCell
 import archx.gui.ui.components.GridCol
 import archx.gui.ui.components.Hint
 import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.MiniStage
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.PoolCell
 import archx.gui.ui.components.RightClickMenu
@@ -57,7 +65,7 @@ object CuelistsModule : PanelModule {
                     val run = l?.let { ctx.playback.run(it.id) }
                     RightClickMenu(entries = { cuelistEntries(ctx, slot) }) {
                         PoolCell(
-                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null,
+                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null, tint = l?.let { Palette.hue(it.color) },
                             note = l?.let { run?.cue?.let { c -> "Cue ${cueNumber(c.number)}" } ?: "${it.cues.size}" },
                             armed = if (verb == Verb.RECORD || (verb != null && l != null)) Palette.Warn else null,
                         )
@@ -91,19 +99,24 @@ object CuesModule : PanelModule {
         fun undoable(text: String, change: () -> Unit) { val old = store.byId(list.id) ?: return; change(); ctx.toasts.show(text, action = "Rückgängig") { store.update(old.id) { old } } }
         fun delete(ids: Set<Int>) { if (ids.isNotEmpty()) undoable(if (ids.size == 1) "Cue gelöscht" else "${ids.size} Cues gelöscht") { store.update(list.id) { l -> l.copy(cues = l.cues.filter { it.id !in ids }) } } }
         fun seconds(v: Float) = if (v == v.toInt().toFloat()) "${v.toInt()}" else "$v".replace('.', ',')
-        fun time(name: String, read: (Cue) -> Float?) = GridCol<Cue>(name, 66.dp, end = true, band = "Zeiten in s", edit = { read(it)?.let(::seconds).orEmpty() }) { c -> GridCell(read(c)?.let(::seconds) ?: "Go", if ((read(c) ?: 0f) > 0f) Palette.TextHi else Palette.TextLo) }
+        fun time(name: String, read: (Cue) -> Float?) = GridCol<Cue>(name, 56.dp, end = true, band = "Zeiten in s", edit = { read(it)?.let(::seconds).orEmpty() }) { c -> GridCell(read(c)?.let(::seconds) ?: "Go", if ((read(c) ?: 0f) > 0f) Palette.TextHi else Palette.TextLo) }
 
+        val pictures = cuePictures(ctx, list)
         val cols = listOf<GridCol<Cue>>(
-            GridCol("Nr", 54.dp, end = true, edit = { cueNumber(it.number) }) { GridCell(cueNumber(it.number), Palette.TextMid) },
-            GridCol("Name", 120.dp, grow = true, numeric = false, edit = { it.name }) { GridCell(it.name) },
-            time("Fade") { it.fade }, time("Delay") { it.delay }, time("Auto") { it.auto },
-            GridCol("Inhalt", 150.dp) { c ->
-                val groups = c.looks.keys.map { paramGroup(it.second) }.distinct().sorted().joinToString(", ") { it.label }
-                GridCell(groups + if (c.looks.values.any { it.fx != null }) ", Effekt" else "", Palette.TextMid)
-            },
-            GridCol("Status", 84.dp) { c ->
+            GridCol("Nr", 44.dp, end = true, edit = { cueNumber(it.number) }) { GridCell(cueNumber(it.number), Palette.TextMid) },
+            GridCol("Name", 110.dp, grow = true, numeric = false, edit = { it.name }) { GridCell(it.name) },
+            GridCol("Status", 72.dp) { c ->
                 if (run?.cue?.id != c.id) null
                 else GridCell(if (run.paused) "Pause" else if (run.progress < 1f) "blendet" else "aktiv", if (run.paused) Palette.Warn else Palette.Ok, run.progress, if (run.paused) Palette.Warn else Palette.Ok)
+            },
+            GridCol("Licht", 100.dp) { GridCell("", swatches = fromLeft(ctx, pictures[it.id].orEmpty())) },
+            time("Fade") { it.fade }, time("Delay") { it.delay }, time("Auto") { it.auto },
+            GridCol("Inhalt", 130.dp) { c ->
+                // Verweise zeigen den Namen des Presets, der Rest nur die Parametergruppe
+                val groups = c.looks.entries.groupBy({ paramGroup(it.key.second) }) { it.value.ref }.toSortedMap().entries.joinToString(", ") { (g, refs) ->
+                    refs.filterNotNull().distinct().mapNotNull { ctx.presets.at(it.group, it.slot)?.name }.ifEmpty { listOf(g.label) }.joinToString(", ")
+                }
+                GridCell(groups + if (c.looks.values.any { it.fx != null }) ", Effekt" else "", Palette.TextMid)
             },
         )
         fun edit(rows: List<Cue>, columns: List<GridCol<Cue>>, text: String) {
@@ -140,10 +153,19 @@ object CuesModule : PanelModule {
             Hint("Nach dem letzten Cue beim ersten weitermachen") { SmallButton("Von vorn", { store.update(list.id) { it.copy(loop = !it.loop) } }, active = list.loop) }
         }) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
+                BoxWithConstraints(Modifier.weight(1f)) { val roomy = maxHeight > 330.dp; Column { Box(Modifier.weight(1f)) {
                     DataGrid(picked, list.cues, { it.id }, cols, ::menu, ::edit, onDelete = { rows, _ -> delete(rows.map { it.id }.toSet()) })
                     if (list.cues.isEmpty()) EmptyState("Keine Cues", "Stelle ein Bild ein und nimm es unten auf.", Glyph.Cues)
                 }
+                // sehen, was kommt, bevor es auf der Bühne steht
+                val next = list.cues.singleOrNull { it.id in picked.selected } ?: list.after(run?.cue?.number)
+                if (roomy && list.cues.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((label, cue) in listOf("Läuft" to run?.cue, (if (next != null && next.id in picked.selected) "Gewählt" else "Als Nächstes") to next)) Column(Modifier.weight(1f)) {
+                        MiniStage(ctx.spots, cue?.let { pictures[it.id] }.orEmpty(), Modifier.fillMaxWidth().height(132.dp).semantics { contentDescription = "Vorschau $label" })
+                        Text(cue?.let { "$label: ${it.name}" } ?: "$label: nichts", color = if (cue == null) Palette.TextLo else Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp, top = 4.dp))
+                    }
+                }
+                } }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SmallButton("Go", { ctx.playback.go(list.id) }, active = true, enabled = list.cues.isNotEmpty() && ctx.connected, icon = Glyph.Play)
                     SmallButton("Zurück", { ctx.playback.back(list.id) }, enabled = run?.cue?.let { list.before(it.number) } != null)
