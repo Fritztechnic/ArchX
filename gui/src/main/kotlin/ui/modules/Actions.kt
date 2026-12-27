@@ -153,7 +153,7 @@ fun cuelistEntries(ctx: ModuleContext, slot: Int): List<MenuEntry> {
         MenuEntry.Item("Laufenden Cue aktualisieren", enabled = filled && run?.cue != null) { updateRunningCue(ctx, l) },
         MenuEntry.Item("Nach dem letzten Cue von vorn", checked = l.loop) { ctx.cues.update(l.id) { it.copy(loop = !it.loop) } },
         MenuEntry.Item("Umbenennen …") { ctx.console.renameCuelist = l },
-        MenuEntry.Item("Nächste Farbe", hint = Palette.HueNames[(l.color + 1).mod(Palette.Hues.size)]) { ctx.cues.update(l.id) { it.copy(color = (it.color + 1).mod(Palette.Hues.size)) } },
+        MenuEntry.Item("Markierung ändern", hint = Palette.Marks.getOrNull(l.color)?.first ?: "keine") { ctx.cues.update(l.id) { it.copy(color = (it.color + 1).mod(Palette.Marks.size + 1)) } },
         MenuEntry.Divider,
         MenuEntry.Item("Cuelist löschen", danger = true) { deleteCuelist(ctx, l) },
     )
