@@ -1,6 +1,9 @@
 package archx.gui.panel
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import archx.gui.guilink.FixtureView
 
 /** Parametergruppen wie an einem Pult. Der Buchstabe steht auf den Presets. */
@@ -24,53 +27,119 @@ fun paramGroup(attribute: String): ParamGroup {
 }
 
 /**
- * Was von Hand gesetzt wurde. Jeder Wert merkt sich, was vorher galt; [clear] und [release] stellen das wieder her.
+ * Was von Hand gesetzt wurde. Jeder Wert merkt sich, was darunter gilt; [clear] und [release] stellen das wieder her.
+ * Laufende Cues schreiben über [feed] und ändern so nur, was unter dem Programmer liegt.
  * Dimmer laufen über den [GrandMaster], hier steht immer der Wert davor.
  */
 class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster) {
-    private val before = mutableStateMapOf<Pair<Int, String>, Float>()
+    private val before = mutableStateMapOf<Channel, Float>()
+
+    // mit Effekt ist die Ausgabe in Bewegung, der eingestellte Wert steht dann hier
+    private val center = mutableStateMapOf<Channel, Float>()
+    private val effects = mutableStateMapOf<Channel, Fx>()
+
+    // was ohne Highlight ausgegeben würde
+    private val lit = mutableStateMapOf<Channel, Float>()
 
     val size: Int get() = before.size
     val fixtures: Set<Int> get() = before.keys.mapTo(sortedSetOf()) { it.first }
 
+    /** Stand der Show, bei jeder Übertragung vom Master ein neues Objekt. */
+    internal val show: Any get() = model.fixtures
+
     fun has(id: Int, attribute: String) = (id to attribute) in before
 
-    fun level(id: Int, attribute: String): Float =
-        if (attribute == GrandMaster.DIMMER) gm.shown(id) else model.valueOf(id, attribute) ?: 0f
+    fun exists(id: Int, attribute: String) = model.valueOf(id, attribute) != null
+
+    fun fx(id: Int, attribute: String): Fx? = effects[id to attribute]
+
+    fun level(id: Int, attribute: String): Float = (id to attribute).let { center[it] ?: lit[it] ?: output(it) }
+
+    /** Der Wert unter dem Programmer. */
+    fun below(id: Int, attribute: String): Float = before[id to attribute] ?: level(id, attribute)
+
+    /** Ausgabe der Cues. Steht der Wert im Programmer, ändert sich nur, worauf er zurückfällt. */
+    fun feed(id: Int, attribute: String, value: Float) {
+        val k = id to attribute
+        val old = before[k]
+        if (old == null) write(k, value) else if (old != value) before[k] = value
+    }
 
     fun set(id: Int, attribute: String, value: Float) {
-        if (!value.isFinite() || model.valueOf(id, attribute) == null) return
-        before.getOrPut(id to attribute) { level(id, attribute) }
-        write(id, attribute, value.coerceIn(0f, 1f))
+        if (!value.isFinite() || !exists(id, attribute)) return
+        val k = id to attribute
+        before.getOrPut(k) { level(id, attribute) }
+        val v = value.coerceIn(0f, 1f)
+        if (k in effects) center[k] = v else write(k, v)
     }
 
     /** Alle um denselben Betrag verschieben, Unterschiede bleiben. */
     fun move(ids: Collection<Int>, attribute: String, by: Float) = ids.forEach { set(it, attribute, level(it, attribute) + by) }
 
+    /** Auffächern: die letzte geht um [by] hoch, die erste genauso weit herunter, die anderen anteilig. */
+    fun fan(ids: List<Int>, attribute: String, by: Float) =
+        ids.forEachIndexed { i, id -> if (ids.size > 1) set(id, attribute, level(id, attribute) + by * (2f * i / (ids.size - 1) - 1)) }
+
     /** Gleichmäßig von [from] bis [to] verteilen, in der Reihenfolge von [ids]. */
     fun spread(ids: List<Int>, attribute: String, from: Float, to: Float) =
         ids.forEachIndexed { i, id -> set(id, attribute, if (ids.size == 1) from else from + (to - from) * i / (ids.size - 1)) }
 
+    fun setFx(id: Int, attribute: String, fx: Fx?) {
+        if (!exists(id, attribute)) return
+        val k = id to attribute
+        if (fx == null) { effects.remove(k) ?: return; center.remove(k)?.let { write(k, it) }; return }
+        val v = level(id, attribute)
+        before.getOrPut(k) { v }
+        center[k] = v
+        effects[k] = fx
+    }
+
+    /** Ein Bild der laufenden Effekte ausgeben. */
+    fun tick(beat: Double) {
+        for ((k, fx) in effects.toMap()) center[k]?.let { write(k, (it + fx.offset(beat)).coerceIn(0f, 1f)) }
+    }
+
+    fun looks(): Map<Channel, Look> = before.keys.associateWith { Look(level(it.first, it.second), effects[it]) }
+
+    fun load(looks: Map<Channel, Look>) {
+        for ((k, l) in looks) { setFx(k.first, k.second, null); set(k.first, k.second, l.value); l.fx?.let { setFx(k.first, k.second, it) } }
+    }
+
     fun release(ids: Collection<Int>, attributes: Collection<String>) {
-        for (id in ids) for (a in attributes) before.remove(id to a)?.let { write(id, a, it) }
+        for (id in ids) for (a in attributes) { val k = id to a; before.remove(k)?.let { drop(k); write(k, it) } }
     }
 
     /** Leert den Programmer. Der Rückgabewert setzt alles wieder so, wie es war. */
     fun clear(): () -> Unit {
-        val now = before.keys.toList().map { it to level(it.first, it.second) }
+        val now = looks()
         val old = before.toMap()
-        before.clear()
-        for ((k, v) in old) write(k.first, k.second, v)
-        return { for ((k, v) in now) set(k.first, k.second, v) }
+        before.clear(); center.clear(); effects.clear()
+        for ((k, v) in old) write(k, v)
+        return { load(now) }
+    }
+
+    /** [ids] hell und weiß zeigen, um sie auf der Bühne zu finden. Mit einer leeren Menge ist alles wieder wie vorher. */
+    fun highlight(ids: Set<Int>) {
+        val want = ids.flatMapTo(HashSet()) { id -> litAttributes.filter { exists(id, it) }.map { id to it } }
+        for (k in lit.keys.toList()) if (k !in want) lit.remove(k)?.let { emit(k, it) }
+        for (k in want) if (k !in lit) { lit[k] = output(k); emit(k, 1f) }
     }
 
     /** Neue Show: nur noch, was es darin gibt. */
     fun retain(fixtures: List<FixtureView>) {
         val valid = fixtures.flatMapTo(HashSet()) { f -> f.attributes.map { f.patchId to it.name } }
-        before.keys.toList().forEach { if (it !in valid) before.remove(it) }
+        for (map in listOf(before, center, effects, lit)) map.keys.toList().forEach { if (it !in valid) map.remove(it) }
     }
 
-    private fun write(id: Int, attribute: String, v: Float) {
-        if (attribute == GrandMaster.DIMMER) gm.setBase(listOf(id), v) else model.setValueFromUser(id, attribute, v)
+    private fun drop(k: Channel) { center.remove(k); effects.remove(k) }
+
+    private fun output(k: Channel): Float = if (k.second == GrandMaster.DIMMER) gm.shown(k.first) else model.valueOf(k.first, k.second) ?: 0f
+
+    private fun write(k: Channel, v: Float) { if (k in lit) lit[k] = v else emit(k, v) }
+
+    private fun emit(k: Channel, v: Float) {
+        if (k.second == GrandMaster.DIMMER) gm.setBase(listOf(k.first), v) else model.setValueFromUser(k.first, k.second, v)
     }
+
+    private companion object { val litAttributes = listOf(GrandMaster.DIMMER, "Red", "Green", "Blue", "White") }
 }
