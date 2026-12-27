@@ -14,7 +14,7 @@ data class Preset(
     fun valuesFor(id: Int): Map<String, Float> = own[id] ?: values
 }
 
-/** Presets auf festen Plätzen. Nur im Speicher, wie die Gruppen (Show-Datei kommt später). */
+/** Presets auf festen Plätzen. Gesichert werden sie mit der Show, siehe [ShowStore]. */
 class PresetStore {
     val presets = mutableStateListOf<Preset>().apply { addAll(defaults()) }
 
