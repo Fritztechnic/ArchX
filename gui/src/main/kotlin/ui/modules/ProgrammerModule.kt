@@ -1,17 +1,15 @@
 package archx.gui.ui.modules
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,8 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.guilink.FixtureView
@@ -30,15 +29,15 @@ import archx.gui.panel.Rgb
 import archx.gui.panel.hsvToRgb
 import archx.gui.panel.rgbToHsv
 import archx.gui.ui.components.ColorPicker
-import archx.gui.ui.components.Knob
+import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.PanelFrame
-import archx.gui.ui.components.Readout
+import archx.gui.ui.components.ValueSlider
 import archx.gui.ui.components.XYPad
+import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 import kotlin.math.abs
 
 /** Zeigt die Werte der gewählten Fixtures. Unterschiedliche Werte werden gemittelt und als "gemischt" markiert. */
-@OptIn(ExperimentalLayoutApi::class)
 object ProgrammerModule : PanelModule {
     override val id = "programmer"
     override val title = "Programmer"
@@ -60,11 +59,12 @@ object ProgrammerModule : PanelModule {
 
         fun set(a: AttrState, value: Float) = a.targets.forEach { ctx.model.setValueFromUser(it.patchId, a.name, value) }
 
-        PanelFrame(title, actions = {
-            Text(if (chosen.isEmpty()) "nichts gewählt" else "${chosen.size} gewählt", color = Palette.TextLo, fontSize = 11.sp)
-        }) {
+        PanelFrame(
+            title,
+            subtitle = if (chosen.isEmpty()) null else chosen.take(3).joinToString(", ") { it.name } + if (chosen.size > 3) " und ${chosen.size - 3} weitere" else "",
+        ) {
             if (chosen.isEmpty()) {
-                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                EmptyState("Nichts ausgewählt", "Klicke Fixtures an oder tippe unten zum Beispiel 1 thru 5. Hier erscheinen dann Farbe, Position und alle Werte.")
                 return@PanelFrame
             }
             val rgb = listOf("Red", "Green", "Blue").map { attrs[it] }
@@ -75,67 +75,59 @@ object ProgrammerModule : PanelModule {
                 if (hasPanTilt) addAll(listOf("Pan", "Tilt"))
             }
 
-            Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                if (hasColor) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val levels = attrs.values.filter { it.name !in special }
+                if (levels.isNotEmpty()) Group(null) {
+                    for (a in levels) ValueSlider(
+                        a.name, a.mean, { set(a, it) }, enabled = ctx.connected, mixed = a.mixed,
+                        color = Palette.attribute(a.name), big = a.name == "Dimmer",
+                    )
+                }
+                if (hasColor) Group("Farbe") {
                     var hsv by remember { mutableStateOf(Hsv(0f, 1f, 1f)) }
                     val mean = Rgb(rgb[0]!!.mean, rgb[1]!!.mean, rgb[2]!!.mean)
                     val mine = hsvToRgb(hsv)
                     val inSync = abs(mine.r - mean.r) < 0.01f && abs(mine.g - mean.g) < 0.01f && abs(mine.b - mean.b) < 0.01f
                     val shown = if (inSync) hsv else rgbToHsv(mean)
-                    Column(Modifier.width(210.dp)) {
-                        Text("Farbe", color = Palette.TextMid, fontSize = 11.sp)
-                        Spacer(Modifier.height(8.dp))
-                        ColorPicker(shown, enabled = ctx.connected, onChange = {
-                            hsv = it
-                            val c = hsvToRgb(it)
-                            set(rgb[0]!!, c.r)
-                            set(rgb[1]!!, c.g)
-                            set(rgb[2]!!, c.b)
-                        })
-                    }
+                    ColorPicker(shown, enabled = ctx.connected, modifier = Modifier.widthIn(max = 320.dp), onChange = {
+                        hsv = it
+                        val c = hsvToRgb(it)
+                        set(rgb[0]!!, c.r)
+                        set(rgb[1]!!, c.g)
+                        set(rgb[2]!!, c.b)
+                    })
+                    for (a in rgb) ValueSlider(a!!.name, a.mean, { set(a, it) }, enabled = ctx.connected, mixed = a.mixed, color = Palette.attribute(a.name))
                 }
-                if (hasPanTilt) {
+                if (hasPanTilt) Group("Position") {
                     val pan = attrs["Pan"]!!
                     val tilt = attrs["Tilt"]!!
-                    Column(Modifier.width(190.dp)) {
-                        Text("Pan / Tilt", color = Palette.TextMid, fontSize = 11.sp)
-                        Spacer(Modifier.height(8.dp))
-                        XYPad(
-                            "Pan und Tilt",
-                            x = pan.mean,
-                            y = tilt.mean,
-                            enabled = ctx.connected,
-                            modifier = Modifier.size(190.dp),
-                            onChange = { x, y -> set(pan, x); set(tilt, y) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Readout(pan.mean, mixed = pan.mixed)
-                            Readout(tilt.mean, mixed = tilt.mixed)
-                        }
-                    }
+                    XYPad(
+                        "Pan und Tilt",
+                        x = pan.mean,
+                        y = tilt.mean,
+                        enabled = ctx.connected,
+                        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1.5f),
+                        onChange = { x, y -> set(pan, x); set(tilt, y) },
+                    )
+                    ValueSlider("Pan", pan.mean, { set(pan, it) }, enabled = ctx.connected, mixed = pan.mixed)
+                    ValueSlider("Tilt", tilt.mean, { set(tilt, it) }, enabled = ctx.connected, mixed = tilt.mixed)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    for ((n, a) in attrs) {
-                        if (n in special) continue
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
-                            Knob(
-                                label = n,
-                                value = a.mean,
-                                mixed = a.mixed,
-                                enabled = ctx.connected,
-                                default = 0f,
-                                onValueChange = { set(a, it) },
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Readout(a.mean, mixed = a.mixed)
-                            Spacer(Modifier.height(4.dp))
-                            Text(n, color = Palette.TextMid, fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
-                }
-                Box(Modifier.width(1.dp))
             }
+        }
+    }
+
+    /** Abgesetzter Kasten für zusammengehörige Werte. */
+    @Composable
+    private fun Group(title: String?, content: @Composable ColumnScope.() -> Unit) {
+        Column(
+            Modifier.fillMaxWidth().clip(InnerShape).background(Palette.Inset).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (title != null) Text(title, color = Palette.TextLo, fontSize = 12.sp)
+            content()
         }
     }
 }
