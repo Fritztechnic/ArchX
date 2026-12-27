@@ -151,9 +151,9 @@ fun FieldBox(
 
 /** Eingabe direkt in einer Tabellenzelle. Enter übernimmt, Esc und Fokusverlust brechen ab. */
 @Composable
-fun CellEdit(initial: String, modifier: Modifier = Modifier, mono: Boolean = false, onDone: (String?) -> Unit) {
+fun CellEdit(initial: String, modifier: Modifier = Modifier, mono: Boolean = false, append: Boolean = false, onDone: (String?) -> Unit) {
     val focus = remember { FocusRequester() }
-    var tf by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    var tf by remember { mutableStateOf(TextFieldValue(initial, TextRange(if (append) initial.length else 0, initial.length))) }
     var seen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     BasicTextField(
