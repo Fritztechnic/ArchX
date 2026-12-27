@@ -1,5 +1,6 @@
 package archx.gui.ui
 
+import archx.gui.panel.MacroStore
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -67,7 +68,8 @@ fun main(args: Array<String>) = application {
         ArchXTheme {
             if (gallery) Gallery() else Workspace(
                 model, version, store, patch, modeLabel = if (demo) "Demo" else null, groups = remember { if (demo) DemoShow.groups(model) else GroupStore() },
-                cues = remember { if (demo) DemoShow.cues(model) else CueStore() }, showDir = ShowStore.defaultDir(demo),
+                cues = remember { if (demo) DemoShow.cues(model) else CueStore() },
+                macros = remember { if (demo) DemoShow.macros() else MacroStore() }, corners = remember { if (demo) DemoShow.corners(model) else emptyList() }, showDir = ShowStore.defaultDir(demo),
             )
         }
     }

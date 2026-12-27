@@ -77,8 +77,8 @@ import kotlinx.coroutines.launch
 private val RowH = 28.dp
 private val HeadH = 28.dp
 
-/** Inhalt einer Zelle. [level] zeichnet einen Pegel, [marked] hebt den Wert hervor (steht im Programmer). */
-class GridCell(val text: String, val color: Color = Palette.TextHi, val level: Float? = null, val fill: Color = Palette.Primary, val marked: Boolean = false)
+/** Inhalt einer Zelle. [swatches] sind Farbfelder statt Text. [level] zeichnet einen Pegel, [marked] hebt den Wert hervor (steht im Programmer). */
+class GridCell(val text: String, val color: Color = Palette.TextHi, val level: Float? = null, val fill: Color = Palette.Primary, val marked: Boolean = false, val swatches: List<Color>? = null)
 
 /**
  * Spalte. [band] fasst benachbarte Spalten unter einer Überschrift zusammen, [grow] nimmt den freien Platz.
@@ -280,7 +280,8 @@ fun <T> DataGrid(
                                             focus.requestFocus()
                                             if (text != null) onEdit(targets(), chosenCols(), text)
                                         } else if (cell != null) {
-                                            Text(
+                                            if (cell.swatches != null) Swatches(cell.swatches, Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(12.dp))
+                                            else Text(
                                                 cell.text, color = cell.color, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = if (cell.marked) FontWeight.SemiBold else FontWeight.Normal,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp),
                                             )

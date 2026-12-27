@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -34,9 +35,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.Fx
 import archx.gui.panel.ParamGroup
+import archx.gui.panel.Wave
 import archx.gui.panel.paramGroup
+import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.Hint
+import archx.gui.ui.components.Icon
 import archx.gui.ui.components.LaneWidth
 import archx.gui.ui.components.PoolShape
 import archx.gui.ui.components.SmallButton
@@ -66,7 +71,7 @@ fun Belts(ctx: ModuleContext) {
         Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 5.dp)) {
                 Text(
-                    when (chosen.size) { 0 -> "Regler"; 1 -> chosen[0].name; else -> "${chosen.size} Fixtures" },
+                    when (chosen.size) { 0 -> if (c.fxBelts) "Effekte" else "Regler"; 1 -> chosen[0].name; else -> "${chosen.size} Fixtures" },
                     color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -82,14 +87,27 @@ fun Belts(ctx: ModuleContext) {
                     val on = g == c.param
                     val usable = g in attrs
                     val touched = chosen.any { f -> attrs[g].orEmpty().any { prog.has(f.patchId, it) } }
+                    val color = Palette.group(g)
+                    val fxHere = c.fxBelts && prog.moving(picked, g).isNotEmpty()
                     Box(
-                        Modifier.fillMaxWidth().height(48.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) Palette.Primary else Palette.Strip, if (on) Palette.Primary else Palette.Hover)
+                        Modifier.fillMaxWidth().height(44.dp).focusRing(PoolShape).clip(PoolShape)
+                            .hoverFill(if (on) color else if (usable || chosen.isEmpty()) color.copy(alpha = 0.15f) else Palette.Inset, if (on) color else color.copy(alpha = 0.3f))
                             .semantics { selected = on }.clickable(role = Role.Tab) { c.param = g },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val ink = if (on) Palette.Ink else if (usable) Palette.TextHi else Palette.TextLo
-                        Text(g.label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                        if (touched) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(6.dp).background(if (on) Palette.Ink else Palette.Primary, CircleShape))
+                        Text(g.label, color = if (on) Palette.Ink else if (usable || chosen.isEmpty()) Palette.TextHi else Palette.TextLo, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        if (touched || fxHere) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(6.dp).background(if (on) Palette.Ink else color, CircleShape))
+                    }
+                }
+                Hint("Werte oder Effekte der Auswahl") {
+                    Row(
+                        Modifier.padding(top = 5.dp).fillMaxWidth().height(44.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (c.fxBelts) Palette.Fx else Palette.Fx.copy(alpha = 0.15f), if (c.fxBelts) Palette.Fx else Palette.Fx.copy(alpha = 0.3f))
+                            .semantics { selected = c.fxBelts; contentDescription = "FX" }.clickable(role = Role.Switch) { c.fxBelts = !c.fxBelts },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    ) {
+                        val ink = if (c.fxBelts) Palette.Ink else Palette.TextHi
+                        Icon(Glyph.Wave, ink, size = 15.dp)
+                        Text("FX", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -113,6 +131,7 @@ fun Belts(ctx: ModuleContext) {
                 }
                 return@Row
             }
+            if (c.fxBelts) { FxBelts(ctx, picked, shown, Modifier.weight(1f)); return@Row }
             Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 shown.forEachIndexed { i, name -> Belt(ctx, name, chosen.filter { f -> f.attributes.any { it.name == name } }.map { it.patchId }, laneShape(i, shown.size)) }
             }

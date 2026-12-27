@@ -1,5 +1,7 @@
 package archx.gui.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
@@ -75,9 +77,10 @@ import archx.gui.ui.theme.ControlShape
 import archx.gui.ui.theme.Palette
 import kotlin.math.roundToInt
 
-/** Dunkler Hintergrund mit ein paar kaum sichtbaren Lichtflecken, die durch die Karten scheinen. */
+/** Dunkler Hintergrund mit Lichtflecken, die durch die Karten scheinen. [light] ist das Licht auf der Bühne. */
 @Composable
-fun Backdrop(modifier: Modifier = Modifier) {
+fun Backdrop(light: Color = Color.Transparent, modifier: Modifier = Modifier) {
+    val stage by animateColorAsState(light, tween(700))
     Canvas(modifier.fillMaxSize()) {
         drawRect(Palette.Bg)
         fun glow(x: Float, y: Float, r: Float, color: Color) {
@@ -85,9 +88,10 @@ fun Backdrop(modifier: Modifier = Modifier) {
             val radius = size.maxDimension * r
             drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), c, radius), radius, c)
         }
-        glow(0.08f, 0.02f, 0.38f, Color(0x1F8FA3A0))
-        glow(0.62f, 0.95f, 0.42f, Color(0x1A6F8F8C))
-        glow(0.95f, 0.25f, 0.30f, Color(0x149AA6B0))
+        glow(0.05f, 0f, 0.42f, Color(0x384C6FFF))
+        glow(0.98f, 0.12f, 0.36f, Color(0x2EF26FA0))
+        glow(0.55f, 1f, 0.45f, Color(0x244FD6B0))
+        glow(0.4f, 0.35f, 0.6f, stage)
     }
 }
 

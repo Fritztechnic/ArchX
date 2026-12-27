@@ -1,5 +1,6 @@
 package archx.gui.ui
 
+import archx.gui.panel.MorphCorner
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -25,10 +26,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -46,17 +49,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.CommandResult
+import archx.gui.panel.ControlHub
 import archx.gui.panel.CueStore
 import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
+import archx.gui.panel.FxEditor
 import archx.gui.panel.GroupStore
+import archx.gui.panel.MacroStore
 import archx.gui.panel.MasterBoard
+import archx.gui.panel.MorphPad
 import archx.gui.panel.PatchService
 import archx.gui.panel.PlaybackEngine
 import archx.gui.panel.PresetStore
 import archx.gui.panel.Programmer
 import archx.gui.panel.SelectionModel
 import archx.gui.panel.ShowStore
+import archx.gui.panel.StageStore
 import archx.gui.ui.components.Backdrop
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
@@ -71,13 +80,17 @@ import archx.gui.ui.components.card
 import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.Modules
 import archx.gui.ui.modules.saveAsGroup
+import archx.gui.ui.modules.tone
 import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
 import java.io.File
+import java.time.LocalTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 
 /** Ab dieser Fensterbreite sind die Regler von selbst da, ab dieser Höhe die großen Playback-Fader. */
 private val BeltsFrom = 1120.dp
@@ -104,7 +117,10 @@ fun Workspace(
     startView: Int = 0,
     groups: GroupStore = remember { GroupStore() },
     cues: CueStore = remember { CueStore() },
+    macros: MacroStore = remember { MacroStore() },
+    corners: List<MorphCorner?> = emptyList(),
     showDir: java.io.File? = null,
+    control: ControlHub = remember { ControlHub(showDir?.let { java.io.File(it, "control.txt") }) },
     drive: suspend (tick: (Long) -> Unit) -> Unit = ::realTime,
 ) {
     val selection = remember { SelectionModel() }
@@ -115,8 +131,11 @@ fun Workspace(
     val console = remember { ConsoleState() }
     val programmer = remember { Programmer(model, master.gm) }
     val presets = remember { PresetStore() }
-    val playback = remember { PlaybackEngine(cues, programmer) }
-    val shows = remember { ShowStore(showDir, groups, presets, cues, playback) }
+    val playback = remember { PlaybackEngine(cues, programmer, presets::resolve) }
+    val stage = remember { StageStore() }
+    val morph = remember { MorphPad(programmer, presets::resolve).apply { reset(corners) } }
+    val fx = remember { FxEditor(programmer) }
+    val shows = remember { ShowStore(showDir, groups, presets, cues, playback, stage, macros, morph, control) }
     // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
     var focusLost by remember { mutableStateOf(false) }
     LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
@@ -137,7 +156,8 @@ fun Workspace(
     var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, patch) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, patch) }
+    val latest by rememberUpdatedState(ctx)
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
@@ -152,7 +172,14 @@ fun Workspace(
         programmer.retain(model.fixtures)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(playback) { drive(playback::tick) }
+    LaunchedEffect(playback) { drive { ms ->
+        playback.tick(ms)
+        morph.tick(playback.beat)
+        control.drain({ t, v -> runTarget(latest, t, v) }) { line -> (console.execute(line, latest) as? CommandResult.Error)?.let { toasts.show("OSC, $line: ${it.message}", error = true) } }
+    } }
+    LaunchedEffect(control) { withContext(Dispatchers.IO) { control.restore() }.forEach { toasts.show(it, error = true) } }
+    DisposableEffect(control) { onDispose { control.close() } }
+    LaunchedEffect(macros) { while (true) { java.time.LocalTime.now().let { macros.due(it.hour * 60 + it.minute) }.forEach { runMacro(latest, it) }; delay(1000) } }
     LaunchedEffect(console.highlight, selection.selected) { programmer.highlight(if (console.highlight) selection.selected else emptySet()) }
     LaunchedEffect(shows) { snapshotFlow { shows.encoded() }.debounce(800).collect { shows.save() } }
     LaunchedEffect(shows.problem) { shows.problem?.let { toasts.show(it, error = true) } }
@@ -245,7 +272,7 @@ fun Workspace(
         val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
         val belts = beltsChoice ?: (maxWidth >= BeltsFrom && !patching)
         val faders = fadersChoice ?: (maxHeight >= FadersFrom && !patching)
-        Backdrop()
+        Backdrop(tone(ctx.lights.values).copy(alpha = 0.3f))
         Crossfade(ready, animationSpec = tween(400)) { isReady ->
             if (!isReady) {
                 LoadingScreen(ctx.connected)
@@ -259,8 +286,8 @@ fun Workspace(
                 )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     if (views) ViewBar(
-                        BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph) { builtinMenu(i) } },
-                        own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout) { ownMenu(i) } },
+                        BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph, Palette.hue(v.color)) { builtinMenu(i) } },
+                        own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout, Palette.TextMid) { ownMenu(i) } },
                         idx, ::open, onNew = { dialog = ViewDialog.New }, onManage = { dialog = ViewDialog.Manage },
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap)) {

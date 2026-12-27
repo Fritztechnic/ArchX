@@ -13,7 +13,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
 /** Alles, was zu einer Show gehört und nicht vom Master kommt. */
-data class ShowData(val groups: List<FixtureGroup>, val presets: List<Preset>, val lists: List<Cuelist>, val bpm: Int)
+data class ShowData(
+    val groups: List<FixtureGroup>, val presets: List<Preset>, val lists: List<Cuelist>, val bpm: Int,
+    val spots: Map<Int, Spot> = emptyMap(), val macros: List<Macro> = emptyList(), val corners: List<MorphCorner?> = emptyList(), val midi: Map<MidiKey, ControlTarget> = emptyMap(),
+)
 
 /**
  * Textformat, eine Zeile je Eintrag, Felder durch Tab getrennt. Namen sind URL-kodiert, damit jedes Zeichen geht.
@@ -21,7 +24,8 @@ data class ShowData(val groups: List<FixtureGroup>, val presets: List<Preset>, v
  */
 object ShowCodec {
     private const val HEAD = "archx-gui-show"
-    private const val VERSION = 1
+    // 2: Preset-Verweise, Listenfarbe, Bühne, Makros, Morph, MIDI. Version 1 wird weiter gelesen.
+    private const val VERSION = 2
 
     private fun String.esc() = URLEncoder.encode(this, Charsets.UTF_8)
     private fun String.raw() = URLDecoder.decode(this, Charsets.UTF_8)
@@ -33,11 +37,23 @@ object ShowCodec {
         for (g in d.groups) row("group", g.slot, g.name.esc(), (g.ids + g.missing).joinToString(","))
         for (p in d.presets) row("preset", p.group.name, p.slot, p.name.esc(), values(p.values), p.own.entries.joinToString("|") { "${it.key}:${values(it.value)}" })
         for (l in d.lists) {
-            row("list", l.slot, l.name.esc(), l.loop)
-            for (c in l.cues) row("cue", c.number, c.name.esc(), c.fade, c.delay, c.auto, c.looks.entries.joinToString("|") { (k, v) ->
-                "${k.first}:${k.second.esc()}:${v.value}" + (v.fx?.let { ":${it.wave.name}:${it.size}:${it.beats}:${it.phase}" } ?: "")
-            })
+            row("list", l.slot, l.name.esc(), l.loop, l.color)
+            for (c in l.cues) row("cue", c.number, c.name.esc(), c.fade, c.delay, c.auto, looks(c.looks))
         }
+        for ((id, s) in d.spots.toSortedMap()) row("spot", id, s.x, s.y)
+        for (m in d.macros) row("macro", m.slot, m.name.esc(), m.at, m.lines.joinToString("|") { it.esc() })
+        d.corners.forEachIndexed { i, c -> if (c != null) row("corner", i, c.name.esc(), looks(c.looks)) }
+        for ((k, t) in d.midi.entries.sortedBy { it.toString() }) row("midi", k.kind, k.channel, k.number, t.action.name, t.slot)
+    }
+
+    private fun looks(m: Map<Channel, Look>) = m.entries.joinToString("|") { (k, v) ->
+        "${k.first}:${k.second.esc()}:${v.value}" + (v.fx?.let { ":${it.wave.name}:${it.size}:${it.beats}:${it.phase}" } ?: "") + (v.ref?.let { "@${it.group.name}.${it.slot}" } ?: "")
+    }
+
+    private fun looks(s: String): Map<Channel, Look> = s.split('|').filter { it.isNotEmpty() }.associate { e ->
+        val p = e.substringBefore('@').split(':')
+        val ref = e.substringAfter('@', "").takeIf { it.isNotEmpty() }?.split('.')?.let { PresetRef(ParamGroup.valueOf(it[0]), it[1].toInt()) }
+        (p[0].toInt() to p[1].raw()) to Look(p[2].unit(), if (p.size < 7) null else Fx(Wave.valueOf(p[3]), p[4].unit(), p[5].toFloat().also { require(it > 0f) }, p[6].toFloat()), ref)
     }
 
     private fun values(m: Map<String, Float>) = m.entries.joinToString(",") { "${it.key.esc()}=${it.value}" }
@@ -53,31 +69,38 @@ object ShowCodec {
         val presets = ArrayList<Preset>()
         val lists = ArrayList<Cuelist>()
         var bpm = 120
+        val spots = HashMap<Int, Spot>()
+        val macros = ArrayList<Macro>()
+        val corners = arrayOfNulls<MorphCorner>(4)
+        val midi = HashMap<MidiKey, ControlTarget>()
         for (line in lines.drop(1)) runCatching {
             val f = line.split('\t')
             when (f[0]) {
                 "bpm" -> bpm = f[1].toInt().coerceIn(20, 300)
                 "group" -> groups += FixtureGroup(f[2].raw(), f[3].split(',').filter { it.isNotEmpty() }.mapTo(LinkedHashSet()) { it.toInt() }, f[1].toInt())
                 "preset" -> presets += Preset(ParamGroup.valueOf(f[1]), f[2].toInt(), f[3].raw(), values(f[4]), f[5].split('|').filter { it.isNotEmpty() }.associate { it.substringBefore(':').toInt() to values(it.substringAfter(':')) })
-                "list" -> lists += Cuelist(0, f[1].toInt(), f[2].raw(), emptyList(), f[3].toBoolean())
+                "list" -> lists += Cuelist(0, f[1].toInt(), f[2].raw(), emptyList(), f[3].toBoolean(), f.getOrNull(4)?.toIntOrNull() ?: (f[1].toInt() - 1))
+                "spot" -> spots[f[1].toInt()] = Spot(f[2].unit(), f[3].unit())
+                "macro" -> macros += Macro(f[1].toInt(), f[2].raw(), f[4].split('|').filter { it.isNotEmpty() }.map { it.raw() }, f[3].toIntOrNull()?.takeIf { it in 0 until 1440 })
+                "corner" -> corners[f[1].toInt()] = MorphCorner(f[2].raw(), looks(f[3]))
+                "midi" -> midi[MidiKey(f[1].single(), f[2].toInt(), f[3].toInt())] = ControlTarget(Action.valueOf(f[4]), f[5].toInt())
                 "cue" -> {
-                    val looks = f[6].split('|').filter { it.isNotEmpty() }.associate { e ->
-                        val p = e.split(':')
-                        (p[0].toInt() to p[1].raw()) to Look(p[2].unit(), if (p.size < 7) null else Fx(Wave.valueOf(p[3]), p[4].unit(), p[5].toFloat().also { require(it > 0f) }, p[6].toFloat()))
-                    }
-                    val cue = Cue(0, f[1].toFloat(), f[2].raw(), looks, f[3].seconds(), f[4].seconds(), f[5].ifEmpty { null }?.seconds())
+                    val cue = Cue(0, f[1].toFloat(), f[2].raw(), looks(f[6]), f[3].seconds(), f[4].seconds(), f[5].ifEmpty { null }?.seconds())
                     lists[lists.lastIndex] = lists.last().let { it.copy(cues = it.cues + cue) }
                 }
             }
         }
-        return ShowData(groups, presets, lists, bpm)
+        return ShowData(groups, presets, lists, bpm, spots, macros, corners.toList(), midi)
     }
 }
 
 /**
  * Shows als Dateien in [dir], eine davon ist offen und wird laufend gesichert. Ohne [dir] bleibt alles im Speicher.
  */
-class ShowStore(private val dir: File?, private val groups: GroupStore, private val presets: PresetStore, private val cues: CueStore, private val engine: PlaybackEngine) {
+class ShowStore(
+    private val dir: File?, private val groups: GroupStore, private val presets: PresetStore, private val cues: CueStore, private val engine: PlaybackEngine,
+    private val stage: StageStore = StageStore(), private val macros: MacroStore = MacroStore(), private val morph: MorphPad? = null, private val control: ControlHub? = null,
+) {
     var name by mutableStateOf(DEFAULT)
         private set
 
@@ -98,7 +121,9 @@ class ShowStore(private val dir: File?, private val groups: GroupStore, private 
 
     fun names(): List<String> = dir?.listFiles { f -> f.name.endsWith(EXT) }.orEmpty().map { it.name.removeSuffix(EXT) }.sortedBy { it.lowercase() }
 
-    fun encoded(): String = ShowCodec.encode(ShowData(groups.groups.toList(), presets.presets.toList(), cues.lists.toList(), engine.bpm))
+    fun encoded(): String = ShowCodec.encode(ShowData(
+        groups.groups.toList(), presets.presets.toList(), cues.lists.toList(), engine.bpm, stage.placed.toMap(), macros.macros.toList(), morph?.corners?.toList().orEmpty(), control?.map?.toMap().orEmpty(),
+    ))
 
     fun save() {
         val d = dir ?: return
@@ -153,6 +178,10 @@ class ShowStore(private val dir: File?, private val groups: GroupStore, private 
         presets.presets.clear(); presets.presets += d.presets
         cues.replace(d.lists)
         engine.changeBpm(d.bpm)
+        stage.placed.clear(); stage.placed.putAll(d.spots)
+        macros.macros.clear(); macros.macros += d.macros
+        morph?.reset(d.corners)
+        control?.let { it.learning = null; it.map.clear(); it.map.putAll(d.midi) }
     }
 
     private fun free(wanted: String) = generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted $it" }.first { !file(it).exists() }

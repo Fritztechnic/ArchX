@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -49,6 +50,7 @@ import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.PoolShape
 import archx.gui.ui.components.RightClickMenu
+import archx.gui.ui.components.Swatches
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.components.card
 import archx.gui.ui.components.clickWithModifiers
@@ -56,8 +58,11 @@ import archx.gui.ui.components.focusRing
 import archx.gui.ui.components.hold
 import archx.gui.ui.components.hoverFill
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.ui.modules.cuePictures
 import archx.gui.ui.modules.cuelistEntries
+import archx.gui.ui.modules.fromLeft
 import archx.gui.ui.modules.groupEntries
+import archx.gui.ui.modules.lampColor
 import archx.gui.ui.modules.pressCuelist
 import archx.gui.ui.modules.pressGroup
 import archx.gui.ui.theme.Palette
@@ -106,11 +111,11 @@ fun PlaybackBar(ctx: ModuleContext, tall: Boolean, modifier: Modifier = Modifier
 
 /** Rahmen eines Platzes: Kopf zum Antippen, darunter ausgeklappt [body], sonst nur der Pegel. */
 @Composable
-private fun Slot(ctx: ModuleContext, slot: Int, name: String?, note: String?, level: Float, lit: Boolean, live: Boolean, tall: Boolean, modifier: Modifier, menu: () -> List<MenuEntry>, onPress: () -> Unit, body: @Composable RowScope.() -> Unit) {
+private fun Slot(ctx: ModuleContext, slot: Int, name: String?, note: String?, level: Float, lit: Boolean, live: Boolean, tall: Boolean, modifier: Modifier, hue: Color, art: List<Color>?, menu: () -> List<MenuEntry>, onPress: () -> Unit, body: @Composable RowScope.() -> Unit) {
     val armed = ctx.console.verb?.takeIf { it == Verb.RECORD || name != null }
     RightClickMenu(modifier, entries = menu) {
         Column(
-            Modifier.fillMaxSize().clip(PoolShape).background(if (name == null) Color.Transparent else Palette.Inset)
+            Modifier.fillMaxSize().clip(PoolShape).background(if (name == null) Color.Transparent else hue.copy(alpha = 0.13f))
                 .border(1.dp, if (armed != null) Palette.Warn else if (lit) Palette.Primary else if (name == null) Palette.Line else Color.Transparent, PoolShape),
         ) {
             Column(
@@ -119,7 +124,7 @@ private fun Slot(ctx: ModuleContext, slot: Int, name: String?, note: String?, le
                     .clickWithModifiers { _, _ -> onPress() }.padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("$slot", color = Palette.TextLo, fontSize = 12.sp, lineHeight = 15.sp)
+                    Text("$slot", color = if (name != null) hue else Palette.TextLo, fontSize = 12.sp, lineHeight = 15.sp)
                     Spacer(Modifier.weight(1f))
                     if (note != null) Text(note, color = if (live) Palette.Ok else Palette.TextMid, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -127,17 +132,18 @@ private fun Slot(ctx: ModuleContext, slot: Int, name: String?, note: String?, le
             }
             if (name == null) return@Column
             if (!tall) {
-                Box(Modifier.fillMaxWidth().height(3.dp).background(Palette.Strip)) { Box(Modifier.fillMaxHeight().fillMaxWidth(level).background(if (live) Palette.Ok else Palette.Primary)) }
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Palette.Strip)) { Box(Modifier.fillMaxHeight().fillMaxWidth(level).background(if (live) Palette.Ok else hue)) }
                 return@Column
             }
+            if (art != null) Swatches(art, Modifier.fillMaxWidth().padding(horizontal = 7.dp).padding(bottom = 5.dp).height(6.dp))
             Row(Modifier.weight(1f).fillMaxWidth().padding(start = 7.dp, end = 7.dp, bottom = 7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), content = body)
         }
     }
 }
 
 @Composable
-private fun RowScope.Master(name: String, level: Float, enabled: Boolean, onChange: (Float) -> Unit) {
-    BoxWithConstraints(Modifier.weight(1f)) { VerticalFader("Master $name", level, enabled, maxHeight, width = maxWidth, shape = PoolShape, onValueChange = onChange) }
+private fun RowScope.Master(name: String, level: Float, enabled: Boolean, color: Color, onChange: (Float) -> Unit) {
+    BoxWithConstraints(Modifier.weight(1f)) { VerticalFader("Master $name", level, enabled, maxHeight, color, width = maxWidth, shape = PoolShape, onValueChange = onChange) }
 }
 
 @Composable
@@ -146,13 +152,14 @@ private fun ListPlayback(ctx: ModuleContext, slot: Int, tall: Boolean, modifier:
     val engine = ctx.playback
     val run = l?.let { engine.run(it.id) }
     val level = l?.let { engine.level(it.id) } ?: 0f
-    // zugeklappt zeigt der Balken die Blende, sonst gäbe es dort nichts zu sehen
+    val pictures = cuePictures(ctx, l)
+    // die Farbfelder zeigen, was der nächste Go bringt; zugeklappt zeigt der Balken die Blende, sonst gäbe es dort nichts zu sehen
     Slot(
         ctx, slot, l?.name, run?.cue?.let { "Cue ${cueNumber(it.number)}" } ?: if (run != null) "endet" else null, if (run != null) run.progress else 0f,
-        l != null && l.id == ctx.mainList?.id, run != null, tall, modifier, { cuelistEntries(ctx, slot) }, { pressCuelist(ctx, slot) },
+        l != null && l.id == ctx.mainList?.id, run != null, tall, modifier, Palette.hue(l?.color ?: 0), if (l == null || l.cues.isEmpty()) null else fromLeft(ctx, pictures[(l.after(run?.cue?.number) ?: run?.cue ?: l.cues.first()).id].orEmpty()), { cuelistEntries(ctx, slot) }, { pressCuelist(ctx, slot) },
     ) {
         if (l == null) return@Slot
-        Master(l.name, level, ctx.connected) { engine.setLevel(l.id, it) }
+        Master(l.name, level, ctx.connected, Palette.hue(l.color)) { engine.setLevel(l.id, it) }
         Column(Modifier.weight(0.9f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             val next = l.after(run?.cue?.number)
             Column(
@@ -179,10 +186,10 @@ private fun GroupMaster(ctx: ModuleContext, slot: Int, tall: Boolean, modifier: 
     val level = if (g == null) 0f else gm.groupLevel(g.name)
     Slot(
         ctx, slot, g?.name, if (g != null && !tall) "${(level * 100).roundToInt()} %" else null, level,
-        g != null && g.ids.isNotEmpty() && ctx.selection.selected.containsAll(g.ids), false, tall, modifier, { groupEntries(ctx, slot) }, { pressGroup(ctx, slot) },
+        g != null && g.ids.isNotEmpty() && ctx.selection.selected.containsAll(g.ids), false, tall, modifier, Palette.hue(slot - 1), g?.ids?.map { lampColor(ctx.lights[it]) }?.ifEmpty { null }, { groupEntries(ctx, slot) }, { pressGroup(ctx, slot) },
     ) {
         if (g == null) return@Slot
-        Master(g.name, level, ctx.connected) { gm.setGroupLevel(g.name, it) }
+        Master(g.name, level, ctx.connected, Palette.hue(slot - 1)) { gm.setGroupLevel(g.name, it) }
         val on = g.name in gm.flashing
         Column(
             Modifier.weight(0.8f).fillMaxHeight().clip(PoolShape).hoverFill(if (on) Palette.Warn else Palette.Strip, if (on) Palette.Warn else Palette.Hover)

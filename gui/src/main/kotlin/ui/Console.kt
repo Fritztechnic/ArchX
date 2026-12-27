@@ -10,19 +10,24 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import archx.gui.panel.Action
 import archx.gui.panel.CommandParser
 import archx.gui.panel.CommandResult
+import archx.gui.panel.ControlTarget
 import archx.gui.panel.Cue
 import archx.gui.panel.Cuelist
 import archx.gui.panel.FixtureGroup
 import archx.gui.panel.GrandMaster
+import archx.gui.panel.Macro
 import archx.gui.panel.ParamGroup
 import archx.gui.panel.Preset
 import archx.gui.panel.Programmer
 import archx.gui.panel.cueNumber
+import archx.gui.panel.parsePercent
 import archx.gui.panel.slot
 import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.recordCue
+import kotlin.math.roundToInt
 
 /** Vorgewählte Funktion: erst die Taste, dann der Platz, auf den sie wirken soll. */
 enum class Verb(val label: String, val hint: String) {
@@ -54,6 +59,9 @@ class ConsoleState {
     /** Regler fächern auf, statt alle gemeinsam zu verschieben. */
     var fan by mutableStateOf(false)
 
+    /** Rechts stehen Effekte statt Werte. */
+    var fxBelts by mutableStateOf(false)
+
     val commandFocus = FocusRequester()
     var text by mutableStateOf(TextFieldValue(""))
     var feedback by mutableStateOf<CommandResult?>(null)
@@ -81,7 +89,13 @@ class ConsoleState {
         history.remove(line)
         history.add(line)
         cursor = -1
-        val res = playbackCommand(line, ctx) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
+        put("")
+        feedback = execute(line, ctx)
+    }
+
+    /** Eine Zeile ausführen, ohne die Befehlszeile anzufassen. */
+    fun execute(line: String, ctx: ModuleContext): CommandResult {
+        val res = playbackCommand(line, ctx) ?: showCommand(line, ctx) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
             // getippt werden Nummern, intern zählen Ids
             fun Set<Int>.numbers() = mapTo(LinkedHashSet()) { ctx.number(it) }
             when (val r = CommandParser.parse(line, byNumber.keys.sorted(), ctx.selection.selected.numbers(), ctx.groups.groups.associate { it.slot to it.ids.numbers() }, ctx.programmer.fixtures.numbers())) {
@@ -89,9 +103,7 @@ class ConsoleState {
                 is CommandResult.Error -> r
             }
         }
-        put("")
-        feedback = res
-        if (res !is CommandResult.Ok) return
+        if (res !is CommandResult.Ok) return res
         res.selection?.let { ctx.selection.replace(it) }
         val ids = ctx.selection.selected.toList()
         val (level, delta, to) = Triple(res.level, res.delta, res.spreadTo)
@@ -100,6 +112,7 @@ class ConsoleState {
             level != null && to != null -> ctx.programmer.spread(ids.filter { ctx.has(it, GrandMaster.DIMMER) }, GrandMaster.DIMMER, level, to)
             level != null -> ids.forEach { ctx.programmer.set(it, GrandMaster.DIMMER, level) }
         }
+        return res
     }
 }
 
@@ -122,6 +135,63 @@ private fun playbackCommand(line: String, ctx: ModuleContext): CommandResult? {
             ctx.playback.goTo(list.id, cue.id); ok("${list.name}: ${cue.name}")
         }
         else -> { ctx.playback.release(list.id); ok("${list.name} beendet") }
+    }
+}
+
+private val showWords = Regex("""(blackout|blind|tap|clear|grand|bpm|macro|makro)(?:\s+(\S+))?""")
+
+/** `grand 50`, `blackout on`, `bpm 128`, `clear`, `macro 3`. Gedacht für Makros und OSC, geht aber auch getippt. */
+private fun showCommand(line: String, ctx: ModuleContext): CommandResult? {
+    val m = showWords.matchEntire(line.trim().lowercase()) ?: return null
+    val (word, arg) = m.destructured
+    fun ok(text: String) = CommandResult.Ok(null, null, text)
+    fun switch(now: Boolean): Boolean? = when (arg) { "" -> !now; "on", "an", "1" -> true; "off", "aus", "0" -> false; else -> null }
+    val wrong = CommandResult.Error("„$arg“ passt nicht zu $word")
+    val gm = ctx.master.gm
+    return when (word) {
+        "blackout" -> { gm.changeBlackout(switch(gm.blackout) ?: return wrong); ok(if (gm.blackout) "Blackout" else "Blackout aus") }
+        "blind" -> { ctx.programmer.changeBlind(switch(ctx.programmer.blind) ?: return wrong); ok(if (ctx.programmer.blind) "Blind" else "Live") }
+        "tap" -> { ctx.playback.tap(System.currentTimeMillis()); ok("${ctx.playback.bpm} BPM") }
+        "clear" -> { ctx.programmer.clear(); ctx.selection.clear(); ok("Programmer geleert") }
+        "grand" -> { gm.changeLevel(parsePercent(arg) ?: return wrong); ok("Grand ${(gm.level * 100).roundToInt()} %") }
+        "bpm" -> { ctx.playback.changeBpm(arg.toIntOrNull() ?: return wrong); ok("${ctx.playback.bpm} BPM") }
+        else -> { val macro = arg.toIntOrNull()?.let(ctx.macros::at) ?: return CommandResult.Error("Makro $arg gibt es nicht"); runMacro(ctx, macro); ok("Makro ${macro.name}") }
+    }
+}
+
+private var macroDepth = 0
+
+/** Zeile für Zeile. Der erste Fehler bricht ab und wird gemeldet. */
+fun runMacro(ctx: ModuleContext, macro: Macro) {
+    // ein Makro darf andere starten, aber sich nicht endlos selbst
+    if (macroDepth >= 5) { ctx.toasts.show("„${macro.name}“ ruft sich selbst auf", error = true); return }
+    macroDepth++
+    try {
+        for (line in macro.lines) (ctx.console.execute(line, ctx) as? CommandResult.Error)?.let { ctx.toasts.show("„${macro.name}“, $line: ${it.message}", error = true); return }
+    } finally { macroDepth-- }
+}
+
+/** Taste oder Regler an einem Pult, per MIDI oder OSC. */
+fun runTarget(ctx: ModuleContext, t: ControlTarget, value: Float) {
+    val gm = ctx.master.gm
+    val down = value >= 0.5f
+    val list = ctx.cues.at(t.slot)
+    val group = ctx.groups.at(t.slot)
+    when (t.action) {
+        Action.GRAND -> gm.changeLevel(value)
+        Action.LIST_LEVEL -> list?.let { ctx.playback.setLevel(it.id, value) }
+        Action.GROUP_LEVEL -> group?.let { gm.setGroupLevel(it.name, value) }
+        Action.GROUP_FLASH -> group?.let { gm.flash(it.name, down) }
+        else -> if (down) when (t.action) {
+            Action.BLACKOUT -> gm.changeBlackout(!gm.blackout)
+            Action.TAP -> ctx.playback.tap(System.currentTimeMillis())
+            Action.GO -> ctx.mainList?.let { ctx.playback.go(it.id) }
+            Action.LIST_GO -> list?.let { ctx.playback.go(it.id) }
+            Action.LIST_BACK -> list?.let { ctx.playback.back(it.id) }
+            Action.LIST_STOP -> list?.let { ctx.playback.release(it.id) }
+            Action.MACRO -> ctx.macros.at(t.slot)?.let { runMacro(ctx, it) }
+            else -> {}
+        }
     }
 }
 
