@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.Macro
 import archx.gui.panel.Programmer
 import archx.gui.panel.Wave
 import archx.gui.ui.components.ClickMenu
@@ -52,20 +53,23 @@ import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 
 /** Feste Ansicht der Leiste links. Aufbau steht im Code, eigene Ansichten liegen im [WorkspaceStore]. */
-class BuiltinView(val name: String, val glyph: Glyph, val layout: Layout)
+class BuiltinView(val name: String, val glyph: Glyph, val layout: Layout, val color: Int = 0)
 
 object BuiltinViews {
     val all = listOf(
         BuiltinView(
             "Presets", Glyph.Group,
-            Layout.Split(false, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("groups"), 0.5f), Layout.Leaf("presets"), 0.52f),
+            Layout.Split(false, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("groups"), 0.5f), Layout.Leaf("presets"), 0.52f), 1,
         ),
-        BuiltinView("Fader", Glyph.Sliders, Layout.Leaf("faders")),
-        BuiltinView("Tabelle", Glyph.Table, Layout.Leaf("sheet")),
-        BuiltinView("Farbe & Position", Glyph.Palette, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("programmer"), 0.42f)),
-        BuiltinView("Effekte", Glyph.Wave, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("effects"), 0.42f)),
-        BuiltinView("Cuelists", Glyph.Cues, Layout.Split(true, Layout.Leaf("cuelists"), Layout.Leaf("cues"), 0.34f)),
-        BuiltinView("Patch", Glyph.Plug, Layout.Leaf("patch")),
+        BuiltinView("Fader", Glyph.Sliders, Layout.Leaf("faders"), 0),
+        BuiltinView("Tabelle", Glyph.Table, Layout.Leaf("sheet"), 7),
+        BuiltinView("Programmer", Glyph.Palette, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("programmer"), 0.42f), 2),
+        BuiltinView("Effekte", Glyph.Wave, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("effects"), 0.42f), 3),
+        BuiltinView("Cuelists", Glyph.Cues, Layout.Split(true, Layout.Leaf("cuelists"), Layout.Leaf("cues"), 0.27f), 4),
+        BuiltinView("Bühne", Glyph.Stage, Layout.Leaf("stage"), 5),
+        BuiltinView("Ideen", Glyph.Spark, Layout.Split(true, Layout.Leaf("stage"), Layout.Split(false, Layout.Leaf("ideas"), Layout.Leaf("morph"), 0.5f), 0.52f), 1),
+        BuiltinView("Makros", Glyph.Macro, Layout.Split(true, Layout.Leaf("macros"), Layout.Leaf("control"), 0.5f), 6),
+        BuiltinView("Patch", Glyph.Plug, Layout.Leaf("patch"), 2),
     )
 
     /** Ausgangspunkte für eine neue eigene Ansicht. */
