@@ -1,12 +1,10 @@
 package archx.gui.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +40,6 @@ import archx.gui.ui.components.Icon
 import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.RightClickMenu
-import archx.gui.ui.components.StatusChip
 import archx.gui.ui.components.ValueSlider
 import archx.gui.ui.components.card
 import archx.gui.ui.components.focusRing
@@ -55,15 +51,15 @@ import archx.gui.ui.theme.Outfit
 import archx.gui.ui.theme.Palette
 import javax.imageio.ImageIO
 
-private val SidebarWide = 232.dp
-private val SidebarNarrow = 64.dp
+private val SidebarWide = 216.dp
+private val SidebarNarrow = 60.dp
 
 /** Ein Eintrag der Seitenleiste. [menu] ist per Rechtsklick und über die drei Punkte erreichbar. */
 class NavItem(val name: String, val glyph: Glyph, val hint: String?, val menu: () -> List<MenuEntry>)
 
 /**
  * Navigation und Ausgabe. Oben die festen Ansichten nach Aufgabe, darunter die eigenen,
- * ganz unten immer sichtbar Grand Master, Blackout und Verbindung.
+ * ganz unten immer sichtbar Grand Master und Blackout.
  */
 @Composable
 fun Sidebar(
@@ -93,7 +89,7 @@ fun Sidebar(
                 )
                 Spacer(Modifier.weight(1f))
             }
-            IconButton(Glyph.Sidebar, if (narrow) "Seitenleiste ausklappen" else "Seitenleiste einklappen", onToggle)
+            IconButton(Glyph.Sidebar, if (narrow) "Seitenleiste ausklappen" else "Seitenleiste einklappen", onToggle, shortcut = "Strg+B")
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             var i = 0
@@ -126,7 +122,7 @@ private fun NavRow(item: NavItem, on: Boolean, narrow: Boolean, quiet: Boolean =
     val color = if (on) Palette.TextHi else if (quiet) Palette.TextLo else Palette.TextMid
     RightClickMenu(entries = item.menu) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 1.dp).height(36.dp).hoverable(src).focusRing(ControlShape).clip(ControlShape)
+            Modifier.fillMaxWidth().padding(vertical = 1.dp).height(34.dp).hoverable(src).focusRing(ControlShape).clip(ControlShape)
                 .hoverFill(if (on) Palette.Strip else Color.Transparent, if (on) Palette.Strip else Palette.Inset)
                 .semantics { selected = on; contentDescription = item.name }
                 .clickable(role = Role.Tab, onClick = onClick)
@@ -167,7 +163,5 @@ private fun OutputBlock(ctx: ModuleContext, narrow: Boolean) {
             Icon(Glyph.Power, ink, size = 14.dp)
             if (!narrow) Text(if (gm.blackout) "Blackout aktiv" else "Blackout", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
-        if (narrow) Box(Modifier.padding(vertical = 4.dp).size(8.dp).clip(CircleShape).background(if (ctx.connected) Palette.Ok else Palette.Danger).semantics { contentDescription = if (ctx.connected) "Verbunden" else "Getrennt" })
-        else StatusChip(if (ctx.connected) "Verbunden" else "Getrennt", if (ctx.connected) Palette.Ok else Palette.Danger, Modifier.fillMaxWidth().padding(start = 10.dp, bottom = 2.dp))
     }
 }
