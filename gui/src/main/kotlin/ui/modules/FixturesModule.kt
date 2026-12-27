@@ -1,5 +1,8 @@
 package archx.gui.ui.modules
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
+import archx.gui.panel.Rgb
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -91,7 +94,7 @@ object FixturesModule : PanelModule {
                             val light = outputColor(f.attributes.associate { it.name to (ctx.values[f.patchId to it.name] ?: 0f) })
                             PoolCell(
                                 ctx.number(f.patchId), f.name, { shift -> ctx.selection.press(f.patchId, order, shift) },
-                                lit = on, strong = f.patchId == last, strip = lampColor(light),
+                                lit = on, strong = f.patchId == last, strip = lampColor(light), tint = glow(light),
                                 note = if (ctx.has(f.patchId, GrandMaster.DIMMER)) "${(ctx.programmer.level(f.patchId, GrandMaster.DIMMER) * 100).roundToInt()} %" else null,
                             )
                         }
@@ -103,4 +106,11 @@ object FixturesModule : PanelModule {
             }
         }
     }
+}
+
+/** Die Kachel nimmt die Farbe ihrer Lampe an, aufgehellt, damit die Nummer auch in tiefem Blau lesbar bleibt. */
+private fun glow(c: Rgb?): Color? {
+    val max = if (c == null) 0f else maxOf(c.r, c.g, c.b)
+    if (c == null || max < 0.04f) return null
+    return lerp(Color(c.r / max, c.g / max, c.b / max), Color.White, 0.3f)
 }
