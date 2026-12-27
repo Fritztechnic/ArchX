@@ -79,7 +79,7 @@ object ShowCodec {
                 "bpm" -> bpm = f[1].toInt().coerceIn(20, 300)
                 "group" -> groups += FixtureGroup(f[2].raw(), f[3].split(',').filter { it.isNotEmpty() }.mapTo(LinkedHashSet()) { it.toInt() }, f[1].toInt())
                 "preset" -> presets += Preset(ParamGroup.valueOf(f[1]), f[2].toInt(), f[3].raw(), values(f[4]), f[5].split('|').filter { it.isNotEmpty() }.associate { it.substringBefore(':').toInt() to values(it.substringAfter(':')) })
-                "list" -> lists += Cuelist(0, f[1].toInt(), f[2].raw(), emptyList(), f[3].toBoolean(), f.getOrNull(4)?.toIntOrNull() ?: (f[1].toInt() - 1))
+                "list" -> lists += Cuelist(0, f[1].toInt(), f[2].raw(), emptyList(), f[3].toBoolean(), f.getOrNull(4)?.toIntOrNull() ?: 0)
                 "spot" -> spots[f[1].toInt()] = Spot(f[2].unit(), f[3].unit())
                 "macro" -> macros += Macro(f[1].toInt(), f[2].raw(), f[4].split('|').filter { it.isNotEmpty() }.map { it.raw() }, f[3].toIntOrNull()?.takeIf { it in 0 until 1440 })
                 "corner" -> corners[f[1].toInt()] = MorphCorner(f[2].raw(), looks(f[3]))

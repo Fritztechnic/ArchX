@@ -22,8 +22,8 @@ data class Cue(
     val auto: Float? = null,
 )
 
-/** [loop]: nach dem letzten Cue geht es beim ersten weiter. [color] ist die Nummer der Farbe in der Oberfläche. */
-data class Cuelist(val id: Int, val slot: Int, val name: String, val cues: List<Cue>, val loop: Boolean = false, val color: Int = slot - 1) {
+/** [loop]: nach dem letzten Cue geht es beim ersten weiter. [color] ist eine selbst vergebene Markierung, 0 ist keine. */
+data class Cuelist(val id: Int, val slot: Int, val name: String, val cues: List<Cue>, val loop: Boolean = false, val color: Int = 0) {
     fun after(number: Float?): Cue? = cues.firstOrNull { number == null || it.number > number } ?: cues.firstOrNull()?.takeIf { loop }
     fun before(number: Float): Cue? = cues.lastOrNull { it.number < number }
     fun state(cue: Cue): Map<Channel, Look> = LinkedHashMap<Channel, Look>().also { m -> cues.filter { it.number <= cue.number }.forEach { m.putAll(it.looks) } }
