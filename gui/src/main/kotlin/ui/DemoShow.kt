@@ -1,5 +1,11 @@
 package archx.gui.ui
 
+import archx.gui.panel.ColorIdeas
+import archx.gui.panel.MorphCorner
+import archx.gui.panel.Macro
+import archx.gui.panel.MacroStore
+import archx.gui.panel.PresetRef
+import archx.gui.panel.ParamGroup
 import androidx.compose.foundation.layout.size
 import archx.gui.panel.CueStore
 import archx.gui.panel.DemoPatchService
@@ -33,13 +39,31 @@ object DemoShow {
 
         record(1, dim(plain, 0.3f) + dim(color, 0.4f) + paint(color, 1f, 0.7f, 0.4f))
         record(1, dim(plain, 0.9f) + dim(color, 1f))
-        record(1, dim(plain, 0.1f) + paint(color, 0.1f, 0.2f, 1f))
+        // Blau als Verweis: ändert man das Preset, ändert sich der Cue
+        record(1, dim(plain, 0.1f) + color.flatMap { id -> listOf("Red" to 0f, "Green" to 0f, "Blue" to 1f).map { (a, v) -> (id to a) to Look(v, null, PresetRef(ParamGroup.COLOR, 8)) } })
         record(1, dim(plain + color, 0f))
         name(1, "Ablauf", "Einlass", "Auftritt", "Ballade", "Dunkel")
         color.forEachIndexed { i, id -> record(2, dim(color - id, 0.1f) + dim(listOf(id), 1f) + if (i == 0) paint(color, 1f, 0f, 0.6f) else emptyMap()) }
         at(2)?.let { l -> update(l.id) { it.copy(name = "Chaser", loop = true, cues = it.cues.map { c -> c.copy(fade = 0.3f, auto = 0.2f) }) } }
         record(3, plain.mapIndexed { i, id -> (id to GrandMaster.DIMMER) to Look(0.5f, Fx(Wave.SINE, 1f, 4f, -i / plain.size.toFloat())) }.toMap())
         name(3, "Welle")
+    }
+
+    fun macros() = MacroStore().apply {
+        put(Macro(1, "Einlass", listOf("grand 100", "go 1")))
+        put(Macro(2, "Party", listOf("bpm 128", "go 2", "go 3")))
+        put(Macro(3, "Feierabend", listOf("release", "clear", "grand 100")))
+    }
+
+    /** Vier Looks für die Morph-Fläche. */
+    fun corners(model: FaderPanelModel): List<MorphCorner> {
+        val color = model.fixtures.filter { f -> f.attributes.any { it.name == "Red" } }.map { it.patchId }
+        return listOf("Sonnenuntergang", "Ozean", "Nordlicht", "Neon").mapNotNull { n -> ColorIdeas.moods.firstOrNull { it.name == n } }.map { idea ->
+            MorphCorner(idea.name, color.flatMapIndexed { i, id ->
+                val c = ColorIdeas.pick(idea.colors, i, color.size, true, 0)
+                listOf((id to GrandMaster.DIMMER) to Look(1f), (id to "Red") to Look(c.r), (id to "Green") to Look(c.g), (id to "Blue") to Look(c.b))
+            }.toMap())
+        }
     }
 
     fun create(onChanged: () -> Unit): Demo {
