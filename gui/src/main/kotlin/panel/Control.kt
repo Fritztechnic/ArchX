@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.sound.midi.MidiDevice
@@ -111,6 +112,10 @@ class ControlHub(private val file: File? = null) : AutoCloseable {
     var learning by mutableStateOf<ControlTarget?>(null)
     var oscPort by mutableStateOf<Int?>(null)
         private set
+
+    /** Gerät, das außer diesem Rechner steuern darf. Null: nur dieser Rechner. */
+    var oscPeer by mutableStateOf<String?>(null)
+        private set
     var midiName by mutableStateOf<String?>(null)
         private set
 
@@ -125,7 +130,8 @@ class ControlHub(private val file: File? = null) : AutoCloseable {
     fun offer(e: ControlEvent) { if (queue.size < 2000) queue += e }
 
     fun drain(onTarget: (ControlTarget, Float) -> Unit, onCommand: (String) -> Unit) {
-        while (true) {
+        // begrenzt je Takt, damit eine Flut von außen die Oberfläche nicht anhält
+        repeat(MAX_PER_TICK) {
             when (val e = queue.poll() ?: return) {
                 is ControlEvent.Midi -> {
                     lastSeen = "${e.key.label}: ${(e.value * 127).toInt()}"
@@ -140,28 +146,34 @@ class ControlHub(private val file: File? = null) : AutoCloseable {
                 is ControlEvent.Osc -> {
                     lastSeen = e.address + e.args.joinToString("") { " $it" }.take(40)
                     val v = when (val a = e.args.firstOrNull()) { null -> 1f; is Number -> a.toFloat(); is Boolean -> if (a) 1f else 0f; else -> 1f }
-                    if (e.address == "/archx/cmd") (e.args.firstOrNull() as? String)?.let(onCommand)
+                    if (e.address == "/archx/cmd") (e.args.firstOrNull() as? String)?.takeIf { it.length <= MAX_COMMAND }?.let(onCommand)
                     else if (v.isFinite()) ControlTarget.ofOsc(e.address)?.let { onTarget(it, v.coerceIn(0f, 1f)) }
                 }
             }
         }
     }
 
-    /** Null bei Erfolg, sonst der Grund. */
-    fun startOsc(port: Int): String? {
+    /**
+     * Null bei Erfolg, sonst der Grund. Ohne [peer] hört OSC nur auf diesem Rechner, sonst auch auf diese eine IP-Adresse.
+     * OSC selbst kennt keine Anmeldung, Absender lassen sich in einem fremden Netz fälschen.
+     */
+    fun startOsc(port: Int, peer: String? = null): String? {
         stopOsc()
-        val s = runCatching { DatagramSocket(port) }.getOrElse { return "Port $port ist nicht frei: ${it.message}" }
+        // nur Ziffern-Adressen, damit hier nie ein Name im Netz nachgeschlagen wird
+        val allowed = peer?.let { p -> p.takeIf(ipv4::matches)?.let(InetAddress::getByName) ?: return "„$p“ ist keine IP-Adresse" }
+        val s = runCatching { if (allowed == null) DatagramSocket(port, InetAddress.getLoopbackAddress()) else DatagramSocket(port) }.getOrElse { return "Port $port ist nicht frei: ${it.message}" }
         socket = s
         oscPort = s.localPort
+        oscPeer = peer
         thread(isDaemon = true, name = "osc") {
             val p = DatagramPacket(ByteArray(8192), 8192)
-            while (!s.isClosed) runCatching { p.length = p.data.size; s.receive(p); OscCodec.parse(p.data, p.length).forEach(::offer) }
+            while (!s.isClosed) runCatching { p.length = p.data.size; s.receive(p); if (p.address.isLoopbackAddress || p.address == allowed) OscCodec.parse(p.data, p.length).forEach(::offer) }
         }
         remember()
         return null
     }
 
-    fun stopOsc() { socket?.close(); socket = null; oscPort = null; remember() }
+    fun stopOsc() { socket?.close(); socket = null; oscPort = null; oscPeer = null; remember() }
 
     fun startMidi(name: String): String? {
         stopMidi()
@@ -184,20 +196,23 @@ class ControlHub(private val file: File? = null) : AutoCloseable {
     private fun remember() {
         val f = file ?: return
         if (restoring) return
-        runCatching { f.parentFile.mkdirs(); f.writeText(listOfNotNull(oscPort?.let { "osc\t$it" }, midiName?.let { "midi\t$it" }).joinToString("\n")) }
+        runCatching { f.parentFile.mkdirs(); f.writeText(listOfNotNull(oscPort?.let { "osc\t$it" + oscPeer?.let { p -> " $p" }.orEmpty() }, midiName?.let { "midi\t$it" }).joinToString("\n")) }
     }
 
     /** Einschalten, was beim letzten Mal an war. Rückgabe sind Fehler. */
     fun restore(): List<String> {
         val saved = runCatching { file?.readLines() }.getOrNull().orEmpty().map { it.split('\t', limit = 2) }.filter { it.size == 2 }
         restoring = true
-        try { return saved.mapNotNull { (k, v) -> when (k) { "osc" -> v.toIntOrNull()?.let(::startOsc); "midi" -> startMidi(v); else -> null } } } finally { restoring = false }
+        try { return saved.mapNotNull { (k, v) -> when (k) { "osc" -> v.split(' ').let { p -> p[0].toIntOrNull()?.let { startOsc(it, p.getOrNull(1)) } }; "midi" -> startMidi(v); else -> null } } } finally { restoring = false }
     }
 
     override fun close() { restoring = true; stopOsc(); stopMidi() }
 
     companion object {
         const val DEFAULT_PORT = 8000
+        private const val MAX_PER_TICK = 200
+        private const val MAX_COMMAND = 200
+        private val ipv4 = Regex("""(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}""")
 
         fun midi(m: ShortMessage): ControlEvent.Midi? = when (m.command) {
             ShortMessage.NOTE_ON -> ControlEvent.Midi(MidiKey('n', m.channel, m.data1), m.data2 / 127f)

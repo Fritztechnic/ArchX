@@ -72,7 +72,7 @@ object ControlModule : PanelModule {
                             (if (devices.isNullOrEmpty()) listOf(MenuEntry.Item(if (devices == null) "Suche läuft" else "Kein Gerät gefunden", enabled = false) {}) else emptyList()) +
                             listOf(MenuEntry.Divider, MenuEntry.Item("Neu suchen") { devices = null; scope.launch { devices = withContext(Dispatchers.IO) { ControlHub.devices() } } }, MenuEntry.Item("Ausschalten", enabled = hub.midiName != null) { hub.stopMidi() })
                     }) { open -> SmallButton(hub.midiName?.let { "MIDI: $it" } ?: "MIDI ist aus", open, active = hub.midiName != null, activeColor = Palette.Ok) }
-                    Hint("Andere Geräte im selben Netz können dann das Licht steuern") {
+                    Hint(hub.oscPeer?.let { "Steuern dürfen dieser Rechner und $it" } ?: "Nur Programme auf diesem Rechner, andere Geräte per IP-Adresse") {
                         SmallButton(hub.oscPort?.let { "OSC: Port $it" } ?: "OSC ist aus", { if (hub.oscPort != null) hub.stopOsc() else asking = true }, active = hub.oscPort != null, activeColor = Palette.Ok)
                     }
                 }
@@ -93,9 +93,9 @@ object ControlModule : PanelModule {
                 }
             }
         }
-        if (asking) FormDialog("OSC einschalten", listOf(FormField("Port", "${ControlHub.DEFAULT_PORT}")), "Einschalten", { asking = false }, preview = { "Jedes Gerät im selben Netz kann dann das Licht steuern." }, onOk = { v ->
+        if (asking) FormDialog("OSC einschalten", listOf(FormField("Port", "${ControlHub.DEFAULT_PORT}"), FormField("Gerät im Netz (IP)", "")), "Einschalten", { asking = false }, preview = { "Ohne IP-Adresse steuern nur Programme auf diesem Rechner." }, onOk = { v ->
             val port = v[0].trim().toIntOrNull()?.takeIf { it in 1024..65535 }
-            if (port == null) "Port zwischen 1024 und 65535" else hub.startOsc(port).also { if (it == null) asking = false }
+            if (port == null) "Port zwischen 1024 und 65535" else hub.startOsc(port, v[1].trim().ifEmpty { null }).also { if (it == null) asking = false }
         })
     }
 }

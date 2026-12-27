@@ -155,4 +155,23 @@ class ShowToolsTest {
         val spots = StageStore().apply { place(3, 5f, -1f) }.spots(listOf(listOf(1, 2), listOf(3, 4)))
         assertEquals(Spot(0.97f, 0.05f), spots[3]); assertEquals(Spot(0.25f, 0.25f), spots[1])
     }
+
+    @Test fun oscStaysLocalUnlessADeviceIsNamed() {
+        val file = java.io.File.createTempFile("archx-osc", ".txt")
+        ControlHub(file).use { hub ->
+            assertEquals(null, hub.startOsc(0)); assertEquals(null, hub.oscPeer)
+            assertTrue(hub.startOsc(0, "tablet.local") != null && hub.oscPort == null)
+            assertEquals(null, hub.startOsc(0, "192.0.2.7")); assertTrue(file.readText().endsWith(" 192.0.2.7"))
+        }
+        ControlHub(file).use { hub -> hub.restore(); assertEquals("192.0.2.7", hub.oscPeer) }
+        file.delete()
+    }
+
+    @Test fun floodIsSpreadOverTicks() {
+        val hub = ControlHub()
+        repeat(500) { hub.offer(ControlEvent.Osc("/archx/tap", emptyList())) }
+        var n = 0
+        hub.drain({ _, _ -> n++ }, {}); assertTrue(n in 1..200)
+        repeat(4) { hub.drain({ _, _ -> n++ }, {}) }; assertEquals(500, n)
+    }
 }
