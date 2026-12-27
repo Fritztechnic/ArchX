@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import archx.gui.panel.ControlHub
 import archx.gui.panel.CueStore
 import archx.gui.ui.DemoShow
 import archx.gui.ui.Workspace
@@ -85,13 +86,15 @@ abstract class UiTest {
 
     protected var cues = CueStore()
 
+    protected var control = ControlHub()
+
     protected fun scene(view: Int = 0, showDir: File? = null, test: ImageComposeScene.() -> Unit) {
         val store = WorkspaceStore(null, Modules.all.map { it.id }.toSet(), "fixtures")
         val scene = ImageComposeScene(1440, 900, Density(1f)) {
             var version by remember { mutableIntStateOf(0) }
             val d = remember { DemoShow.create { version++ }.also { demo = it } }
             Workspace(d.model, version, store, d.patch, masterFile = null, startView = view, groups = remember { DemoShow.groups(d.model) },
-                cues = cues, showDir = showDir, drive = frames)
+                cues = cues, showDir = showDir, control = control, drive = frames)
         }
         try { scene.frame(35); scene.test() } finally { scene.close() }
     }
