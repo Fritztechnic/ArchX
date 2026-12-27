@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +34,7 @@ import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -47,11 +50,14 @@ import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.GroupStore
 import archx.gui.panel.MasterBoard
 import archx.gui.panel.PatchService
+import archx.gui.panel.PresetStore
+import archx.gui.panel.Programmer
 import archx.gui.panel.SelectionModel
 import archx.gui.ui.components.Backdrop
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
 import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Keypad
 import archx.gui.ui.components.LoadingScreen
 import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.SmallButton
@@ -68,13 +74,15 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 
-/** Ab dieser Fensterbreite steht die Seitenleiste ausgeschrieben da. */
-private val WideFrom = 1040.dp
+/** Ab dieser Fensterbreite sind die Regler von selbst da, ab dieser Höhe die großen Playback-Fader. */
+private val BeltsFrom = 1120.dp
+private val FadersFrom = 840.dp
 
 private val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12)
 
 /**
- * Hauptfenster: Seitenleiste mit Ansichten und Ausgabe, daneben die Karten der Ansicht, unten Befehle und Auswahl.
+ * Hauptfenster: oben Ausgabe, links die Ansichten, rechts die Regler der Auswahl, unten Befehle und Playbacks.
+ * Nur die Mitte wechselt mit der Ansicht, alles andere bleibt an seinem Platz.
  * Feste Ansichten sind für die üblichen Aufgaben da, eigene baut man im Bearbeitungsmodus.
  * [modeLabel] steht nur neben dem Logo (z. B. "Demo"), [startView] zählt feste und eigene Ansichten durch.
  */
@@ -88,14 +96,16 @@ fun Workspace(
     masterFile: java.io.File? = MasterBoard.defaultFile(),
     modeLabel: String? = null,
     startView: Int = 0,
+    groups: GroupStore = remember { GroupStore() },
 ) {
     val selection = remember { SelectionModel() }
-    val groups = remember { GroupStore() }
     val bank = remember { FaderBank() }
     val toasts = remember { ToastState() }
     val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile) }
     val focus = remember { FocusRequester() }
-    val command = remember { FocusRequester() }
+    val console = remember { ConsoleState() }
+    val programmer = remember { Programmer(model, master.gm) }
+    val presets = remember { PresetStore() }
     // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
     var focusLost by remember { mutableStateOf(false) }
     LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
@@ -109,13 +119,14 @@ fun Workspace(
     // Entwurf im Bearbeitungsmodus, erst "Fertig" schreibt ihn zurück
     var draft by remember { mutableStateOf<Layout?>(null) }
     var dialog by remember { mutableStateOf<ViewDialog?>(null) }
-    // ohne eigene Wahl entscheidet die Fensterbreite
-    var narrowChoice by remember { mutableStateOf<Boolean?>(null) }
-    var cramped by remember { mutableStateOf(false) }
-    val narrow = narrowChoice ?: cramped
+    var views by remember { mutableStateOf(true) }
+    var keypad by remember { mutableStateOf(false) }
+    // ohne eigene Wahl entscheidet die Fenstergröße
+    var beltsChoice by remember { mutableStateOf<Boolean?>(null) }
+    var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, patch) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, patch) }
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
@@ -127,6 +138,7 @@ fun Workspace(
         selection.retain(valid)
         groups.retain(valid)
         bank.retain(valid)
+        programmer.retain(model.fixtures)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(store) {
@@ -185,53 +197,58 @@ fun Workspace(
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (e.key == Key.Z && e.isCtrlPressed && patch?.canUndo == true) { patch.undo(); return@onPreviewKeyEvent true }
-                if (e.key == Key.B && e.isCtrlPressed) { narrowChoice = !narrow; return@onPreviewKeyEvent true }
+                if (e.key == Key.B && e.isCtrlPressed) { views = !views; return@onPreviewKeyEvent true }
                 if (e.key == Key.Escape && draft != null) { draft = null; dock.cancel(); return@onPreviewKeyEvent true }
-                if (e.key == Key.K && e.isCtrlPressed && draft == null && ready) { command.requestFocus(); return@onPreviewKeyEvent true }
+                if (e.key == Key.K && e.isCtrlPressed && draft == null && ready) { console.commandFocus.requestFocus(); return@onPreviewKeyEvent true }
                 val i = hotkeys.indexOf(e.key)
                 if (i in 0 until builtin.size + own.size) { open(i); true } else false
             }
             // erst nach den Eingabefeldern, dort haben diese Tasten ihre eigene Bedeutung
             .onKeyEvent { e ->
+                // wie am Pult: Ziffern gehen ohne Umweg in die Befehlszeile
+                val c = e.typedChar()
+                if (c != null && draft == null && ready && (c.isDigit() || c in "@+-./")) {
+                    console.commandFocus.requestFocus()
+                    console.type(c.toString())
+                    return@onKeyEvent true
+                }
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when {
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
-                    e.key == Key.Escape -> selection.clear()
+                    e.isAltPressed && e.key == Key.DirectionRight -> selection.step(1, ctx.fixtures.map { it.patchId })
+                    e.isAltPressed && e.key == Key.DirectionLeft -> selection.step(-1, ctx.fixtures.map { it.patchId })
+                    e.key == Key.Escape -> if (console.verb != null) console.verb = null else selection.clear()
                     else -> return@onKeyEvent false
                 }
                 true
             },
     ) {
-        val tight = maxWidth < WideFrom
-        SideEffect { cramped = tight }
+        // beim Patchen gibt es nichts zu regeln, dort gehört der Platz der Tabelle
+        val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
+        val belts = beltsChoice ?: (maxWidth >= BeltsFrom && !patching)
+        val faders = fadersChoice ?: (maxHeight >= FadersFrom && !patching)
         Backdrop()
         Crossfade(ready, animationSpec = tween(400)) { isReady ->
             if (!isReady) {
                 LoadingScreen(ctx.connected)
             } else {
-                Column(Modifier.fillMaxSize().padding(start = Gap, end = Gap, top = Gap)) {
+                val d = draft
+                val shown = d ?: if (ownIdx < 0) builtin[idx] else own[ownIdx].layout
+                Column(Modifier.fillMaxSize().padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                TopBar(
+                    ctx, modeLabel, Panes(views, belts, faders, keypad),
+                    onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { dialog = ViewDialog.Keys },
+                )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                    var n = 0
-                    Sidebar(
-                        ctx,
-                        sections = BuiltinViews.all.groupBy { it.section }.map { (title, views) ->
-                            title to views.map { v -> val i = n++; NavItem(v.name, v.glyph, "F${i + 1}") { builtinMenu(i) } }
-                        },
-                        own = own.mapIndexed { i, d -> NavItem(d.name, Glyph.Layout, "F${builtin.size + i + 1}".takeIf { builtin.size + i < hotkeys.size }) { ownMenu(i) } },
-                        active = idx,
-                        narrow = narrow,
-                        modeLabel = modeLabel,
-                        onSelect = ::open,
-                        onToggle = { narrowChoice = !narrow },
-                        onNew = { dialog = ViewDialog.New },
-                        onManage = { dialog = ViewDialog.Manage },
+                    if (views) ViewBar(
+                        BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph) { builtinMenu(i) } },
+                        own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout) { ownMenu(i) } },
+                        idx, ::open, onNew = { dialog = ViewDialog.New }, onManage = { dialog = ViewDialog.Manage },
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap)) {
-                        val d = draft
                         if (d != null) EditBar(own.getOrNull(ownIdx)?.name.orEmpty(), onDiscard = { draft = null; dock.cancel() }, onDone = ::commit)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            val shown = d ?: if (ownIdx < 0) builtin[idx] else own[ownIdx].layout
                             dock.onDrop = { src, dst, zone -> draft = draft?.moveLeaf(src, dst, zone) }
                             // eigene Identität pro Ansicht, sonst wandern Suche und Rollstand mit
                             key(idx, d != null) {
@@ -254,16 +271,29 @@ fun Workspace(
                                     ),
                                 )
                             }
+                            // nur über der Arbeitsfläche, nie über Leisten oder Reglern
+                            ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(12.dp))
                         }
-                        if (d == null) ActionBar(ctx, command)
+                    }
+                    if (belts && d == null) Belts(ctx)
+                }
+                if (d == null) {
+                    CommandBar(ctx)
+                    val tall = faders || keypad
+                    Row(Modifier.height(if (tall) 204.dp else 58.dp), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                        PlaybackBar(ctx, tall, Modifier.weight(1f))
+                        if (keypad) Keypad(console::type, console::backspace, { console.run(ctx) }, Modifier.width(BeltsWidth).fillMaxHeight().card().padding(9.dp))
                     }
                 }
-                StatusBar(ctx) { dialog = ViewDialog.Keys }
                 }
             }
         }
         DockOverlay(dock)
-        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 100.dp))
+        console.renameGroup?.let { g ->
+            FormDialog("Umbenennen", listOf(FormField("Name", g.name)), "Übernehmen", { console.renameGroup = null }, onOk = { v ->
+                groups.rename(g, v[0]).also { if (it == null) { master.gm.renamed(g.name, v[0].trim()); console.renameGroup = null } }
+            })
+        }
         when (val w = dialog) {
             null -> {}
             ViewDialog.Keys -> KeysDialog { dialog = null }
