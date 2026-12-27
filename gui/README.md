@@ -16,8 +16,10 @@ cd gui
 - `ui/theme/Palette.kt` – alle Farben und Formen an einer Stelle. Die Oberfläche ist grau, bunt ist nur Licht: Kanalwerte über `Palette.attribute()`, Lampenfarben und Zustände (`Ok`, `Warn`, `Danger`). `Primary` ist die helle Fläche für Haupttasten und Auswahl, `Mixed` steht für unterschiedliche Werte
 - Gestaltung: durchscheinende Karten (`Modifier.card()`) auf dunklem Grund mit schwachen Lichtflecken (`Backdrop`). Drei Formen: `CardShape`, `InnerShape` für Flächen in einer Karte, `ControlShape` (Pille) für Tasten und Eingaben. Schrift ist Geist (OFL, Lizenz liegt bei `resources/fonts`), Outfit nur im Schriftzug
 - `ui/components/Icons.kt` – gezeichnete Symbole (`Glyph`) statt Schriftzeichen
-- `ui/Sidebar.kt` – Navigation: feste Ansichten nach Aufgabe, darunter die eigenen (F1 bis F12), unten immer sichtbar Grand Master, Blackout und Verbindung. Strg+B klappt sie ein, in schmalen Fenstern ist sie es von selbst
-- `ui/CommandLine.kt` – Fußzeile mit Befehlen und Aktionen für die Auswahl
+- `ui/Sidebar.kt` – Navigation: feste Ansichten nach Aufgabe, darunter die eigenen (F1 bis F12), unten immer sichtbar Grand Master und Blackout. Strg+B klappt sie ein, in schmalen Fenstern ist sie es von selbst
+- `ui/CommandLine.kt` – Zeile mit Befehlen und Aktionen für die Auswahl (Strg+K)
+- `ui/StatusBar.kt` – Statuszeile mit Verbindung, DMX-Belegung und Uhr, dazu die Übersicht aller Tastenkürzel
+- Werte: Griff oder Regler ziehen, mit Shift fein. Klick auf die Zahl öffnet die genaue Eingabe (`VerticalFader`, `ValueText`)
 - `ui/components/` – dumme Bausteine ohne Show-Wissen (Fader, Knob, XYPad, ColorPicker, PadButton, SplitPane, ...)
 - `ui/modules/` – Panels, die sich selbst ins Layout hängen (`PanelModule`)
 - `ui/Views.kt` – feste Ansichten (`BuiltinViews`), Vorlagen und die Dialoge zum Anlegen und Verwalten eigener Ansichten. Eigene liegen in `~/.config/archx/gui-workspaces.txt`; unveränderte Start-Workspaces älterer Versionen fallen beim Laden weg, angepasste bleiben
