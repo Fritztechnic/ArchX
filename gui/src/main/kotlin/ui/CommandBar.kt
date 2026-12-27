@@ -110,7 +110,10 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 .focusRequester(c.commandFocus)
                 .semantics { contentDescription = "Befehlszeile" }
                 .onPreviewKeyEvent { e ->
+                    // in der leeren Zeile bleibt die Leertaste Go
+                    if (empty && e.typedChar() == ' ') return@onPreviewKeyEvent true
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (empty && e.key == Key.Spacebar) { ctx.mainList?.let { ctx.playback.go(it.id) }; return@onPreviewKeyEvent true }
                     // in der leeren Zeile gelten Strg+A und Esc der Auswahl, sonst dem Text
                     if (empty && e.key == Key.A && e.isCtrlPressed) { ctx.selection.replace(ctx.fixtures.map { it.patchId }); return@onPreviewKeyEvent true }
                     when (e.key) {
