@@ -75,8 +75,8 @@ object EffectsModule : PanelModule {
                             items(templates.size) { i ->
                                 val t = templates[i]
                                 Box {
-                                    PoolCell(i + 1, t.name, { start(t) }, lit = fx.template?.name == t.name && moving.isNotEmpty(), tint = Palette.group(c.param))
-                                    WaveIcon(t, Palette.group(c.param), Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
+                                    PoolCell(i + 1, t.name, { start(t) }, lit = fx.template?.name == t.name && moving.isNotEmpty())
+                                    WaveIcon(t, Palette.TextMid, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp))
                                 }
                             }
                         }
@@ -84,8 +84,8 @@ object EffectsModule : PanelModule {
                 }
                 if (moving.isNotEmpty()) FxPreview(ctx, moving, Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 14.dp, vertical = 4.dp))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ValueSlider("Größe", fx.size, { fx.change(sel, c.param, size = it) }, Modifier.fillMaxWidth(), color = Palette.group(c.param))
-                    ValueSlider("Versatz", fx.spread, { fx.change(sel, c.param, spread = it) }, Modifier.fillMaxWidth(), enabled = free, color = Palette.group(c.param))
+                    ValueSlider("Größe", fx.size, { fx.change(sel, c.param, size = it) }, Modifier.fillMaxWidth())
+                    ValueSlider("Versatz", fx.spread, { fx.change(sel, c.param, spread = it) }, Modifier.fillMaxWidth(), enabled = free)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                         Text("Beats", color = Palette.TextMid, fontSize = 13.sp, modifier = Modifier.width(56.dp))
                         Segmented(beatChoices, fx.beats, { fx.change(sel, c.param, beats = it) })

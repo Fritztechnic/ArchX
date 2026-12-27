@@ -145,7 +145,7 @@ class ShowToolsTest {
         assertEquals(a.placed.toMap(), a2.placed.toMap()); assertEquals(m.macros.toList(), m2.macros.toList())
         assertEquals(h.map.toMap(), h2.map.toMap()); assertEquals(p.corners.toList(), p2.corners.toList())
         val old = ShowCodec.decode("archx-gui-show\t1\nlist\t3\tAlt\ttrue\ncue\t1.0\tEins\t2.0\t0.0\t\t1:Dimmer:0.5\n")!!
-        assertEquals(2, old.lists.single().color); assertEquals(Look(0.5f), old.lists.single().cues.single().looks.values.single())
+        assertEquals(0, old.lists.single().color); assertEquals(Look(0.5f), old.lists.single().cues.single().looks.values.single())
         dir.deleteRecursively()
     }
 

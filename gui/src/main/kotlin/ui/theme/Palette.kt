@@ -6,7 +6,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import archx.gui.panel.Fx
 import archx.gui.panel.ParamGroup
 import archx.gui.panel.paramGroup
 
@@ -64,20 +63,20 @@ object Palette {
         else -> group(paramGroup(name))
     }
 
-    /** Jede Parametergruppe hat überall dieselbe Farbe: Regler, Presets, Reiter. */
+    /** Gedämpfter Ton je Parametergruppe: Regler rechts, Punkt an der Taste, Buchstabe am Reiter. Nie für Tasten, Kacheln oder Karten. */
     fun group(g: ParamGroup): Color = when (g) {
-        ParamGroup.INTENSITY -> Color(0xFFF2B84B)
-        ParamGroup.POSITION -> Color(0xFF55B4F4)
-        ParamGroup.COLOR -> Color(0xFFF26FA0)
-        ParamGroup.BEAM -> Color(0xFFA98BF7)
+        ParamGroup.INTENSITY -> Color(0xFFE2CBA0)
+        ParamGroup.POSITION -> Color(0xFF8DB6D4)
+        ParamGroup.COLOR -> Color(0xFFD597B0)
+        ParamGroup.BEAM -> Color(0xFFAFA3D6)
     }
 
-    val Fx = Color(0xFF4FD6B0)
+    /** Vorbereiten, ohne dass sich das Licht ändert. */
+    val Blind = Color(0xFF8DB6D4)
 
-    /** Farben für Cuelists und Gruppen, zum Wiedererkennen. */
-    val Hues = listOf(Color(0xFFF2B84B), Color(0xFFF26FA0), Color(0xFF55B4F4), Color(0xFF4FD6B0), Color(0xFFA98BF7), Color(0xFFF58A5B), Color(0xFFB5D957), Color(0xFF7F9BFF))
-    val HueNames = listOf("Bernstein", "Pink", "Himmel", "Minze", "Violett", "Koralle", "Limette", "Blau")
-    fun hue(i: Int): Color = Hues[i.mod(Hues.size)]
+    /** Markierungen, die man Cuelists selbst gibt. 0 ist keine. */
+    val Marks = listOf("Bernstein" to Color(0xFFDDBD80), "Rot" to Color(0xFFDB8C86), "Violett" to Color(0xFFAFA3D6), "Blau" to Color(0xFF8DB6D4), "Grün" to Color(0xFF93C7A6))
+    fun mark(i: Int): Color? = Marks.getOrNull(i - 1)?.second
 }
 
 /** Karten, Menüs, Dialoge. */

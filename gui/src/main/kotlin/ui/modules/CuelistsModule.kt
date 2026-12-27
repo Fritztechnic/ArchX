@@ -65,7 +65,7 @@ object CuelistsModule : PanelModule {
                     val run = l?.let { ctx.playback.run(it.id) }
                     RightClickMenu(entries = { cuelistEntries(ctx, slot) }) {
                         PoolCell(
-                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null, tint = l?.let { Palette.hue(it.color) },
+                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null, mark = l?.let { Palette.mark(it.color) },
                             note = l?.let { run?.cue?.let { c -> "Cue ${cueNumber(c.number)}" } ?: "${it.cues.size}" },
                             armed = if (verb == Verb.RECORD || (verb != null && l != null)) Palette.Warn else null,
                         )

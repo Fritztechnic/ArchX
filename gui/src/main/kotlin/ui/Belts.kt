@@ -91,7 +91,7 @@ fun Belts(ctx: ModuleContext) {
                     val fxHere = c.fxBelts && prog.moving(picked, g).isNotEmpty()
                     Box(
                         Modifier.fillMaxWidth().height(44.dp).focusRing(PoolShape).clip(PoolShape)
-                            .hoverFill(if (on) color else if (usable || chosen.isEmpty()) color.copy(alpha = 0.15f) else Palette.Inset, if (on) color else color.copy(alpha = 0.3f))
+                            .hoverFill(if (on) Palette.Primary else if (usable || chosen.isEmpty()) Palette.Strip else Palette.Inset, if (on) Palette.Primary else Palette.Hover)
                             .semantics { selected = on }.clickable(role = Role.Tab) { c.param = g },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -101,7 +101,7 @@ fun Belts(ctx: ModuleContext) {
                 }
                 Hint("Werte oder Effekte der Auswahl") {
                     Row(
-                        Modifier.padding(top = 5.dp).fillMaxWidth().height(44.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (c.fxBelts) Palette.Fx else Palette.Fx.copy(alpha = 0.15f), if (c.fxBelts) Palette.Fx else Palette.Fx.copy(alpha = 0.3f))
+                        Modifier.padding(top = 5.dp).fillMaxWidth().height(44.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (c.fxBelts) Palette.Primary else Palette.Strip, if (c.fxBelts) Palette.Primary else Palette.Hover)
                             .semantics { selected = c.fxBelts; contentDescription = "FX" }.clickable(role = Role.Switch) { c.fxBelts = !c.fxBelts },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                     ) {

@@ -83,7 +83,7 @@ object PresetsModule : PanelModule {
                                 PoolCell(
                                     slot, p?.name, { press(slot) },
                                     lit = p != null && sel.isNotEmpty() && store.matches(p, sel, ctx.model, ctx.programmer),
-                                    strip = p?.let(::stripOf), tint = Palette.group(c.param),
+                                    strip = p?.let(::stripOf),
                                     armed = if (c.verb == Verb.RECORD || (c.verb != null && p != null)) Palette.Warn else null,
                                 )
                             }

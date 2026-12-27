@@ -88,9 +88,9 @@ fun Backdrop(light: Color = Color.Transparent, modifier: Modifier = Modifier) {
             val radius = size.maxDimension * r
             drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), c, radius), radius, c)
         }
-        glow(0.05f, 0f, 0.42f, Color(0x384C6FFF))
-        glow(0.98f, 0.12f, 0.36f, Color(0x2EF26FA0))
-        glow(0.55f, 1f, 0.45f, Color(0x244FD6B0))
+        glow(0.08f, 0.02f, 0.38f, Color(0x1F8FA3A0))
+        glow(0.62f, 0.95f, 0.42f, Color(0x1A6F8F8C))
+        glow(0.95f, 0.25f, 0.30f, Color(0x149AA6B0))
         glow(0.4f, 0.35f, 0.6f, stage)
     }
 }

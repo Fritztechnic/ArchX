@@ -64,7 +64,7 @@ import kotlin.math.roundToInt
 fun FxBelts(ctx: ModuleContext, ids: List<Int>, attributes: List<String>, modifier: Modifier = Modifier) {
     val fx = ctx.fx
     val group = ctx.console.param
-    val color = Palette.group(group)
+    val color = Palette.Primary
     val moving = ctx.programmer.moving(ids, group)
     val templates = FxTemplate.of(group, attributes)
     LaunchedEffect(ids, group) { fx.follow(ids, group) }
@@ -74,11 +74,11 @@ fun FxBelts(ctx: ModuleContext, ids: List<Int>, attributes: List<String>, modifi
                 for (t in row) {
                     val on = fx.template?.name == t.name && moving.isNotEmpty()
                     Row(
-                        Modifier.weight(1f).height(38.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) color else color.copy(alpha = 0.13f), if (on) color else color.copy(alpha = 0.26f))
+                        Modifier.weight(1f).height(38.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) color else Palette.Strip, if (on) color else Palette.Hover)
                             .semantics { selected = on; contentDescription = "FX ${t.name}" }.clickable(enabled = ctx.connected, role = Role.Button) { fx.start(t, ids) }.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        WaveIcon(t, if (on) Palette.Ink else color)
+                        WaveIcon(t, if (on) Palette.Ink else Palette.TextMid)
                         Text(t.name, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -96,7 +96,7 @@ fun FxBelts(ctx: ModuleContext, ids: List<Int>, attributes: List<String>, modifi
             )
             lanes.forEachIndexed { i, l ->
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    BoxWithConstraints(Modifier.weight(1f)) { VerticalFader("FX ${l.name}", l.value, live && l.enabled, maxHeight, if (live && l.enabled) color else Palette.Mixed, width = maxWidth, shape = laneShape(i, lanes.size), text = l.text, onValueChange = l.set) }
+                    BoxWithConstraints(Modifier.weight(1f)) { VerticalFader("FX ${l.name}", l.value, live && l.enabled, maxHeight, if (live && l.enabled) Palette.group(group) else Palette.Mixed, width = maxWidth, shape = laneShape(i, lanes.size), text = l.text, onValueChange = l.set) }
                     Text(l.name, color = Palette.TextMid, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.fillMaxWidth())
                 }
             }

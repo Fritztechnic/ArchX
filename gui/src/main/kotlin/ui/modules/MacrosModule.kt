@@ -49,7 +49,7 @@ object MacrosModule : PanelModule {
                                 verb == Verb.DELETE -> { delete(m); ctx.console.verb = null }
                                 else -> runMacro(ctx, m)
                             }
-                        }, note = m?.at?.let(MacroStore::time), tint = Palette.hue(6), armed = if (verb == Verb.RECORD || verb != null && m != null) Palette.Warn else null)
+                        }, note = m?.at?.let(MacroStore::time), armed = if (verb == Verb.RECORD || verb != null && m != null) Palette.Warn else null)
                     }
                 }
             }
