@@ -2,11 +2,13 @@ package archx.gui.ui.modules
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -42,12 +43,13 @@ import archx.gui.panel.Rgb
 import archx.gui.panel.outputColor
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.RightClickMenu
 import archx.gui.ui.components.SearchField
 import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.clickWithModifiers
-import archx.gui.ui.components.rememberHover
+import archx.gui.ui.components.hoverFill
 import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 import kotlin.math.pow
@@ -75,16 +77,16 @@ object FixturesModule : PanelModule {
                 SmallButton("Alle", { ctx.selection.replace(order) }, enabled = order.isNotEmpty())
             },
         ) {
-            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
                 if (shown.isEmpty()) {
                     if (ctx.fixtures.isEmpty()) EmptyState("Keine Fixtures in der Show", noFixturesHint(ctx))
                     else EmptyState("Nichts gefunden", "Gesucht wird nach Name oder ID.", Glyph.Search)
                 } else {
                     LazyVerticalGrid(
-                        GridCells.Adaptive(112.dp),
+                        GridCells.Adaptive(118.dp),
                         Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(shown, key = { it.patchId }) { f ->
                             val on = f.patchId in sel
@@ -94,31 +96,34 @@ object FixturesModule : PanelModule {
                                 onOpen = { if (!on) ctx.selection.replace(listOf(f.patchId)) },
                                 entries = { selectionEntries(ctx, order) },
                             ) {
-                                // das Feld leuchtet so, wie das Gerät gerade leuchtet
+                                // Punkt und Balken zeigen, wie das Gerät gerade leuchtet
                                 val light = outputColor(f.attributes.associate { it.name to (ctx.values[f.patchId to it.name] ?: 0f) })
                                 val lamp = if (light == null) Palette.Track else lampColor(light)
-                                val (hoverSrc, over) = rememberHover()
-                                val ink = if (lamp.luminance() > 0.18f) Palette.Ink else Palette.TextHi
-                                // Auswahl ist ein Ring mit Abstand, damit die Lichtfarbe unverfälscht bleibt
-                                val ring = if (on) 5.dp else 0.dp
-                                Box(
+                                Column(
                                     Modifier
                                         .fillMaxWidth()
-                                        .height(92.dp)
-                                        .hoverable(hoverSrc)
-                                        .then(if (on) Modifier.border(2.dp, Palette.Brand, InnerShape).padding(ring) else Modifier)
-                                        .clip(if (on) RoundedCornerShape(9.dp) else InnerShape)
-                                        .background(lamp)
-                                        .then(if (over && !on) Modifier.border(1.5.dp, Palette.TextMid, InnerShape) else Modifier)
+                                        .height(82.dp)
+                                        .clip(InnerShape)
+                                        .hoverFill(if (on) Palette.Raised else Palette.Inset, if (on) Palette.Raised else Palette.Strip)
+                                        .border(1.dp, if (on) Palette.Primary else Palette.Line, InnerShape)
                                         .semantics { role = Role.Button; selected = on; contentDescription = "${f.name}, ID ${f.patchId}" }
                                         .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) }
-                                        .padding(horizontal = 12.dp - ring, vertical = 10.dp - ring),
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
                                 ) {
-                                    Text("${f.patchId}", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                                    if (dim != null) Text("${(dim * 100).roundToInt()}", Modifier.align(Alignment.TopEnd).padding(top = 3.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                    Column(Modifier.align(Alignment.BottomStart)) {
-                                        Text(f.name, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${f.universe}.${f.address.toString().padStart(3, '0')}" + if (inBank) "  Fader" else "", color = ink, fontSize = 12.sp, maxLines = 1)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${f.patchId}", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        Spacer(Modifier.weight(1f))
+                                        if (inBank) Icon(Glyph.Sliders, Palette.TextLo, Modifier.padding(end = 7.dp), 12.dp)
+                                        Box(Modifier.size(14.dp).clip(CircleShape).background(lamp).border(1.dp, Palette.LineStrong, CircleShape))
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Text(f.name, color = Palette.TextHi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${f.universe}.${f.address.toString().padStart(3, '0')}", color = Palette.TextLo, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                        if (dim != null) Text("${(dim * 100).roundToInt()}", color = Palette.TextMid, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                    if (dim != null) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Palette.Strip)) {
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(dim.coerceIn(0f, 1f)).background(lamp))
                                     }
                                 }
                             }
