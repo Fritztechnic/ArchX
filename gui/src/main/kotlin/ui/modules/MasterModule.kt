@@ -253,7 +253,7 @@ object MasterModule : PanelModule {
     }
 }
 
-private val TileWidth = 72.dp
+private val TileWidth = 88.dp
 
 @Composable
 private fun FaderTile(label: String, content: @Composable () -> Unit) {

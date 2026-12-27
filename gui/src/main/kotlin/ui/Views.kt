@@ -56,7 +56,7 @@ object BuiltinViews {
     val all = listOf(
         BuiltinView(
             "Live", "Show", Glyph.Sliders,
-            Layout.Split(false, Layout.Leaf("faders"), Layout.Split(true, Layout.Leaf("executors"), Layout.Leaf("master"), 0.62f), 0.62f),
+            Layout.Split(true, Layout.Leaf("faders"), Layout.Split(false, Layout.Leaf("executors"), Layout.Leaf("master"), 0.5f), 0.72f),
         ),
         BuiltinView(
             "Programmer", "Show", Glyph.Bulb,

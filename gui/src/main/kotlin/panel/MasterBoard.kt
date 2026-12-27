@@ -68,7 +68,7 @@ class MasterBoard(model: FaderPanelModel, groups: () -> List<FixtureGroup>, priv
     fun reset() {
         tiles.clear()
         for (k in listOf(TileKind.SELECTION, TileKind.FULL, TileKind.CLEAR, TileKind.TAP)) {
-            tiles += Tile(next++, k, TileSize.S, when (k) {
+            tiles += Tile(next++, k, if (k.fader) TileSize.M else TileSize.S, when (k) {
                 TileKind.BLACKOUT -> TileColor.ACCENT
                 TileKind.FULL -> TileColor.WARN
                 else -> TileColor.BRAND
