@@ -31,7 +31,7 @@ class ConsoleTest : UiTest() {
         assertEquals(0.5f, value(1), "Klick auf den Griff darf den Wert nicht ändern")
         type("37"); key(Key.Enter)
         assertEquals(0.37f, value(1))
-        key(Key.F7); frame(10)
+        key(Key.F10); frame(10)
         assertTrue(has("DMX-Belegung"), "F5 öffnet den Patch nicht")
     }
 
@@ -163,7 +163,7 @@ class ConsoleTest : UiTest() {
         assertEquals(listOf(0, 25), dimmers(4, 5))
     }
 
-    @Test fun patchTableEditsAddsAndUndoes() = scene(6) {
+    @Test fun patchTableEditsAddsAndUndoes() = scene(9) {
         val name = at("LED Par 1")
         click(name); type("Front"); key(Key.Enter)
         assertEquals("Front", demo.model.fixtures.first { it.patchId == 5 }.name)
