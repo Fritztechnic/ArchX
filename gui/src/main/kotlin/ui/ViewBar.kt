@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,7 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -42,13 +46,17 @@ import archx.gui.ui.components.hoverFill
 import archx.gui.ui.theme.Palette
 
 /** Eine Ansicht in der Leiste. [menu] ist per Rechtsklick erreichbar. */
-class NavItem(val name: String, val glyph: Glyph, val menu: () -> List<MenuEntry>)
+class NavItem(val name: String, val glyph: Glyph, val color: Color, val menu: () -> List<MenuEntry>)
 
 /** Senkrechte Leiste mit nummerierten Ansichten. Die Nummer ist zugleich die F-Taste. */
 @Composable
 fun ViewBar(fixed: List<NavItem>, own: List<NavItem>, active: Int, onSelect: (Int) -> Unit, onNew: () -> Unit, onManage: () -> Unit) {
+    BoxWithConstraints(Modifier.width(92.dp).fillMaxHeight()) {
+    // so hoch, dass alle hineinpassen, solange sie lesbar bleiben
+    val count = fixed.size + own.size
+    val tile = ((maxHeight - 54.dp) / count - 5.dp).coerceIn(47.dp, 66.dp)
     Column(
-        Modifier.width(92.dp).fillMaxHeight().card().verticalScroll(rememberScrollState()).padding(7.dp),
+        Modifier.fillMaxSize().card().verticalScroll(rememberScrollState()).padding(7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         (fixed + own).forEachIndexed { i, item ->
@@ -57,14 +65,14 @@ fun ViewBar(fixed: List<NavItem>, own: List<NavItem>, active: Int, onSelect: (In
             val ink = if (on) Palette.TextHi else Palette.TextMid
             RightClickMenu(entries = item.menu) {
                 Box(
-                    Modifier.fillMaxWidth().height(66.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) Palette.Raised else Palette.Inset, if (on) Palette.Raised else Palette.Hover)
+                    Modifier.fillMaxWidth().height(tile).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) item.color.copy(alpha = 0.3f) else Palette.Inset, if (on) item.color.copy(alpha = 0.3f) else item.color.copy(alpha = 0.16f))
                         .semantics { selected = on; contentDescription = item.name }.clickable(role = Role.Tab) { onSelect(i) },
                 ) {
                     Text("${i + 1}", color = Palette.TextLo, fontSize = 12.sp, lineHeight = 14.sp, modifier = Modifier.padding(start = 7.dp, top = 4.dp))
-                    Icon(item.glyph, ink, Modifier.align(Alignment.TopCenter).padding(top = 11.dp), 16.dp)
+                    Icon(item.glyph, item.color, Modifier.align(Alignment.TopCenter).padding(top = if (tile < 58.dp) 6.dp else 11.dp), if (tile < 58.dp) 14.dp else 16.dp)
                     Text(
                         item.name, color = ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp).height(30.dp).wrapContentHeight(),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp).height(if (tile < 58.dp) 26.dp else 30.dp).wrapContentHeight(),
                     )
                 }
             }
@@ -74,4 +82,5 @@ fun ViewBar(fixed: List<NavItem>, own: List<NavItem>, active: Int, onSelect: (In
             if (own.isNotEmpty()) IconButton(Glyph.Gear, "Eigene Ansichten verwalten", onManage)
         }
     }
+}
 }
