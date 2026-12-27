@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.selected
+import archx.gui.panel.Cue
 import archx.gui.panel.GrandMaster
 import archx.gui.panel.ParamGroup
 import archx.gui.panel.Preset
+import archx.gui.panel.PresetRef
 import archx.gui.panel.Programmer
 import archx.gui.panel.slot
 import archx.gui.ui.Verb
@@ -46,7 +48,8 @@ object PresetsModule : PanelModule {
             val p = store.record(c.param, slot, ctx.model, ctx.programmer)
             if (p == null) { ctx.toasts.show("Im Programmer steht nichts für ${c.param.label}", error = true); return }
             val old = store.put(p)
-            ctx.toasts.show("${p.name} gespeichert", action = "Rückgängig") { if (old != null) store.put(old) else store.remove(p) }
+            val uses = ctx.cues.lists.sumOf { l -> l.cues.count { q -> q.looks.values.any { it.ref == PresetRef(p.group, p.slot) } } }
+            ctx.toasts.show("${p.name} gespeichert" + if (uses > 0) ", ${if (uses == 1) "1 Cue zieht" else "$uses Cues ziehen"} mit" else "", action = "Rückgängig") { if (old != null) store.put(old) else store.remove(p) }
         }
         fun delete(p: Preset) { store.remove(p); ctx.toasts.show("${p.name} gelöscht", action = "Rückgängig") { if (store.at(p.group, p.slot) == null) store.put(p) } }
         fun press(slot: Int) {
@@ -80,14 +83,14 @@ object PresetsModule : PanelModule {
                                 PoolCell(
                                     slot, p?.name, { press(slot) },
                                     lit = p != null && sel.isNotEmpty() && store.matches(p, sel, ctx.model, ctx.programmer),
-                                    strip = p?.let(::stripOf),
+                                    strip = p?.let(::stripOf), tint = Palette.group(c.param),
                                     armed = if (c.verb == Verb.RECORD || (c.verb != null && p != null)) Palette.Warn else null,
                                 )
                             }
                         }
                     }
                 }
-                PoolTabs(ParamGroup.entries.map { PoolTab(it, it.label, store.count(it), it.letter) }, c.param, { c.param = it })
+                PoolTabs(ParamGroup.entries.map { PoolTab(it, it.label, store.count(it), it.letter, color = Palette.group(it)) }, c.param, { c.param = it })
             }
         }
         renaming?.let { p ->
@@ -100,7 +103,7 @@ object PresetsModule : PanelModule {
 
     /** Streifen in dem Licht, das das Preset macht. */
     private fun stripOf(p: Preset): Color? = when (p.group) {
-        ParamGroup.INTENSITY -> lerp(Palette.Track, Palette.Primary, p.values[GrandMaster.DIMMER] ?: 0f)
+        ParamGroup.INTENSITY -> lerp(Palette.Track, Palette.group(p.group), p.values[GrandMaster.DIMMER] ?: 0f)
         ParamGroup.COLOR -> if ("Red" in p.values || "Green" in p.values || "Blue" in p.values) Color(p.values["Red"] ?: 0f, p.values["Green"] ?: 0f, p.values["Blue"] ?: 0f) else null
         else -> null
     }
