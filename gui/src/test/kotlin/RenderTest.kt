@@ -55,17 +55,20 @@ class RenderTest {
                 it.items.add(WorkspaceDef("Aufbau", BuiltinViews.templates[1].layout))
             }
         }
-        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo", startView = view)
+        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo", startView = view, groups = remember { DemoShow.groups(demo.model) })
     }
 
     @Test
     fun rendersEveryView() {
-        BuiltinViews.all.forEachIndexed { i, v -> render("view-$i-${v.name.lowercase()}", 1440, 900) { DemoWorkspace(i) } }
+        BuiltinViews.all.forEachIndexed { i, v -> render("view-$i", 1440, 900) { DemoWorkspace(i) } }
         render("view-own", 1440, 900) { DemoWorkspace(BuiltinViews.all.size) }
     }
 
     @Test
-    fun rendersSmallWindow() = render("small", 800, 560) { DemoWorkspace(0) }
+    fun rendersSmallWindow() {
+        render("small", 800, 560) { DemoWorkspace(0) }
+        render("medium", 1200, 760) { DemoWorkspace(2) }
+    }
 
     @Test
     fun rendersGallery() = render("gallery", 1200, 1700) { Gallery() }
