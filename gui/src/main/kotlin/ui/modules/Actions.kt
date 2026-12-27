@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.selected
+import archx.gui.panel.Cue
+import archx.gui.panel.Cuelist
 import archx.gui.panel.FixtureGroup
 import archx.gui.panel.Programmer
 import archx.gui.panel.Rgb
@@ -91,4 +93,67 @@ fun lampColor(c: Rgb?): Color {
     if (c == null || max <= 0f) return Palette.Track
     val gain = max.pow(0.45f) / max
     return lerp(Palette.Track, Color(c.r * gain, c.g * gain, c.b * gain), (max * 6f).coerceAtMost(1f))
+}
+
+/** Programmer als Cue aufnehmen. False, wenn es nichts aufzunehmen gibt. */
+fun recordCue(ctx: ModuleContext, slot: Int, number: Float? = null): Boolean {
+    val looks = ctx.programmer.looks()
+    if (looks.isEmpty()) { ctx.toasts.show("Im Programmer steht nichts zum Aufnehmen", error = true); return false }
+    val old = ctx.cues.at(slot)
+    val (list, cue) = ctx.cues.record(slot, looks, number)
+    ctx.console.cuelist = list.id
+    ctx.console.groupMasters = false
+    ctx.toasts.show("${cue.name} in „${list.name}“ aufgenommen", action = "Rückgängig") { if (old == null) ctx.cues.remove(list) else ctx.cues.update(old.id) { old } }
+    return true
+}
+
+/** Programmer in den laufenden Cue übernehmen. */
+fun updateRunningCue(ctx: ModuleContext, list: Cuelist) {
+    val cue = ctx.playback.run(list.id)?.cue
+    val looks = ctx.programmer.looks()
+    when {
+        cue == null -> ctx.toasts.show("„${list.name}“ läuft gerade nicht", error = true)
+        looks.isEmpty() -> ctx.toasts.show("Im Programmer steht nichts zum Übernehmen", error = true)
+        else -> {
+            val old = ctx.cues.byId(list.id) ?: return
+            ctx.cues.updateCue(list.id, cue.id) { it.copy(looks = it.looks + looks) }
+            ctx.toasts.show("${cue.name} aktualisiert", action = "Rückgängig") { ctx.cues.update(old.id) { old } }
+        }
+    }
+}
+
+fun deleteCuelist(ctx: ModuleContext, list: Cuelist) {
+    ctx.cues.remove(list)
+    ctx.toasts.show("${list.name} gelöscht", action = "Rückgängig") { if (ctx.cues.at(list.slot) == null) ctx.cues.lists += list }
+}
+
+/** Druck auf einen Cuelist-Platz, im Pool wie in der Playback-Leiste. */
+fun pressCuelist(ctx: ModuleContext, slot: Int) {
+    val list = ctx.cues.at(slot)
+    val verb = ctx.console.verb
+    when {
+        verb == Verb.RECORD -> { recordCue(ctx, slot); ctx.console.verb = null }
+        list == null -> ctx.toasts.show("Platz $slot ist frei. Mit Record nimmst du dort einen Cue auf.")
+        verb == Verb.DELETE -> { deleteCuelist(ctx, list); ctx.console.verb = null }
+        else -> ctx.console.cuelist = list.id
+    }
+}
+
+fun cuelistEntries(ctx: ModuleContext, slot: Int): List<MenuEntry> {
+    val filled = ctx.programmer.size > 0
+    val l = ctx.cues.at(slot) ?: return listOf(MenuEntry.Title("Platz $slot"), MenuEntry.Item("Programmer als Cue aufnehmen", enabled = filled) { recordCue(ctx, slot) })
+    val run = ctx.playback.run(l.id)
+    return listOf(
+        MenuEntry.Title(l.name),
+        MenuEntry.Item("Go") { ctx.playback.go(l.id) },
+        MenuEntry.Item(if (run?.paused == true) "Weiter" else "Pause", enabled = run != null) { ctx.playback.pause(l.id) },
+        MenuEntry.Item("Beenden", enabled = run != null) { ctx.playback.release(l.id) },
+        MenuEntry.Divider,
+        MenuEntry.Item("Nächsten Cue aufnehmen", enabled = filled) { recordCue(ctx, slot) },
+        MenuEntry.Item("Laufenden Cue aktualisieren", enabled = filled && run?.cue != null) { updateRunningCue(ctx, l) },
+        MenuEntry.Item("Nach dem letzten Cue von vorn", checked = l.loop) { ctx.cues.update(l.id) { it.copy(loop = !it.loop) } },
+        MenuEntry.Item("Umbenennen …") { ctx.console.renameCuelist = l },
+        MenuEntry.Divider,
+        MenuEntry.Item("Cuelist löschen", danger = true) { deleteCuelist(ctx, l) },
+    )
 }
