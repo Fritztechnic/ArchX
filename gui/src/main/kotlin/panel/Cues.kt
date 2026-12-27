@@ -22,8 +22,8 @@ data class Cue(
     val auto: Float? = null,
 )
 
-/** [loop]: nach dem letzten Cue geht es beim ersten weiter. */
-data class Cuelist(val id: Int, val slot: Int, val name: String, val cues: List<Cue>, val loop: Boolean = false) {
+/** [loop]: nach dem letzten Cue geht es beim ersten weiter. [color] ist die Nummer der Farbe in der Oberfläche. */
+data class Cuelist(val id: Int, val slot: Int, val name: String, val cues: List<Cue>, val loop: Boolean = false, val color: Int = slot - 1) {
     fun after(number: Float?): Cue? = cues.firstOrNull { number == null || it.number > number } ?: cues.firstOrNull()?.takeIf { loop }
     fun before(number: Float): Cue? = cues.lastOrNull { it.number < number }
     fun state(cue: Cue): Map<Channel, Look> = LinkedHashMap<Channel, Look>().also { m -> cues.filter { it.number <= cue.number }.forEach { m.putAll(it.looks) } }
@@ -91,7 +91,7 @@ class Run internal constructor(internal val from: Map<Channel, Lane>, internal v
  * Spielt Cuelists und Effekte ab. Der Master kennt keine Cues, deshalb rechnet die GUI und schickt fertige Werte;
  * ist sie zu, steht das Licht. Dimmer mehrerer Listen: der höchste gewinnt. Alles andere: die zuletzt gestartete.
  */
-class PlaybackEngine(private val store: CueStore, private val programmer: Programmer) {
+class PlaybackEngine(private val store: CueStore, private val programmer: Programmer, private val resolve: (Channel, Look) -> Float = { _, l -> l.value }) {
     private val runs = mutableStateMapOf<Int, Run>()
     private val order = ArrayList<Int>()
     private val levels = mutableStateMapOf<Int, Float>()
@@ -99,7 +99,10 @@ class PlaybackEngine(private val store: CueStore, private val programmer: Progra
     private val sent = HashMap<Channel, Float>()
     private var show: Any? = null
     private var now: Long? = null
-    private var beat = 0.0
+
+    /** Stelle im Takt, läuft immer weiter. */
+    var beat = 0.0
+        private set
 
     var bpm by mutableStateOf(120)
         private set
@@ -162,9 +165,10 @@ class PlaybackEngine(private val store: CueStore, private val programmer: Progra
         return (r.from.keys + r.to.keys).associateWith { k ->
             val a = r.from[k]
             val b = r.to[k]
+            val goal = b?.let { resolve(k, it) }
             fun mix(x: Float, y: Float) = x + (y - x) * p
             Lane(
-                if (b == null) a!!.value else if (a == null || a.weight == 0f) b.value else mix(a.value, b.value),
+                if (goal == null) a!!.value else if (a == null || a.weight == 0f) goal else mix(a.value, goal),
                 mix(a?.weight ?: 0f, if (b == null) 0f else 1f),
                 b?.fx ?: a?.fx,
                 mix(a?.swing ?: 0f, if (b?.fx != null) 1f else 0f),
