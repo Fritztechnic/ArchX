@@ -1,0 +1,84 @@
+package archx.gui.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import archx.gui.ui.Layout
+import archx.gui.ui.Sidebar
+
+/** Gezeichnete Symbole statt Schriftzeichen, damit sie auf jedem System gleich aussehen. */
+enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group }
+
+/** Rein dekorativ: die Beschriftung für Screenreader gehört an die Taste drumherum. */
+@Composable
+fun Icon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 12.dp) {
+    Canvas(modifier.size(size)) {
+        val s = this.size.minDimension
+        val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Punkte als Anteile der Kantenlänge
+        fun line(vararg p: Float) {
+            val path = Path().apply {
+                moveTo(p[0] * s, p[1] * s)
+                for (i in 2 until p.size step 2) lineTo(p[i] * s, p[i + 1] * s)
+            }
+            drawPath(path, color, style = stroke)
+        }
+        fun box(l: Float, t: Float, r: Float, b: Float) =
+            drawRoundRect(color, Offset(l * s, t * s), Size((r - l) * s, (b - t) * s), CornerRadius(s * .13f), style = stroke)
+        when (glyph) {
+            Glyph.ChevronDown -> line(.2f, .36f, .5f, .66f, .8f, .36f)
+            Glyph.ChevronRight -> line(.36f, .2f, .66f, .5f, .36f, .8f)
+            Glyph.ArrowUp -> { line(.5f, .88f, .5f, .14f); line(.2f, .44f, .5f, .14f, .8f, .44f) }
+            Glyph.ArrowDown -> { line(.5f, .12f, .5f, .86f); line(.2f, .56f, .5f, .86f, .8f, .56f) }
+            Glyph.More -> for (x in listOf(.15f, .5f, .85f)) drawCircle(color, s * .09f, Offset(x * s, s / 2))
+            Glyph.Close -> { line(.2f, .2f, .8f, .8f); line(.8f, .2f, .2f, .8f) }
+            Glyph.Check -> line(.12f, .54f, .4f, .8f, .88f, .24f)
+            Glyph.Plus -> { line(.5f, .12f, .5f, .88f); line(.12f, .5f, .88f, .5f) }
+            Glyph.Search -> { drawCircle(color, s * .3f, Offset(s * .42f, s * .42f), style = stroke); line(.64f, .64f, .9f, .9f) }
+            Glyph.Sliders -> for ((x, y) in listOf(.18f to .62f, .5f to .3f, .82f to .55f)) {
+                line(x, .06f, x, y - .11f); line(x, y + .11f, x, .94f)
+                drawCircle(color, s * .11f, Offset(x * s, y * s), style = stroke)
+            }
+            Glyph.Bulb -> {
+                val path = Path().apply {
+                    moveTo(.36f * s, .7f * s)
+                    cubicTo(.36f * s, .58f * s, .18f * s, .54f * s, .18f * s, .36f * s)
+                    cubicTo(.18f * s, -.06f * s, .82f * s, -.06f * s, .82f * s, .36f * s)
+                    cubicTo(.82f * s, .54f * s, .64f * s, .58f * s, .64f * s, .7f * s)
+                    close()
+                }
+                drawPath(path, color, style = stroke)
+                line(.4f, .92f, .6f, .92f)
+            }
+            Glyph.Table -> { box(.06f, .12f, .94f, .88f); line(.06f, .38f, .94f, .38f); line(.4f, .38f, .4f, .88f) }
+            Glyph.Plug -> { line(.32f, .06f, .32f, .3f); line(.68f, .06f, .68f, .3f); box(.18f, .3f, .82f, .68f); line(.5f, .68f, .5f, .94f) }
+            Glyph.Layout -> { box(.08f, .08f, .92f, .92f); line(.42f, .08f, .42f, .92f); line(.42f, .5f, .92f, .5f) }
+            Glyph.Sidebar -> { box(.06f, .1f, .94f, .9f); line(.36f, .1f, .36f, .9f) }
+            Glyph.Gear -> {
+                line(.06f, .28f, .5f, .28f); line(.8f, .28f, .94f, .28f); drawCircle(color, s * .13f, Offset(s * .65f, s * .28f), style = stroke)
+                line(.06f, .72f, .2f, .72f); line(.5f, .72f, .94f, .72f); drawCircle(color, s * .13f, Offset(s * .35f, s * .72f), style = stroke)
+            }
+            Glyph.Trash -> { line(.08f, .24f, .92f, .24f); line(.36f, .24f, .36f, .08f, .64f, .08f, .64f, .24f); line(.18f, .24f, .24f, .94f, .76f, .94f, .82f, .24f) }
+            Glyph.Power -> { line(.5f, .06f, .5f, .48f); drawArc(color, -50f, 280f, false, Offset(s * .12f, s * .18f), Size(s * .76f, s * .76f), style = stroke) }
+            Glyph.SplitRight -> { box(.08f, .08f, .92f, .92f); line(.5f, .08f, .5f, .92f) }
+            Glyph.SplitDown -> { box(.08f, .08f, .92f, .92f); line(.08f, .5f, .92f, .5f) }
+            Glyph.Group -> { for ((x, y) in listOf(.26f to .26f, .74f to .26f, .26f to .74f, .74f to .74f)) box(x - .18f, y - .18f, x + .18f, y + .18f) }
+            Glyph.Undo -> {
+                line(.34f, .12f, .1f, .36f, .34f, .6f)
+                val path = Path().apply { moveTo(.1f * s, .36f * s); lineTo(.62f * s, .36f * s); cubicTo(1f * s, .36f * s, 1f * s, .88f * s, .62f * s, .88f * s); lineTo(.4f * s, .88f * s) }
+                drawPath(path, color, style = stroke)
+            }
+        }
+    }
+}
