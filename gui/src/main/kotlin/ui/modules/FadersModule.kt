@@ -127,13 +127,13 @@ object FadersModule : PanelModule {
                                     Column(Modifier.width(lane)) {
                                         VerticalFader(
                                             label = "${f.name} ${a.name}",
-                                            value = ctx.values[f.patchId to a.name] ?: 0f,
+                                            value = ctx.programmer.level(f.patchId, a.name),
                                             enabled = ctx.connected,
                                             height = faderHeight,
                                             color = Palette.attribute(a.name),
                                             width = lane,
                                             shape = laneShape(i, f.attributes.size),
-                                            onValueChange = { ctx.model.setValueFromUser(f.patchId, a.name, it) },
+                                            onValueChange = { ctx.programmer.set(f.patchId, a.name, it) },
                                         )
                                         Box(Modifier.height(24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                             Text(a.name, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -144,7 +144,7 @@ object FadersModule : PanelModule {
                             Column(
                                 Modifier.fillMaxWidth()
                                     .semantics { role = Role.Button; selected = on; contentDescription = "${f.name} auswählen" }
-                                    .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, fixtures.map { it.patchId }, ctrl, shift) },
+                                    .clickWithModifiers { _, shift -> ctx.selection.press(f.patchId, fixtures.map { it.patchId }, shift) },
                             ) {
                                 NameTag(f.name, on, Modifier.fillMaxWidth())
                                 Text(
