@@ -2,7 +2,8 @@ package archx.gui.panel
 
 import androidx.compose.runtime.mutableStateListOf
 
-data class FixtureGroup(val name: String, val ids: Set<Int>)
+/** [slot] ist der feste Platz im Pool, ab 1. Derselbe Platz gilt für die Playback-Leiste. */
+data class FixtureGroup(val name: String, val ids: Set<Int>, val slot: Int = 0)
 
 /** Gespeicherte Auswahlen. Nur im Speicher, nach dem Beenden ist alles weg (Show-Datei kommt später). */
 class GroupStore {
@@ -10,9 +11,15 @@ class GroupStore {
 
     private var counter = 0
 
-    fun save(ids: Set<Int>): FixtureGroup {
+    fun at(slot: Int): FixtureGroup? = groups.firstOrNull { it.slot == slot }
+
+    fun freeSlot(): Int = generateSequence(1) { it + 1 }.first { at(it) == null }
+
+    /** Speichert auf [slot]. Liegt dort schon eine Gruppe, behält sie ihren Namen und bekommt die neuen Fixtures. */
+    fun save(ids: Set<Int>, slot: Int = freeSlot()): FixtureGroup {
+        at(slot)?.let { old -> setIds(old, ids); return old.copy(ids = ids) }
         do counter++ while (groups.any { it.name == "Gruppe $counter" })
-        return FixtureGroup("Gruppe $counter", ids).also { groups += it }
+        return FixtureGroup("Gruppe $counter", ids, slot).also { groups += it }
     }
 
     /** Null bei Erfolg, sonst der Grund. */
@@ -38,7 +45,7 @@ class GroupStore {
     fun retain(valid: Set<Int>) {
         for (i in groups.indices) {
             val g = groups[i]
-            if (g.ids.any { it !in valid }) groups[i] = g.copy(ids = g.ids.filterTo(HashSet()) { it in valid })
+            if (g.ids.any { it !in valid }) groups[i] = g.copy(ids = g.ids.filterTo(LinkedHashSet()) { it in valid })
         }
     }
 }

@@ -193,6 +193,7 @@ fun ValueSlider(
     spread: String? = null,
     color: Color = Palette.Primary,
     big: Boolean = false,
+    labelWidth: Dp = 64.dp,
 ) {
     val mixed = spread != null
     val change by rememberUpdatedState(onValueChange)
@@ -259,7 +260,7 @@ fun ValueSlider(
         }
         bar(Modifier.fillMaxWidth())
     } else Row(modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Palette.TextMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(64.dp))
+        Text(label, color = Palette.TextMid, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(labelWidth))
         bar(Modifier.weight(1f))
         ValueText(label, value, enabled, onValueChange, Modifier.width(60.dp), text = shown, fontSize = 13.sp)
     }

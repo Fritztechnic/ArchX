@@ -1,144 +1,106 @@
 package archx.gui.ui.modules
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import archx.gui.panel.Rgb
+import archx.gui.guilink.FixtureView
+import archx.gui.panel.GrandMaster
 import archx.gui.panel.outputColor
 import archx.gui.ui.components.EmptyState
-import archx.gui.ui.components.Glyph
-import archx.gui.ui.components.Icon
 import archx.gui.ui.components.PanelFrame
+import archx.gui.ui.components.PoolCell
+import archx.gui.ui.components.PoolCellHeight
+import archx.gui.ui.components.PoolGrid
+import archx.gui.ui.components.PoolMin
+import archx.gui.ui.components.PoolTab
+import archx.gui.ui.components.PoolTabs
 import archx.gui.ui.components.RightClickMenu
-import archx.gui.ui.components.SearchField
-import archx.gui.ui.components.SmallButton
-import archx.gui.ui.components.clickWithModifiers
-import archx.gui.ui.components.hoverFill
-import archx.gui.ui.theme.InnerShape
-import archx.gui.ui.theme.Palette
-import kotlin.math.pow
+import archx.gui.ui.components.SlotGrid
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Fixture-Pool. Tippen nimmt dazu oder heraus, jeder Typ beginnt eine neue Reihe. */
 object FixturesModule : PanelModule {
     override val id = "fixtures"
     override val title = "Fixtures"
 
+    private enum class Tab { ALL, TYPES, SELECTED }
+
+    /** Fertige Auswahl, die sich aus dem Patch ergibt. */
+    private class Auto(val label: String, val ids: List<Int>)
+
     @Composable
     override fun Content(ctx: ModuleContext) {
-        var query by remember { mutableStateOf("") }
-        val shown = ctx.fixtures.filter {
-            query.isBlank() || it.name.contains(query, true) || it.patchId.toString() == query.trim()
-        }
-        val order = shown.map { it.patchId }
+        var tab by remember { mutableStateOf(Tab.ALL) }
         val sel = ctx.selection.selected
+        val kinds = remember(ctx.fixtures) { ctx.fixtures.groupBy { ctx.typeName(it) } }
+        val autos = remember(ctx.fixtures) {
+            val all = ctx.fixtures.map { it.patchId }
+            if (all.isEmpty()) emptyList() else kinds.map { (k, l) -> Auto(k, l.map { it.patchId }) } + listOf(
+                Auto("Alle", all), Auto("Ungerade", all.filter { ctx.number(it) % 2 == 1 }), Auto("Gerade", all.filter { ctx.number(it) % 2 == 0 }),
+            ) + ctx.fixtures.filter { it.universe > 0 }.groupBy { it.universe }.toSortedMap().map { (u, l) -> Auto("Universe $u", l.map { it.patchId }) }
+        }
+        val order = kinds.values.flatten().map { it.patchId }
 
-        PanelFrame(
-            title,
-            subtitle = if (sel.isEmpty()) "${ctx.fixtures.size} in der Show" else "${sel.size} von ${ctx.fixtures.size} gewählt",
-            actions = {
-                SearchField(query, { query = it }, Modifier.weight(1f, fill = false).width(190.dp), "Suchen")
-                SmallButton("Alle", { ctx.selection.replace(order) }, enabled = order.isNotEmpty())
-            },
-        ) {
-            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) { Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                if (shown.isEmpty()) {
-                    if (ctx.fixtures.isEmpty()) EmptyState("Keine Fixtures in der Show", noFixturesHint(ctx))
-                    else EmptyState("Nichts gefunden", "Gesucht wird nach Name oder ID.", Glyph.Search)
-                } else {
-                    LazyVerticalGrid(
-                        GridCells.Adaptive(118.dp),
-                        Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(shown, key = { it.patchId }) { f ->
-                            val on = f.patchId in sel
-                            val dim = ctx.values[f.patchId to "Dimmer"]
-                            val inBank = f.patchId in ctx.bank.ids
-                            RightClickMenu(
-                                onOpen = { if (!on) ctx.selection.replace(listOf(f.patchId)) },
-                                entries = { selectionEntries(ctx, order) },
-                            ) {
-                                // Punkt und Balken zeigen, wie das Gerät gerade leuchtet
-                                val light = outputColor(f.attributes.associate { it.name to (ctx.values[f.patchId to it.name] ?: 0f) })
-                                val lamp = if (light == null) Palette.Track else lampColor(light)
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(82.dp)
-                                        .clip(InnerShape)
-                                        .hoverFill(if (on) Palette.Raised else Palette.Inset, if (on) Palette.Raised else Palette.Strip)
-                                        .border(1.dp, if (on) Palette.Primary else Palette.Line, InnerShape)
-                                        .semantics { role = Role.Button; selected = on; contentDescription = "${f.name}, ID ${f.patchId}" }
-                                        .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) }
-                                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${f.patchId}", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                        Spacer(Modifier.weight(1f))
-                                        if (inBank) Icon(Glyph.Sliders, Palette.TextLo, Modifier.padding(end = 7.dp), 12.dp)
-                                        Box(Modifier.size(14.dp).clip(CircleShape).background(lamp).border(1.dp, Palette.LineStrong, CircleShape))
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    Text(f.name, color = Palette.TextHi, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${f.universe}.${f.address.toString().padStart(3, '0')}", color = Palette.TextLo, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                                        if (dim != null) Text("${(dim * 100).roundToInt()}", color = Palette.TextMid, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                    }
-                                    if (dim != null) Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Palette.Strip)) {
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth(dim.coerceIn(0f, 1f)).background(lamp))
-                                    }
-                                }
+        PanelFrame(title, subtitle = if (sel.isEmpty()) null else "${sel.size} von ${ctx.fixtures.size}") {
+            RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, order) }) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) {
+                        when {
+                            ctx.fixtures.isEmpty() -> EmptyState("Keine Fixtures in der Show", noFixturesHint(ctx))
+                            tab == Tab.TYPES -> SlotGrid(autos.size) { slot ->
+                                val a = autos.getOrNull(slot - 1)
+                                val lit = a != null && a.ids.isNotEmpty() && sel.containsAll(a.ids)
+                                PoolCell(slot, a?.label, { if (a != null) if (lit) ctx.selection.replace(sel - a.ids.toSet()) else ctx.selection.add(a.ids) }, lit = lit, note = a?.ids?.size?.toString())
                             }
+                            tab == Tab.SELECTED && sel.isEmpty() -> EmptyState("Nichts ausgewählt", "Hier stehen die gewählten Fixtures in der Reihenfolge der Auswahl.")
+                            else -> Pool(ctx, if (tab == Tab.SELECTED) listOf(sel.mapNotNull { i -> ctx.fixtures.firstOrNull { it.patchId == i } }) else kinds.values.toList(), order)
                         }
                     }
+                    PoolTabs(listOf(PoolTab(Tab.ALL, "Fixtures", ctx.fixtures.size), PoolTab(Tab.TYPES, "Automatisch", autos.size), PoolTab(Tab.SELECTED, "Gewählt", sel.size)), tab, { tab = it })
                 }
-            } }
+            }
         }
     }
-}
 
-/** Lampenfarbe für den Schirm: Farbton bleibt, Helligkeit wird angehoben, weil 40 % Licht nicht wie 40 % Pixel aussehen. */
-private fun lampColor(c: Rgb): Color {
-    val max = maxOf(c.r, c.g, c.b)
-    if (max <= 0f) return Palette.Track
-    val gain = max.pow(0.45f) / max
-    return lerp(Palette.Track, Color(c.r * gain, c.g * gain, c.b * gain), (max * 6f).coerceAtMost(1f))
+    @Composable
+    private fun Pool(ctx: ModuleContext, blocks: List<List<FixtureView>>, order: List<Int>) {
+        val sel = ctx.selection.selected
+        val last = ctx.selection.last
+        BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 10.dp)) {
+            val cols = ((maxWidth + 5.dp) / (PoolMin + 5.dp)).toInt().coerceAtLeast(2)
+            PoolGrid(cols) {
+                for (block in blocks) {
+                    items(block, key = { it.patchId }) { f ->
+                        val on = f.patchId in sel
+                        RightClickMenu(onOpen = { if (!on) ctx.selection.replace(listOf(f.patchId)) }, entries = { selectionEntries(ctx, order) }) {
+                            val light = outputColor(f.attributes.associate { it.name to (ctx.values[f.patchId to it.name] ?: 0f) })
+                            PoolCell(
+                                ctx.number(f.patchId), f.name, { shift -> ctx.selection.press(f.patchId, order, shift) },
+                                lit = on, strong = f.patchId == last, strip = lampColor(light),
+                                note = if (ctx.has(f.patchId, GrandMaster.DIMMER)) "${(ctx.programmer.level(f.patchId, GrandMaster.DIMMER) * 100).roundToInt()} %" else null,
+                            )
+                        }
+                    }
+                    // Rest der Reihe bleibt frei, der nächste Typ beginnt links
+                    val rest = (cols - block.size % cols) % cols
+                    if (rest > 0) item(span = { GridItemSpan(rest) }) { Spacer(Modifier.height(PoolCellHeight)) }
+                }
+            }
+        }
+    }
 }
