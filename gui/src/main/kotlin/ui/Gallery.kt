@@ -84,7 +84,7 @@ fun Gallery() = ArchXTheme {
                 var held by remember { mutableStateOf(false) }
                 PadButton("Toggle", lit, { lit = !lit })
                 PadButton("Flash\n(halten)", held, { held = true }, onRelease = { held = false })
-                PadButton("Blau", true, {}, color = Palette.Brand)
+                PadButton("aktiv", true, {}, color = Palette.Brand)
                 PadButton("aus", false, {}, enabled = false)
                 SmallButton("Normal", {})
                 SmallButton("Aktiv", {}, active = true)

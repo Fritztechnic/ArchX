@@ -1,22 +1,14 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Digits
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import archx.gui.ui.theme.Rubik
-import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +22,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -37,17 +31,25 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import archx.gui.ui.theme.Digits
+import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
+import kotlin.math.roundToInt
 
 /**
  * Drehregler (Encoder). Ziehen hoch/runter, Mausrad, Shift = fein,
@@ -150,7 +152,7 @@ fun Knob(
         if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
         val number = measurer.measure(
             if (mixed) "–" else (value * 100).roundToInt().toString(),
-            TextStyle(color = if (enabled) Palette.TextHi else Palette.TextLo, fontFamily = Rubik, fontFeatureSettings = Digits, fontWeight = FontWeight.Medium, fontSize = (this.size.minDimension / density * 0.29f).sp),
+            TextStyle(color = if (enabled) Palette.TextHi else Palette.TextLo, fontFamily = Geist, fontFeatureSettings = Digits, fontWeight = FontWeight.Medium, fontSize = (this.size.minDimension / density * 0.29f).sp),
         )
         drawText(number, topLeft = Offset(center.x - number.size.width / 2, center.y - number.size.height / 2))
     }

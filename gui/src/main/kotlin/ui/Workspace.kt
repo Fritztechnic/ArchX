@@ -1,103 +1,78 @@
 package archx.gui.ui
 
-import androidx.compose.foundation.shape.CircleShape
-import archx.gui.ui.theme.Outfit
-import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Rubik
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.semantics.contentDescription
-import archx.gui.ui.components.Glyph
-import archx.gui.ui.components.Icon
-import archx.gui.ui.components.StatusChip
-import archx.gui.ui.components.focusRing
-import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import archx.gui.ui.components.hoverFill
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
-import archx.gui.ui.components.LocalPaneChrome
-import archx.gui.ui.components.PaneChrome
-import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.drop
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import archx.gui.panel.FaderPanelModel
-import androidx.compose.ui.graphics.toComposeImageBitmap
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import archx.gui.ui.components.ClickMenu
-import archx.gui.ui.components.MenuEntry
-import archx.gui.ui.components.RightClickMenu
 import archx.gui.panel.FaderBank
+import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.GroupStore
-import archx.gui.panel.SelectionModel
-import archx.gui.ui.components.LoadingScreen
-import archx.gui.ui.components.SplitPane
-import archx.gui.ui.components.ToastHost
-import archx.gui.ui.components.ToastState
-import archx.gui.ui.modules.ModuleContext
 import archx.gui.panel.MasterBoard
 import archx.gui.panel.PatchService
+import archx.gui.panel.SelectionModel
+import archx.gui.ui.components.Backdrop
+import archx.gui.ui.components.FormDialog
+import archx.gui.ui.components.FormField
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.LoadingScreen
+import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.SmallButton
+import archx.gui.ui.components.ToastHost
+import archx.gui.ui.components.ToastState
+import archx.gui.ui.components.card
+import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.Modules
 import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
+import java.io.File
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+
+/** Ab dieser Fensterbreite steht die Seitenleiste ausgeschrieben da. */
+private val WideFrom = 1040.dp
+
+private val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12)
 
 /**
- * Hauptfenster: Workspace-Leiste links, Layout in der Mitte, Kommandozeile unten.
- * Layouts lassen sich im Fenster umbauen (Modul wechseln, teilen, schließen) und werden gespeichert.
- * [modeLabel] steht nur im Status (z. B. "Demo").
+ * Hauptfenster: Seitenleiste mit Ansichten und Ausgabe, daneben die Karten der Ansicht, unten Befehle und Auswahl.
+ * Feste Ansichten sind für die üblichen Aufgaben da, eigene baut man im Bearbeitungsmodus.
+ * [modeLabel] steht nur neben dem Logo (z. B. "Demo"), [startView] zählt feste und eigene Ansichten durch.
  */
 @OptIn(FlowPreview::class)
 @Composable
@@ -108,16 +83,28 @@ fun Workspace(
     patch: PatchService? = null,
     masterFile: java.io.File? = MasterBoard.defaultFile(),
     modeLabel: String? = null,
+    startView: Int = 0,
 ) {
     val selection = remember { SelectionModel() }
     val groups = remember { GroupStore() }
     val bank = remember { FaderBank() }
     val toasts = remember { ToastState() }
     val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile) }
-    var active by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    val items = store.items
-    val idx = active.coerceIn(0, items.lastIndex)
+    val own = store.items
+    // Aufteilung fester Ansichten gilt bis zum Beenden
+    val builtin = remember { mutableStateListOf<Layout>().also { l -> l.addAll(BuiltinViews.all.map { it.layout }) } }
+    var active by remember { mutableIntStateOf(startView) }
+    val idx = active.coerceIn(0, builtin.size + own.lastIndex)
+    val ownIdx = idx - builtin.size
+
+    // Entwurf im Bearbeitungsmodus, erst "Fertig" schreibt ihn zurück
+    var draft by remember { mutableStateOf<Layout?>(null) }
+    var dialog by remember { mutableStateOf<ViewDialog?>(null) }
+    // ohne eigene Wahl entscheidet die Fensterbreite
+    var narrowChoice by remember { mutableStateOf<Boolean?>(null) }
+    var cramped by remember { mutableStateOf(false) }
+    val narrow = narrowChoice ?: cramped
 
     val dock = remember { DockState() }
     val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, patch) }
@@ -138,263 +125,162 @@ fun Workspace(
         snapshotFlow { LayoutCodec.encode(store.items.toList()) }.drop(1).debounce(400).collect { store.save() }
     }
 
-    val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12)
-    ArchXTheme { Box(
+    fun commit() { draft?.let { d -> if (ownIdx in own.indices) own[ownIdx] = own[ownIdx].copy(layout = d) }; draft = null; dock.cancel() }
+    fun open(i: Int) { if (i != idx) commit(); active = i }
+    fun edit(i: Int) { open(builtin.size + i); draft = own[i].layout }
+    fun add(name: String, layout: Layout, at: Int = own.size): Int {
+        commit()
+        own.add(at, WorkspaceDef(uniqueName(name, own.map { it.name } + BuiltinViews.all.map { it.name }), layout))
+        active = builtin.size + at
+        return at
+    }
+    fun move(i: Int, by: Int) {
+        val j = i + by
+        if (i !in own.indices || j !in own.indices) return
+        commit()
+        val current = own.getOrNull(ownIdx)
+        val t = own.removeAt(i); own.add(j, t)
+        if (current != null) active = builtin.size + own.indexOfFirst { it === current }.coerceAtLeast(0)
+    }
+    fun delete(i: Int) {
+        if (i !in own.indices) return
+        // ein Entwurf der gelöschten Ansicht ist hinfällig, der einer anderen nicht
+        if (i == ownIdx) { draft = null; dock.cancel() } else commit()
+        val gone = own.removeAt(i)
+        if (ownIdx == i) active = if (own.isEmpty()) 0 else builtin.size + i.coerceAtMost(own.lastIndex)
+        else if (ownIdx > i) active = idx - 1
+        toasts.show("„${gone.name}“ gelöscht", action = "Rückgängig") { add(gone.name, gone.layout, i.coerceAtMost(own.size)) }
+    }
+    fun ownMenu(i: Int): List<MenuEntry> = own.getOrNull(i)?.let { d ->
+        listOf(
+            MenuEntry.Item("Felder bearbeiten") { dialog = null; edit(i) },
+            MenuEntry.Item("Umbenennen …") { dialog = ViewDialog.Rename(d) },
+            MenuEntry.Item("Duplizieren") { dialog = null; add("${d.name} Kopie", d.layout, i + 1) },
+            MenuEntry.Divider,
+            MenuEntry.Item("Nach oben", enabled = i > 0) { move(i, -1) },
+            MenuEntry.Item("Nach unten", enabled = i < own.lastIndex) { move(i, 1) },
+            MenuEntry.Divider,
+            MenuEntry.Item("Löschen", danger = true) { delete(i) },
+        )
+    }.orEmpty()
+    fun builtinMenu(i: Int): List<MenuEntry> = listOf(
+        MenuEntry.Item("Als eigene Ansicht kopieren") { edit(add("${BuiltinViews.all[i].name} Kopie", builtin[i])) },
+        MenuEntry.Item("Aufteilung zurücksetzen", enabled = builtin[i] != BuiltinViews.all[i].layout) { builtin[i] = BuiltinViews.all[i].layout },
+    )
+
+    ArchXTheme { BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Palette.Bg)
             .focusRequester(focus)
             .focusTarget()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (e.key == Key.Z && e.isCtrlPressed && patch?.canUndo == true) { patch.undo(); return@onPreviewKeyEvent true }
+                if (e.key == Key.B && e.isCtrlPressed) { narrowChoice = !narrow; return@onPreviewKeyEvent true }
+                if (e.key == Key.Escape && draft != null) { draft = null; dock.cancel(); return@onPreviewKeyEvent true }
                 val i = hotkeys.indexOf(e.key)
-                if (i in items.indices) { active = i; true } else false
+                if (i in 0 until builtin.size + own.size) { open(i); true } else false
             },
     ) {
+        val tight = maxWidth < WideFrom
+        SideEffect { cramped = tight }
+        Backdrop()
         Crossfade(ready, animationSpec = tween(400)) { isReady ->
             if (!isReady) {
                 LoadingScreen(ctx.connected)
             } else {
-                Column(Modifier.fillMaxSize()) {
-                    Rail(
-                        items.map { it.name }, idx, { active = it }, modeLabel,
-                        status = { StatusStrip(ctx) },
-                        onAdd = { tpl ->
-                            var name = tpl.name
-                            var n = 2
-                            while (items.any { it.name == name }) name = "${tpl.name} ${n++}"
-                            items.add(tpl.copy(name = name)); active = items.lastIndex
+                Row(Modifier.fillMaxSize().padding(Gap), horizontalArrangement = Arrangement.spacedBy(Gap)) {
+                    var n = 0
+                    Sidebar(
+                        ctx,
+                        sections = BuiltinViews.all.groupBy { it.section }.map { (title, views) ->
+                            title to views.map { v -> val i = n++; NavItem(v.name, v.glyph, "F${i + 1}") { builtinMenu(i) } }
                         },
-                        onRename = { i, n -> items[i] = items[i].copy(name = n.ifBlank { items[i].name }) },
-                        onDuplicate = { i ->
-                            items.add(i + 1, items[i].copy(name = "${items[i].name} Kopie")); active = i + 1
-                        },
-                        onMove = { i, d ->
-                            val j = i + d
-                            if (j in items.indices) { val t = items[i]; items[i] = items[j]; items[j] = t; active = j }
-                        },
-                        onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
+                        own = own.mapIndexed { i, d -> NavItem(d.name, Glyph.Layout, "F${builtin.size + i + 1}".takeIf { builtin.size + i < hotkeys.size }) { ownMenu(i) } },
+                        active = idx,
+                        narrow = narrow,
+                        modeLabel = modeLabel,
+                        onSelect = ::open,
+                        onToggle = { narrowChoice = !narrow },
+                        onNew = { dialog = ViewDialog.New },
+                        onManage = { dialog = ViewDialog.Manage },
                     )
-                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap)) {
+                        val d = draft
+                        if (d != null) EditBar(own.getOrNull(ownIdx)?.name.orEmpty(), onDiscard = { draft = null; dock.cancel() }, onDone = ::commit)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            val def = items[idx]
-                            fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
-                            dock.onDrop = { src, dst, zone -> edit { it.moveLeaf(src, dst, zone) } }
-                            LayoutHost(
-                                def.layout, emptyList(), ctx, dock,
-                                onModule = { p, id -> edit { it.setModule(p, id) } },
-                                onSplit = { p, h -> edit { it.splitAt(p, h, "fixtures") } },
-                                onFraction = { p, f -> edit { it.setFraction(p, f) } },
-                                onClose = { p ->
-                                    val next = def.layout.removeAt(p)
-                                    when {
-                                        next != null -> edit { next }
-                                        items.size > 1 -> { items.removeAt(idx); active = (idx - 1).coerceAtLeast(0) }
-                                        else -> edit { Layout.Leaf("fixtures") }
-                                    }
-                                },
-                                lastWorkspace = items.size == 1,
-                            )
+                            val shown = d ?: if (ownIdx < 0) builtin[idx] else own[ownIdx].layout
+                            dock.onDrop = { src, dst, zone -> draft = draft?.moveLeaf(src, dst, zone) }
+                            // eigene Identität pro Ansicht, sonst wandern Suche und Rollstand mit
+                            key(idx, d != null) {
+                                LayoutHost(
+                                    shown, emptyList(), ctx, dock,
+                                    onFraction = { p, f ->
+                                        when {
+                                            draft != null -> draft = draft?.setFraction(p, f)
+                                            ownIdx < 0 -> builtin[idx] = builtin[idx].setFraction(p, f)
+                                            else -> own[ownIdx] = own[ownIdx].copy(layout = own[ownIdx].layout.setFraction(p, f))
+                                        }
+                                    },
+                                    edit = if (d == null) null else LayoutActions(
+                                        setModule = { p, id -> draft = draft?.setModule(p, id) },
+                                        split = { p, h ->
+                                            // das neue Feld zeigt etwas, das in der Ansicht noch fehlt
+                                            draft = draft?.let { l -> l.splitAt(p, h, Modules.all.map { it.id }.firstOrNull { it !in l.moduleIds() } ?: "fixtures") }
+                                        },
+                                        remove = { p -> draft = draft?.removeAt(p) ?: draft },
+                                    ),
+                                )
+                            }
                         }
-                        CommandLine(ctx)
+                        if (d == null) ActionBar(ctx)
                     }
                 }
             }
         }
         DockOverlay(dock)
-        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 64.dp))
+        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 92.dp))
+        when (val w = dialog) {
+            null -> {}
+            ViewDialog.New -> NewViewDialog({ dialog = null }) { name, layout -> dialog = null; edit(add(name, layout)) }
+            ViewDialog.Manage -> ManageViewsDialog(
+                own, onClose = { dialog = null }, onOpen = { dialog = null; open(builtin.size + it) }, onNew = { dialog = ViewDialog.New },
+                onMove = ::move, onDelete = ::delete, menu = ::ownMenu,
+            )
+            is ViewDialog.Rename -> FormDialog("Ansicht umbenennen", listOf(FormField("Name", w.view.name)), "Übernehmen", { dialog = null }, onOk = { v ->
+                val name = v[0].trim().take(24)
+                val i = own.indexOfFirst { it === w.view }
+                when {
+                    name.isEmpty() -> "Name fehlt"
+                    own.any { it !== w.view && it.name == name } || BuiltinViews.all.any { it.name == name } -> "Name gibt es schon"
+                    else -> { if (i >= 0) own[i] = own[i].copy(name = name); dialog = null; null }
+                }
+            })
+        }
     } }
 }
 
-/** Zeigt beim Ziehen, wo das Feld landet, und ein Etikett am Zeiger. */
-@Composable
-private fun DockOverlay(dock: DockState) {
-    if (dock.source == null) return
-    val target = dock.target
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    Canvas(Modifier.fillMaxSize()) {
-        if (target != null) {
-            val r = zoneRect(dock.rectOf(target.first) ?: return@Canvas, target.second).let { androidx.compose.ui.geometry.Rect(it.left + 4.dp.toPx(), it.top + 4.dp.toPx(), it.right - 4.dp.toPx(), it.bottom - 4.dp.toPx()) }
-            drawRoundRect(Palette.Brand.copy(alpha = 0.16f), r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
-            drawRoundRect(Palette.Brand, r.topLeft, r.size, androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-        }
-    }
-    Text(
-        dock.title,
-        color = Palette.TextHi,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
-            .offset { androidx.compose.ui.unit.IntOffset(dock.pointer.x.toInt() + with(density) { 14.dp.roundToPx() }, dock.pointer.y.toInt() + with(density) { 10.dp.roundToPx() }) }
-            .clip(Edge)
-            .background(Palette.Strip)
-            .border(1.dp, Palette.Brand, Edge)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    )
+private val Gap = 12.dp
+
+private sealed interface ViewDialog {
+    data object New : ViewDialog
+    data object Manage : ViewDialog
+    class Rename(val view: WorkspaceDef) : ViewDialog
 }
 
-private val moduleNames = Modules.all.map { it.id to it.title }
-
+/** Kopf des Bearbeitungsmodus. */
 @Composable
-private fun LayoutHost(
-    layout: Layout,
-    path: Path,
-    ctx: ModuleContext,
-    dock: DockState,
-    onModule: (Path, String) -> Unit,
-    onSplit: (Path, Boolean) -> Unit,
-    onFraction: (Path, Float) -> Unit,
-    onClose: (Path) -> Unit,
-    lastWorkspace: Boolean,
-) {
-    when (layout) {
-        is Layout.Leaf -> {
-            val m = Modules.byId(layout.moduleId)
-            val chrome = PaneChrome(
-                layout.moduleId, moduleNames,
-                pick = { onModule(path, it) },
-                split = { onSplit(path, it) },
-                close = { onClose(path) },
-                closeLabel = when {
-                    path.isNotEmpty() -> "Feld schließen"
-                    lastWorkspace -> "Zurücksetzen"
-                    else -> "Workspace löschen"
-                },
-                path = path,
-                dock = dock,
-            )
-            val slot = remember { DockState.Slot() }
-            DisposableEffect(path) {
-                dock.register(path, slot)
-                onDispose { dock.unregister(path, slot) }
-            }
-            CompositionLocalProvider(LocalPaneChrome provides chrome) {
-                Box(Modifier.fillMaxSize().onGloballyPositioned { slot.rect = it.boundsInRoot() }) {
-                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 12.sp)
-                }
-            }
-        }
-        is Layout.Split -> SplitPane(
-            horizontal = layout.horizontal,
-            fraction = layout.fraction,
-            onFractionChange = { onFraction(path, it) },
-            first = { LayoutHost(layout.first, path + 0, ctx, dock, onModule, onSplit, onFraction, onClose, lastWorkspace) },
-            second = { LayoutHost(layout.second, path + 1, ctx, dock, onModule, onSplit, onFraction, onClose, lastWorkspace) },
-        )
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Rail(
-    names: List<String>,
-    active: Int,
-    onSelect: (Int) -> Unit,
-    modeLabel: String?,
-    status: @Composable () -> Unit,
-    onAdd: (WorkspaceDef) -> Unit,
-    onRename: (Int, String) -> Unit,
-    onDuplicate: (Int) -> Unit,
-    onMove: (Int, Int) -> Unit,
-    onDelete: (Int) -> Unit,
-) {
-    var editing by remember { mutableIntStateOf(-1) }
+private fun EditBar(name: String, onDiscard: () -> Unit, onDone: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(Palette.Panel).padding(start = 14.dp),
+        Modifier.fillMaxWidth().card().padding(start = 20.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
-        androidx.compose.foundation.Image(logo, null, Modifier.size(28.dp))
-        Text("ArchX", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Outfit)
-        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-    // passt nicht alles hin, scrollen die Tabs, der Status rechts bleibt immer sichtbar
-    Row(
-        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        names.forEachIndexed { i, name ->
-            val on = i == active
-            val shape = CircleShape
-            RightClickMenu(
-                entries = {
-                    listOf(
-                        MenuEntry.Title(name),
-                        MenuEntry.Item("Umbenennen") { editing = i },
-                        MenuEntry.Item("Duplizieren") { onDuplicate(i) },
-                        MenuEntry.Divider,
-                        MenuEntry.Item("Nach links", enabled = i > 0) { onMove(i, -1) },
-                        MenuEntry.Item("Nach rechts", enabled = i < names.lastIndex) { onMove(i, 1) },
-                        MenuEntry.Divider,
-                        MenuEntry.Item("Löschen", danger = true, enabled = names.size > 1) { onDelete(i) },
-                    )
-                },
-            ) { Row(
-                Modifier
-                    .focusRing(shape)
-                    .clip(shape)
-                    .height(36.dp)
-                    .hoverFill(if (on) Palette.TextHi else Color.Transparent, if (on) Palette.TextHi else Palette.Hover)
-                    .semantics { role = Role.Tab; selected = on }
-                    .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (editing == i) {
-                    var text by remember { mutableStateOf(name) }
-                    val fr = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { fr.requestFocus() }
-                    BasicTextField(
-                        text, { text = it.take(24) },
-                        singleLine = true,
-                        textStyle = TextStyle(color = if (on) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontFamily = Rubik),
-                        cursorBrush = SolidColor(if (on) Palette.Ink else Palette.Brand),
-                        modifier = Modifier.width(110.dp).focusRequester(fr).onPreviewKeyEvent {
-                            if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.Escape)) {
-                                if (it.key == Key.Enter) onRename(i, text.trim())
-                                editing = -1
-                                true
-                            } else false
-                        },
-                    )
-                } else {
-                    Text(name, color = if (on) Palette.Ink else Palette.TextMid, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Ink else Palette.TextLo, fontSize = 12.sp)
-                }
-            } }
+        Column(Modifier.weight(1f)) {
+            Text("„$name“ bearbeiten", color = Palette.TextHi, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Felder ziehen zum Verschieben, Zwischenraum ziehen für die Größe.", color = Palette.TextLo, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        ClickMenu({
-            listOf<MenuEntry>(MenuEntry.Title("Neuer Workspace"), MenuEntry.Item("Leer") { onAdd(WorkspaceDef("Workspace", Layout.Leaf("fixtures"))) }) +
-                DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
-        }) { open ->
-            Row(
-                Modifier.size(32.dp).focusRing(Edge).clip(Edge).hoverFill(Color.Transparent, Palette.Hover)
-                    .semantics { role = Role.Button; contentDescription = "Neuer Workspace" }.clickable(onClick = open),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) { Icon(Glyph.Plus, Palette.TextMid) }
-        }
-    }
-        status()
-    }
-}
-
-/** Was man in jedem Workspace wissen muss: Blackout, gezogener Grand Master, Auswahl, Verbindung. */
-@Composable
-private fun StatusStrip(ctx: ModuleContext) {
-    val gm = ctx.master.gm
-    val count = ctx.selection.selected.size
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        if (count > 0) Text("$count gewählt", color = Palette.Brand, fontSize = 13.sp, maxLines = 1)
-        if (gm.blackout) {
-            Box(Modifier.height(36.dp).clip(CircleShape).background(Palette.Danger).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
-                Text("Blackout", color = Palette.Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        } else if (gm.level < 1f) {
-            StatusChip("Grand ${(gm.level * 100).roundToInt()} %", Palette.Level)
-        }
-        StatusChip(if (ctx.connected) "Verbunden" else "Getrennt", if (ctx.connected) Palette.Ok else Palette.Danger, Modifier.padding(end = 14.dp))
+        SmallButton("Verwerfen", onDiscard)
+        SmallButton("Fertig", onDone, active = true)
     }
 }

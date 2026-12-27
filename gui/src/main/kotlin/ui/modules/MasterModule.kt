@@ -1,31 +1,26 @@
 package archx.gui.ui.modules
 
-import archx.gui.ui.theme.Tile
-import androidx.compose.foundation.layout.fillMaxWidth
-import archx.gui.ui.components.NameTag
-import archx.gui.ui.theme.Rubik
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
-import archx.gui.ui.components.EmptyState
-import archx.gui.ui.components.Glyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,21 +42,26 @@ import archx.gui.panel.TileSize
 import archx.gui.panel.patchConflicts
 import archx.gui.panel.tapBpm
 import archx.gui.ui.components.ClickMenu
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.NameTag
 import archx.gui.ui.components.PadButton
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.RightClickMenu
-import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.VerticalFader
+import archx.gui.ui.theme.Geist
+import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
-import kotlinx.coroutines.delay
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
-/** Das Wichtigste auf einen Blick. Welche Kacheln da sind, bestimmt man per Rechtsklick oder über "+". */
+/** Eigene Kacheln für den Betrieb. Grand Master und Blackout stehen immer in der Seitenleiste. Welche Kacheln da sind, bestimmt man per Rechtsklick oder über "+". */
 object MasterModule : PanelModule {
     override val id = "master"
-    override val title = "Master"
+    override val title = "Schnellzugriff"
 
     private val started = System.currentTimeMillis()
 
@@ -80,8 +81,8 @@ object MasterModule : PanelModule {
         val board = ctx.master
         PanelFrame(
             title,
-            toolbar = {
-                ClickMenu(entries = { addEntries(ctx) }) { open -> SmallButton("Kachel", open, icon = Glyph.Plus) }
+            actions = {
+                ClickMenu(entries = { addEntries(ctx) }) { open -> IconButton(Glyph.Plus, "Kachel hinzufügen", open, filled = true) }
             },
         ) {
             RightClickMenu(Modifier.fillMaxSize(), entries = {
@@ -89,7 +90,7 @@ object MasterModule : PanelModule {
             }) {
               Box(Modifier.fillMaxSize()) {
                 FlowRow(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -110,7 +111,7 @@ object MasterModule : PanelModule {
                     }
                 }
                 if (board.tiles.isEmpty()) {
-                    EmptyState("Keine Kacheln", "Füge oben mit „Kachel“ Fader, Tasten oder die Uhr hinzu.")
+                    EmptyState("Keine Kacheln", "Füge über das Plus oben Fader, Tasten oder die Uhr hinzu.", Glyph.Plus)
                 }
               }
             }
@@ -227,20 +228,20 @@ object MasterModule : PanelModule {
         var now by remember { mutableStateOf(LocalTime.now()) }
         LaunchedEffect(Unit) { while (true) { now = LocalTime.now(); delay(500) } }
         val run = (System.currentTimeMillis() - started) / 1000
-        val shape = Tile
+        val shape = InnerShape
         Column(
             Modifier.size(size * 2 + 8.dp, size).clip(shape).background(Palette.Strip).padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(clockFmt.format(now), color = color, fontSize = 28.sp, fontWeight = FontWeight.Medium)
-            Text("%d:%02d:%02d".format(run / 3600, run / 60 % 60, run % 60), color = Palette.TextLo, fontSize = 12.sp, fontFamily = Rubik)
+            Text("%d:%02d:%02d".format(run / 3600, run / 60 % 60, run % 60), color = Palette.TextLo, fontSize = 12.sp, fontFamily = Geist)
         }
     }
 
     @Composable
     private fun StatusTile(ctx: ModuleContext, color: Color, size: Dp) {
         val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures).size }
-        val shape = Tile
+        val shape = InnerShape
         Column(
             Modifier.size(size * 2 + 8.dp, size).clip(shape).background(Palette.Strip).padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween,

@@ -1,7 +1,5 @@
 package archx.gui.ui.components
 
-import androidx.compose.foundation.shape.CircleShape
-import archx.gui.ui.theme.Tile
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import archx.gui.panel.Hsv
 import archx.gui.panel.hsvToRgb
+import archx.gui.ui.theme.CardShape
 import archx.gui.ui.theme.Palette
 
 /** Pan/Tilt-Fläche. x und y laufen von 0 bis 1, y=0 ist oben. Doppelklick = Mitte. */
@@ -62,9 +64,9 @@ fun XYPad(
 
     Canvas(
         modifier
-            .clip(Tile)
+            .clip(CardShape)
             .background(Palette.Inset)
-            .then(if (focused) Modifier.border(2.dp, Palette.Brand, Tile) else Modifier)
+            .then(if (focused) Modifier.border(2.dp, Palette.Brand, CardShape) else Modifier)
             .semantics { contentDescription = label }
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -135,7 +137,7 @@ fun ColorPicker(
         Canvas(
             Modifier
                 .fillMaxWidth().aspectRatio(1f)
-                .clip(Tile)
+                .clip(CardShape)
                 .semantics { contentDescription = "Sättigung und Helligkeit" }
                 .pointerInput(Unit) {
                     awaitEachGesture {

@@ -1,26 +1,12 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Tile
-import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Rubik
-import androidx.compose.foundation.focusable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -35,36 +21,53 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import archx.gui.ui.removeAt
+import archx.gui.ui.theme.ControlShape
+import archx.gui.ui.theme.Geist
+import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
 import kotlinx.coroutines.delay
 
 /**
- * Taste im Onyx-Stil (Executor/Flash). Leuchtet bei [lit] ganz in [color], wie eine hinterleuchtete Taste; erste Zeile der Beschriftung groß. [onPress] kommt beim Drücken,
+ * Große Taste (Executor/Flash). Leuchtet bei [lit] ganz in [color], wie eine hinterleuchtete Taste; erste Zeile der Beschriftung groß. [onPress] kommt beim Drücken,
  * [onRelease] beim Loslassen, also auch als Momentary-Taste (Flash) nutzbar.
  */
 @Composable
@@ -81,7 +84,7 @@ fun PadButton(
     val press by rememberUpdatedState(onPress)
     val release by rememberUpdatedState(onRelease)
     val isEnabled by rememberUpdatedState(enabled)
-    val shape = Tile
+    val shape = InnerShape
     // per Tastatur gehalten; muss auch bei Fokusverlust losgelassen werden, sonst hängt ein Flash
     var keyHeld by remember { mutableStateOf(false) }
     fun keyUp() { if (keyHeld) { keyHeld = false; release() } }
@@ -142,11 +145,11 @@ fun StatusChip(text: String, color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Name unter einer Bahn. Ausgewählt liegt er auf einer cyanfarbenen Fläche. */
+/** Name unter einer Bahn. Ausgewählt liegt er auf heller Fläche. */
 @Composable
 fun NameTag(text: String, on: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.height(28.dp).clip(Edge).background(if (on) Palette.Brand else Color.Transparent).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-        Text(text, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Box(modifier.height(28.dp).clip(ControlShape).background(if (on) Palette.Brand else Color.Transparent).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+        Text(text, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -157,15 +160,16 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Rubik),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Geist),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier,
         decorationBox = { inner ->
             Row(
                 Modifier
-                    .clip(Edge)
-                    .background(Palette.Inset)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clip(ControlShape)
+                    .background(Palette.Strip)
+                    .height(34.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Glyph.Search, Palette.TextLo, size = 13.dp)
@@ -196,7 +200,7 @@ fun SmallButton(
     enabled: Boolean = true,
     icon: Glyph? = null,
 ) {
-    val shape = Edge
+    val shape = ControlShape
     val color = if (!enabled) Palette.TextLo.copy(alpha = 0.6f) else if (active) Palette.Ink else Palette.TextHi
     Row(
         modifier
@@ -206,30 +210,42 @@ fun SmallButton(
             .then(
                 when {
                     !enabled -> Modifier
-                    active -> Modifier.background(Palette.TextHi)
+                    active -> Modifier.hoverFill(Palette.Primary, Color.White)
                     else -> Modifier.hoverFill(Palette.Strip, Palette.Hover)
                 },
             )
             .semantics { selected = active }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (icon != null) Icon(icon, color, size = 11.dp)
-        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
+}
+
+/** Breite Taste für Dialoge. [primary] ist die eine Haupthandlung, alle anderen haben nur einen Rand. */
+@Composable
+fun WideButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
+    Box(
+        modifier.fillMaxWidth().height(36.dp).focusRing(ControlShape).clip(ControlShape)
+            .then(if (primary) Modifier.hoverFill(Palette.Primary, Color.White) else Modifier.border(1.dp, Palette.Raised, ControlShape).hoverFill(Color.Transparent, Palette.Strip))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = if (primary) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }
 
 @Stable
 class ToastState {
-    class Toast(val id: Long, val text: String, val error: Boolean)
+    class Toast(val id: Long, val text: String, val error: Boolean, val action: String?, val onAction: () -> Unit)
 
     val items = mutableStateListOf<Toast>()
     private var next = 0L
 
-    fun show(text: String, error: Boolean = false) {
-        items += Toast(next++, text, error)
+    /** [action] ist eine zusätzliche Taste in der Meldung, z. B. "Rückgängig". */
+    fun show(text: String, error: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
+        items += Toast(next++, text, error, action, onAction)
         if (items.size > 4) items.removeAt(0)
     }
 }
@@ -237,26 +253,27 @@ class ToastState {
 /** Meldungen unten rechts, verschwinden nach ein paar Sekunden von selbst. */
 @Composable
 fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
-    Column(modifier.width(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (t in state.items) {
             LaunchedEffect(t.id) {
-                delay(if (t.error) 5000 else 2500)
+                delay(if (t.error || t.action != null) 6000 else 2500)
                 state.items.remove(t)
             }
             AnimatedVisibility(true, enter = fadeIn(), exit = fadeOut()) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(Edge)
-                        .background(Palette.Strip)
-                        .border(1.dp, if (t.error) Palette.Danger else Palette.LineStrong, Edge)
+                        .clip(InnerShape)
+                        .background(Palette.Popup)
+                        .border(1.dp, if (t.error) Palette.Danger else Palette.Raised, InnerShape)
                         .clickable { state.items.remove(t) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(if (t.error) Glyph.Close else Glyph.Check, if (t.error) Palette.Danger else Palette.Ok)
-                    Text(t.text, color = Palette.TextHi, fontSize = 12.sp)
+                    Text(t.text, color = Palette.TextHi, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (t.action != null) SmallButton(t.action, { state.items.remove(t); t.onAction() })
                 }
             }
         }

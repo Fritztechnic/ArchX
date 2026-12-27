@@ -7,10 +7,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
-import archx.gui.ui.DefaultWorkspaces
+import archx.gui.ui.BuiltinViews
 import archx.gui.ui.DemoShow
 import archx.gui.ui.Gallery
 import archx.gui.ui.Workspace
+import archx.gui.ui.WorkspaceDef
 import archx.gui.ui.WorkspaceStore
 import archx.gui.ui.modules.Modules
 import org.jetbrains.skia.EncodedImageFormat
@@ -20,7 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Zeichnet jeden Start-Workspace ohne Fenster. Fängt Abstürze beim Zeichnen ab;
+ * Zeichnet jede Ansicht ohne Fenster. Fängt Abstürze beim Zeichnen ab;
  * mit `ARCHX_RENDER_DIR=/pfad` werden die Bilder zusätzlich als PNG abgelegt.
  */
 class RenderTest {
@@ -39,27 +40,28 @@ class RenderTest {
     }
 
     @Composable
-    private fun DemoWorkspace(index: Int) {
+    private fun DemoWorkspace(view: Int) {
         var version by remember { mutableIntStateOf(0) }
         val demo = remember { DemoShow.create { version++ } }
         val dir = remember { Files.createTempDirectory("archx-render").toFile().apply { deleteOnExit() } }
         val store = remember {
+            // ein paar Werte, damit man Pegel und Farben sieht
+            demo.model.fixtures.forEachIndexed { n, f ->
+                f.attributes.forEachIndexed { k, a -> demo.model.setValueFromUser(f.patchId, a.name, ((n * 23 + k * 37) % 101) / 100f) }
+            }
             WorkspaceStore(File(dir, "ws.txt"), Modules.all.map { it.id }.toSet(), "fixtures").also {
-                val def = DefaultWorkspaces.create()[index]
-                it.items.clear(); it.items.add(def)
-                // ein paar Werte, damit man Pegel und Farben sieht
-                demo.model.fixtures.forEachIndexed { n, f ->
-                    f.attributes.forEachIndexed { k, a -> demo.model.setValueFromUser(f.patchId, a.name, ((n * 23 + k * 37) % 101) / 100f) }
-                }
-                it.items.addAll(DefaultWorkspaces.create().filterIndexed { i, _ -> i != index })
+                it.items.clear()
+                it.items.add(WorkspaceDef("Theater", BuiltinViews.templates[2].layout))
+                it.items.add(WorkspaceDef("Aufbau", BuiltinViews.templates[1].layout))
             }
         }
-        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo")
+        Workspace(demo.model, version, store, demo.patch, masterFile = null, modeLabel = "Demo", startView = view)
     }
 
     @Test
-    fun rendersEveryDefaultWorkspace() {
-        DefaultWorkspaces.create().forEachIndexed { i, d -> render("ws-$i-${d.name.lowercase()}", 1440, 900) { DemoWorkspace(i) } }
+    fun rendersEveryView() {
+        BuiltinViews.all.forEachIndexed { i, v -> render("view-$i-${v.name.lowercase()}", 1440, 900) { DemoWorkspace(i) } }
+        render("view-own", 1440, 900) { DemoWorkspace(BuiltinViews.all.size) }
     }
 
     @Test

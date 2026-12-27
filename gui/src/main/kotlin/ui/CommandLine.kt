@@ -1,18 +1,14 @@
 package archx.gui.ui
 
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.size
-import archx.gui.ui.theme.Rubik
-import archx.gui.ui.components.Glyph
-import archx.gui.ui.components.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -32,16 +29,50 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.CommandParser
 import archx.gui.panel.CommandResult
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
+import archx.gui.ui.components.IconButton
+import archx.gui.ui.components.SmallButton
+import archx.gui.ui.components.card
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.ui.modules.putOnFaders
+import archx.gui.ui.modules.saveAsGroup
+import archx.gui.ui.theme.ControlShape
+import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
+
+/** Fußzeile unter jeder Ansicht: Befehle links, rechts die Auswahl und was man mit ihr tun kann. */
+@Composable
+fun ActionBar(ctx: ModuleContext) {
+    val sel = ctx.selection.selected
+    BoxWithConstraints(Modifier.fillMaxWidth().card(ControlShape).padding(8.dp)) {
+        val roomy = maxWidth > 760.dp
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CommandLine(ctx, Modifier.weight(1f))
+            if (sel.isEmpty()) {
+                if (roomy) Text("Nichts gewählt", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                return@Row
+            }
+            Text("${sel.size} gewählt", color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp, end = 4.dp))
+            if (roomy) {
+                SmallButton("Auf Fader legen", { putOnFaders(ctx) })
+                SmallButton("Als Gruppe speichern", { saveAsGroup(ctx) })
+            }
+            IconButton(Glyph.Close, "Auswahl aufheben", { ctx.selection.clear() }, filled = true)
+        }
+    }
+}
 
 /** Kommandozeile, z. B. `1 thru 5 + 8 @ 50`. Pfeil hoch/runter blättert durch die Eingaben. */
 @Composable
@@ -79,22 +110,16 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
     }
 
     Row(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(Palette.Strip)
-            .padding(start = 18.dp, end = 18.dp),
+        modifier.height(40.dp).clip(ControlShape).background(Palette.Strip).padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Glyph.ChevronRight, Palette.Brand, size = 14.dp)
+        Icon(Glyph.ChevronRight, Palette.TextMid, size = 12.dp)
         BasicTextField(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            textStyle = TextStyle(color = Palette.TextHi, fontSize = 16.sp, fontFamily = Rubik),
+            textStyle = TextStyle(color = Palette.TextHi, fontSize = 14.sp, fontFamily = Geist),
             cursorBrush = SolidColor(Palette.Brand),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { run() }),
@@ -112,14 +137,14 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 },
             decorationBox = { inner ->
                 Box {
-                    if (text.text.isEmpty()) Text("Befehl, z. B. 1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 16.sp, fontFamily = Rubik)
+                    if (text.text.isEmpty()) Text("Befehl, z. B. 1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Geist)
                     inner()
                 }
             },
         )
         when (val f = feedback) {
-            is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 14.sp, maxLines = 1) }
-            is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 14.sp, maxLines = 1) }
+            is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 13.sp, maxLines = 1) }
+            is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 13.sp, maxLines = 1) }
             null -> {}
         }
     }

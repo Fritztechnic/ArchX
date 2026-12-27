@@ -1,15 +1,17 @@
 package archx.gui.ui.theme
 
+import androidx.compose.foundation.background
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.window.Popup
 
 /** Nur noch für den Schriftzug. */
 val Outfit = FontFamily(
@@ -20,10 +22,10 @@ val Outfit = FontFamily(
 )
 
 /** Schrift der ganzen Oberfläche. Ziffern laufen über [Digits] gleich breit, damit Werte beim Ziehen nicht springen. */
-val Rubik = FontFamily(
-    Font("fonts/Rubik-Regular.ttf", FontWeight.Normal),
-    Font("fonts/Rubik-Medium.ttf", FontWeight.Medium),
-    Font("fonts/Rubik-SemiBold.ttf", FontWeight.SemiBold),
+val Geist = FontFamily(
+    Font("fonts/Geist-Regular.ttf", FontWeight.Normal),
+    Font("fonts/Geist-Medium.ttf", FontWeight.Medium),
+    Font("fonts/Geist-SemiBold.ttf", FontWeight.SemiBold),
 )
 const val Digits = "tnum"
 
@@ -33,24 +35,24 @@ fun ArchXTheme(content: @Composable () -> Unit) {
     val base = Typography()
     MaterialTheme(
         colorScheme = darkColorScheme(
-            surface = Palette.Strip,
-            surfaceContainer = Palette.Strip,
-            surfaceContainerHigh = Palette.Strip,
+            surface = Palette.Popup,
+            surfaceContainer = Palette.Popup,
+            surfaceContainerHigh = Palette.Popup,
             onSurface = Palette.TextHi,
             background = Palette.Bg,
             primary = Palette.Brand,
         ),
         typography = base.copy(
-            bodyLarge = base.bodyLarge.copy(fontFamily = Rubik),
-            bodyMedium = base.bodyMedium.copy(fontFamily = Rubik),
-            bodySmall = base.bodySmall.copy(fontFamily = Rubik),
-            labelLarge = base.labelLarge.copy(fontFamily = Rubik),
-            labelMedium = base.labelMedium.copy(fontFamily = Rubik),
-            labelSmall = base.labelSmall.copy(fontFamily = Rubik),
-            titleMedium = base.titleMedium.copy(fontFamily = Rubik),
+            bodyLarge = base.bodyLarge.copy(fontFamily = Geist),
+            bodyMedium = base.bodyMedium.copy(fontFamily = Geist),
+            bodySmall = base.bodySmall.copy(fontFamily = Geist),
+            labelLarge = base.labelLarge.copy(fontFamily = Geist),
+            labelMedium = base.labelMedium.copy(fontFamily = Geist),
+            labelSmall = base.labelSmall.copy(fontFamily = Geist),
+            titleMedium = base.titleMedium.copy(fontFamily = Geist),
         ),
     ) {
         // bewusst ersetzt statt gemischt: Material gibt sonst jedem Text 24sp Zeilenhöhe und Sperrung mit
-        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Rubik, fontFeatureSettings = Digits), content = content)
+        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Geist, fontFeatureSettings = Digits), content = content)
     }
 }

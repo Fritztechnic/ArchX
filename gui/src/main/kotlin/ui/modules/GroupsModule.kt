@@ -1,15 +1,12 @@
 package archx.gui.ui.modules
 
-import archx.gui.ui.components.EmptyState
-import archx.gui.ui.components.Glyph
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
-import archx.gui.ui.components.FormDialog
-import archx.gui.ui.components.FormField
-import archx.gui.ui.components.SmallButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -18,13 +15,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import archx.gui.panel.FixtureGroup
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.FormDialog
+import archx.gui.ui.components.FormField
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.PadButton
 import archx.gui.ui.components.PanelFrame
-import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.RightClickMenu
-import androidx.compose.foundation.layout.fillMaxSize
+import archx.gui.ui.components.SmallButton
 import archx.gui.ui.theme.Palette
 
 /** Gruppen sind nur in der GUI, der Master kennt sie (noch) nicht. */
@@ -39,17 +41,17 @@ object GroupsModule : PanelModule {
         var renaming by remember { mutableStateOf<FixtureGroup?>(null) }
         PanelFrame(
             title,
-            toolbar = {
-                SmallButton("Gruppe", { ctx.groups.save(sel) }, enabled = sel.isNotEmpty(), icon = Glyph.Plus)
+            actions = {
+                SmallButton("Auswahl speichern", { saveAsGroup(ctx) }, enabled = sel.isNotEmpty(), icon = Glyph.Plus)
             },
         ) {
             RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
                 Box(Modifier.fillMaxSize()) {
                     if (ctx.groups.groups.isEmpty()) {
-                        EmptyState("Noch keine Gruppen", if (sel.isEmpty()) "Wähle Fixtures aus, dann speichert „Gruppe“ sie zusammen." else "Mit „Gruppe“ speicherst du die aktuelle Auswahl.")
+                        EmptyState("Noch keine Gruppen", "Speichere eine Auswahl, um sie später mit einem Klick zurückzuholen.", Glyph.Group)
                     }
                     FlowRow(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -58,7 +60,7 @@ object GroupsModule : PanelModule {
                                 listOf(
                                     MenuEntry.Title(g.name),
                                     MenuEntry.Item("Auswählen") { ctx.selection.replace(g.ids.sorted()) },
-                                    MenuEntry.Item("Auf Fader-Fläche legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
+                                    MenuEntry.Item("Auf Fader legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
                                     MenuEntry.Item("Umbenennen") { renaming = g },
                                     MenuEntry.Item("Mit Auswahl überschreiben") { ctx.groups.setIds(g, sel) },
                                     MenuEntry.Divider,
@@ -66,7 +68,7 @@ object GroupsModule : PanelModule {
                                 )
                             }) {
                                 PadButton(
-                                    label = "${g.name}\n${g.ids.size} Fix.",
+                                    label = "${g.name}\n${g.ids.size} Fixtures",
                                     lit = g.ids.isNotEmpty() && g.ids == sel,
                                     onPress = { ctx.selection.replace(g.ids.sorted()) },
                                     color = Palette.Select,
@@ -88,25 +90,27 @@ object GroupsModule : PanelModule {
 @OptIn(ExperimentalLayoutApi::class)
 object ExecutorsModule : PanelModule {
     override val id = "executors"
-    override val title = "Executor"
+    override val title = "Flash-Tasten"
 
     @Composable
     override fun Content(ctx: ModuleContext) {
         var flashing by remember { mutableStateOf(emptySet<FixtureGroup>()) }
         val saved = remember { HashMap<Pair<Int, FixtureGroup>, Float>() }
 
-        PanelFrame(title) {
+        PanelFrame(title, subtitle = "Halten für volle Helligkeit") {
             if (ctx.groups.groups.isEmpty()) {
-                EmptyState("Keine Flash-Tasten", "Jede gespeicherte Gruppe bekommt hier automatisch eine.")
+                EmptyState("Keine Flash-Tasten", "Jede gespeicherte Gruppe bekommt hier automatisch eine.", Glyph.Group, action = if (ctx.selection.selected.isEmpty()) null else ({
+                    SmallButton("Auswahl als Gruppe speichern", { saveAsGroup(ctx) }, active = true)
+                }))
             }
             FlowRow(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 for (g in ctx.groups.groups) {
                     PadButton(
-                        label = "Flash\n${g.name}",
+                        label = "${g.name}\nFlash",
                         lit = g in flashing,
                         enabled = ctx.connected,
                         onPress = {

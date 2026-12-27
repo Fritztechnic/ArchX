@@ -1,18 +1,19 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Tile
-import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,13 +23,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -102,13 +104,13 @@ fun ClickMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, con
 
 @Composable
 private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
-    val shape = Tile
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .padding(6.dp)
             .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
-            .background(Palette.Strip)
+            .background(Palette.Popup)
             .border(1.dp, Palette.Raised, shape)
             .widthIn(min = 200.dp, max = 300.dp)
             .padding(vertical = 6.dp),
@@ -123,17 +125,16 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                 val color = when {
                     !e.enabled -> Palette.TextLo.copy(alpha = 0.5f)
                     e.danger -> Palette.Danger
-                    e.checked -> Palette.Brand
                     else -> Palette.TextHi
                 }
                 Row(
                     Modifier
                         .padding(horizontal = 6.dp)
                         .fillMaxWidth()
-                        .clip(Edge)
-                        .focusRing(Edge)
+                        .clip(RoundedCornerShape(10.dp))
+                        .focusRing(RoundedCornerShape(10.dp))
                         .then(if (e.enabled) Modifier.hoverFill(Color.Transparent, Palette.Hover).clickable { close(); e.onClick() } else Modifier)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

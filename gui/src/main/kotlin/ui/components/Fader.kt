@@ -1,17 +1,5 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Digits
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.lerp
-import archx.gui.ui.theme.Edge
-import archx.gui.ui.theme.Rubik
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,9 +8,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,13 +22,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,9 +45,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.ui.theme.ControlShape
+import archx.gui.ui.theme.Digits
+import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
 import kotlin.math.roundToInt
 
@@ -62,9 +64,9 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
     Box(
         modifier
             .width(46.dp)
-            .clip(Edge)
+            .clip(ControlShape)
             .background(Palette.Inset)
-            .border(1.dp, Palette.Line, Edge)
+            .border(1.dp, Palette.Line, ControlShape)
             .padding(vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -72,7 +74,7 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
             if (mixed) "—" else (value * 100).roundToInt().toString(),
             color = if (mixed) Palette.Mixed else Palette.TextHi,
             fontSize = 12.sp,
-            fontFamily = Rubik,
+            fontFamily = Geist,
             maxLines = 1,
             softWrap = false,
         )
@@ -152,11 +154,13 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
         val capH = CapHeight.toPx()
         val travel = size.height - capH
         val top = (1f - value) * travel
-        drawRect(Palette.Strip)
+        drawRect(Palette.Track)
         // bei 0 bleibt nur der Griff stehen, ohne Farbe: aus ist aus
         val lit = enabled && value > 0f
-        val fill = if (lit) lerp(Palette.Strip, color, 0.6f + 0.4f * value) else Palette.Raised
-        drawRect(fill, Offset(0f, top), Size(size.width, size.height - top))
+        val fill = if (lit) lerp(Palette.Track, color, 0.6f + 0.4f * value) else Color(0xFF3B3C3C)
+        // unten schneidet die Bahnform ab, sichtbar rund ist nur die Oberkante
+        val round = 10.dp.toPx()
+        drawRoundRect(fill, Offset(0f, top), Size(size.width, size.height - top + round), CornerRadius(round))
         val ink = when {
             !enabled -> Palette.TextLo
             fill.luminance() > 0.18f -> Palette.Ink
@@ -166,7 +170,7 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
         drawRoundRect(ink.copy(alpha = 0.55f), Offset((size.width - bar.width) / 2, top + 7.dp.toPx()), bar, CornerRadius(bar.height / 2))
         val number = measurer.measure(
             (value * 100).roundToInt().toString(),
-            TextStyle(color = ink, fontFamily = Rubik, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = Digits),
+            TextStyle(color = ink, fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 20.sp, fontFeatureSettings = Digits),
         )
         drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + 14.dp.toPx()))
     }
