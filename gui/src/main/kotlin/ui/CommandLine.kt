@@ -1,7 +1,10 @@
 package archx.gui.ui
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -77,19 +78,17 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
         text = TextFieldValue(t, androidx.compose.ui.text.TextRange(t.length))
     }
 
-    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(shape)
             .background(Palette.Panel)
-            .border(1.dp, Palette.Line, shape)
-            .padding(horizontal = 12.dp),
+            .drawBehind { drawLine(Palette.Line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(">", color = Palette.Accent, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+        Icon(Glyph.ChevronRight, Palette.Brand)
         BasicTextField(
             value = text,
             onValueChange = { text = it },
@@ -112,14 +111,14 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 },
             decorationBox = { inner ->
                 Box {
-                    if (text.text.isEmpty()) Text("1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+                    if (text.text.isEmpty()) Text("Befehl, z. B. 1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
                     inner()
                 }
             },
         )
         when (val f = feedback) {
-            is CommandResult.Ok -> Text(f.message, color = Palette.Ok, fontSize = 12.sp, maxLines = 1)
-            is CommandResult.Error -> Text(f.message, color = Palette.Accent, fontSize = 12.sp, maxLines = 1)
+            is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 12.sp, maxLines = 1) }
+            is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 12.sp, maxLines = 1) }
             null -> {}
         }
     }

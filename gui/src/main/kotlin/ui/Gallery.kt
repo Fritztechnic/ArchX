@@ -96,7 +96,7 @@ fun Gallery() = ArchXTheme {
             Section("Status, Suche, Meldungen") {
                 var q by remember { mutableStateOf("") }
                 StatusChip("Verbunden", Palette.Ok)
-                StatusChip("Getrennt", Palette.Accent)
+                StatusChip("Getrennt", Palette.Danger)
                 StatusChip("Demo", Palette.Warn)
                 SearchField(q, { q = it }, Modifier.width(220.dp))
                 SmallButton("Meldung", { toasts.show("Gruppe 1 gespeichert") })

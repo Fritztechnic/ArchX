@@ -23,3 +23,7 @@ fun selectionEntries(ctx: ModuleContext, order: List<Int>): List<MenuEntry> {
         add(MenuEntry.Item("Auswahl aufheben", enabled = sel.isNotEmpty()) { ctx.selection.clear() })
     }
 }
+
+/** Patchen geht nur mit PatchService, mit echtem Master kommt der Patch von dort. */
+fun noFixturesHint(ctx: ModuleContext): String =
+    if (ctx.patch != null) "Lege im Workspace Patch welche an." else "Der Master hat noch keine geschickt."

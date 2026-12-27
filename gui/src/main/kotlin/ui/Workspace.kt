@@ -1,5 +1,16 @@
 package archx.gui.ui
 
+import archx.gui.ui.theme.Outfit
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
+import archx.gui.ui.components.StatusChip
+import archx.gui.ui.components.focusRing
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.CompositionLocalProvider
@@ -151,7 +162,8 @@ fun Workspace(
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Rail(
-                        items.map { it.name }, idx, { active = it }, ctx.connected, modeLabel,
+                        items.map { it.name }, idx, { active = it }, modeLabel,
+                        status = { StatusStrip(ctx) },
                         onAdd = { tpl ->
                             var name = tpl.name
                             var n = 2
@@ -168,8 +180,8 @@ fun Workspace(
                         },
                         onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
                             dock.onDrop = { src, dst, zone -> edit { it.moveLeaf(src, dst, zone) } }
@@ -263,7 +275,7 @@ private fun LayoutHost(
             }
             CompositionLocalProvider(LocalPaneChrome provides chrome) {
                 Box(Modifier.fillMaxSize().onGloballyPositioned { slot.rect = it.boundsInRoot() }) {
-                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Accent, fontSize = 12.sp)
+                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 12.sp)
                 }
             }
         }
@@ -283,8 +295,8 @@ private fun Rail(
     names: List<String>,
     active: Int,
     onSelect: (Int) -> Unit,
-    connected: Boolean,
     modeLabel: String?,
+    status: @Composable () -> Unit,
     onAdd: (WorkspaceDef) -> Unit,
     onRename: (Int, String) -> Unit,
     onDuplicate: (Int) -> Unit,
@@ -292,25 +304,26 @@ private fun Rail(
     onDelete: (Int) -> Unit,
 ) {
     var editing by remember { mutableIntStateOf(-1) }
-    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
     Row(
-        Modifier.clip(RoundedCornerShape(16.dp)).background(Palette.Panel).border(1.dp, Palette.Line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().height(48.dp).background(Palette.Panel)
+            .drawBehind { drawLine(Palette.Line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.padding(end = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
-            // Punkt am Logo zeigt die Verbindung, mehr Status braucht man hier nicht
-            Box {
-                androidx.compose.foundation.Image(logo, "ArchX", Modifier.size(30.dp))
-                Box(Modifier.align(Alignment.BottomEnd).size(9.dp).clip(CircleShape).background(Palette.Panel).padding(1.5.dp).clip(CircleShape).background(if (connected) Palette.Ok else Palette.Accent))
-            }
-            Text("ArchX", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            if (modeLabel != null) Text(modeLabel.uppercase(), color = Palette.Warn, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp)
-        }
+        val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
+        androidx.compose.foundation.Image(logo, null, Modifier.size(28.dp))
+        Text("ArchX", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    // passt nicht alles hin, scrollen die Tabs, der Status rechts bleibt immer sichtbar
+    Row(
+        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
         names.forEachIndexed { i, name ->
             val on = i == active
-            val shape = CircleShape
+            val shape = RoundedCornerShape(6.dp)
             RightClickMenu(
                 entries = {
                     listOf(
@@ -318,20 +331,21 @@ private fun Rail(
                         MenuEntry.Item("Umbenennen") { editing = i },
                         MenuEntry.Item("Duplizieren") { onDuplicate(i) },
                         MenuEntry.Divider,
-                        MenuEntry.Item("Nach oben", enabled = i > 0) { onMove(i, -1) },
-                        MenuEntry.Item("Nach unten", enabled = i < names.lastIndex) { onMove(i, 1) },
+                        MenuEntry.Item("Nach links", enabled = i > 0) { onMove(i, -1) },
+                        MenuEntry.Item("Nach rechts", enabled = i < names.lastIndex) { onMove(i, 1) },
                         MenuEntry.Divider,
                         MenuEntry.Item("Löschen", danger = true, enabled = names.size > 1) { onDelete(i) },
                     )
                 },
             ) { Row(
                 Modifier
+                    .focusRing(shape)
                     .clip(shape)
-                    .hoverFill(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, if (on) Palette.Accent.copy(alpha = 0.22f) else Palette.Strip)
+                    .hoverFill(if (on) Palette.Raised else Color.Transparent, if (on) Palette.Raised else Palette.Hover)
                     .semantics { role = Role.Tab; selected = on }
                     .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (editing == i) {
@@ -341,7 +355,7 @@ private fun Rail(
                     BasicTextField(
                         text, { text = it.take(24) },
                         singleLine = true,
-                        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp),
+                        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Outfit),
                         cursorBrush = SolidColor(Palette.Brand),
                         modifier = Modifier.width(110.dp).focusRequester(fr).onPreviewKeyEvent {
                             if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.Escape)) {
@@ -353,6 +367,7 @@ private fun Rail(
                     )
                 } else {
                     Text(name, color = if (on) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Brand else Palette.TextLo, fontSize = 11.sp)
                 }
             } }
         }
@@ -361,10 +376,31 @@ private fun Rail(
                 DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
         }) { open ->
             Row(
-                Modifier.size(34.dp).clip(CircleShape).hoverFill(Palette.Strip, Palette.Hover).clickable(onClick = open),
+                Modifier.size(32.dp).focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover)
+                    .semantics { role = Role.Button; contentDescription = "Neuer Workspace" }.clickable(onClick = open),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) { Text("+", color = Palette.TextMid, fontSize = 16.sp) }
+            ) { Icon(Glyph.Plus, Palette.TextMid) }
         }
     }
+        status()
+    }
+}
+
+/** Was man in jedem Workspace wissen muss: Blackout, gezogener Grand Master, Auswahl, Verbindung. */
+@Composable
+private fun StatusStrip(ctx: ModuleContext) {
+    val gm = ctx.master.gm
+    val count = ctx.selection.selected.size
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (count > 0) Text("$count gewählt", color = Palette.TextMid, fontSize = 12.sp, maxLines = 1)
+        if (gm.blackout) {
+            Text(
+                "Blackout", color = Palette.Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.clip(CircleShape).background(Palette.Danger).padding(horizontal = 11.dp, vertical = 5.dp),
+            )
+        } else if (gm.level < 1f) {
+            StatusChip("Grand ${(gm.level * 100).roundToInt()} %", Palette.Level)
+        }
+        StatusChip(if (ctx.connected) "Verbunden" else "Getrennt", if (ctx.connected) Palette.Ok else Palette.Danger)
     }
 }

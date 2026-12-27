@@ -1,18 +1,18 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.Glyph
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Alignment
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
 import archx.gui.ui.components.SmallButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import archx.gui.panel.FixtureGroup
 import archx.gui.ui.components.PadButton
 import archx.gui.ui.components.PanelFrame
@@ -42,14 +41,13 @@ object GroupsModule : PanelModule {
         PanelFrame(
             title,
             toolbar = {
-                SmallButton("+ Gruppe", { ctx.groups.save(sel) }, enabled = sel.isNotEmpty())
-                Text("${ctx.groups.groups.size}", color = Palette.TextLo, fontSize = 11.sp)
+                SmallButton("Gruppe", { ctx.groups.save(sel) }, enabled = sel.isNotEmpty(), icon = Glyph.Plus)
             },
         ) {
             RightClickMenu(Modifier.fillMaxSize(), entries = { selectionEntries(ctx, emptyList()).filter { it !is MenuEntry.Item || it.label.startsWith("Als Gruppe") } }) {
                 Box(Modifier.fillMaxSize()) {
                     if (ctx.groups.groups.isEmpty()) {
-                        Text("Auswahl treffen, dann + Gruppe", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                        EmptyState("Noch keine Gruppen", if (sel.isEmpty()) "Wähle Fixtures aus, dann speichert „Gruppe“ sie zusammen." else "Mit „Gruppe“ speicherst du die aktuelle Auswahl.")
                     }
                     FlowRow(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
@@ -100,7 +98,7 @@ object ExecutorsModule : PanelModule {
 
         PanelFrame(title) {
             if (ctx.groups.groups.isEmpty()) {
-                Box(Modifier.fillMaxSize()) { Text("Keine Gruppen", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center)) }
+                EmptyState("Keine Flash-Tasten", "Jede gespeicherte Gruppe bekommt hier automatisch eine.")
             }
             FlowRow(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),

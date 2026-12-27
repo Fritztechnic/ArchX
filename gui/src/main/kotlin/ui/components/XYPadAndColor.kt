@@ -63,7 +63,7 @@ fun XYPad(
         modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Palette.Inset)
-            .border(1.dp, if (focused) Palette.LineStrong else Palette.Line, RoundedCornerShape(6.dp))
+            .border(1.dp, if (focused) Palette.Brand else Palette.Line, RoundedCornerShape(6.dp))
             .semantics { contentDescription = label }
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -109,7 +109,7 @@ fun XYPad(
             drawLine(Palette.Line, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4), line)
         }
         val p = Offset(x * size.width, y * size.height)
-        val col = if (enabled) Palette.Accent else Palette.LineStrong
+        val col = if (enabled) Palette.Brand else Palette.LineStrong
         drawLine(col.copy(alpha = 0.5f), Offset(p.x, 0f), Offset(p.x, size.height), line)
         drawLine(col.copy(alpha = 0.5f), Offset(0f, p.y), Offset(size.width, p.y), line)
         drawCircle(col, 7.dp.toPx(), p)

@@ -1,5 +1,9 @@
 package archx.gui.ui.modules
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
@@ -31,7 +35,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,9 +106,8 @@ object SheetModule : PanelModule {
                                     cols.forEach { Head(it, 76.dp, it, sortKey, asc, true, ::sortBy) }
                                 }
                             }
-                            items(rows, key = { it.patchId }) { f ->
+                            itemsIndexed(rows, key = { _, f -> f.patchId }) { i, f ->
                                 val on = f.patchId in sel
-                                val i = rows.indexOf(f)
                                 val base = if (on) Palette.Select.copy(alpha = 0.26f) else if (i % 2 == 1) Color.White.copy(alpha = 0.025f) else Color.Transparent
                                 val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
                                 Row(
@@ -121,7 +123,7 @@ object SheetModule : PanelModule {
                                     Cell("${f.universe}.${f.address.toString().padStart(3, '0')}", 84.dp, mono = true, dim = true)
                                     cols.forEach { c ->
                                         val v = ctx.values[f.patchId to c]
-                                        ValueCell(v, 76.dp)
+                                        ValueCell(v, 76.dp, Palette.attribute(c))
                                     }
                                 }
                             }
@@ -133,7 +135,7 @@ object SheetModule : PanelModule {
                         style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = RoundedCornerShape(3.dp)),
                     )
                     if (rows.isEmpty()) {
-                        Text("Keine Treffer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                        EmptyState(if (ctx.fixtures.isEmpty()) "Keine Fixtures in der Show" else "Nichts gefunden", if (ctx.fixtures.isEmpty()) noFixturesHint(ctx) else "Gefiltert wird nach Name oder ID.")
                     }
                 }
                 HorizontalScrollbar(
@@ -141,10 +143,10 @@ object SheetModule : PanelModule {
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(8.dp),
                     style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = RoundedCornerShape(3.dp)),
                 )
-                Row(Modifier.fillMaxWidth().height(24.dp).background(Palette.Strip).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(28.dp).background(Palette.Strip).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${rows.size} von ${ctx.fixtures.size} Fixtures" + if (sel.isNotEmpty()) "  ·  ${sel.size} gewählt" else "",
-                        color = Palette.TextLo, fontSize = 11.sp,
+                        color = Palette.TextLo, fontSize = 12.sp,
                     )
                 }
             } }
@@ -160,20 +162,20 @@ object SheetModule : PanelModule {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                label.uppercase(), color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                label, color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 12.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (active) Text(if (asc) " ↑" else " ↓", color = Palette.Brand, fontSize = 10.sp)
+            if (active) Icon(if (asc) Glyph.ArrowUp else Glyph.ArrowDown, Palette.Brand, Modifier.padding(start = 5.dp), 10.dp)
         }
     }
 
     @Composable
-    private fun ValueCell(v: Float?, width: Dp) {
+    private fun ValueCell(v: Float?, width: Dp, color: Color) {
         Box(Modifier.width(width).fillMaxHeight().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
             if (v == null) return@Box
             // feiner Balken unten zeigt den Wert, ohne laut zu sein
-            Box(Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp).fillMaxWidth(v.coerceIn(0f, 1f)).height(2.dp).background(Palette.Brand.copy(alpha = 0.45f)))
+            Box(Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp).fillMaxWidth(v.coerceIn(0f, 1f)).height(2.dp).background(color.copy(alpha = 0.7f)))
             Text("${(v * 100).roundToInt()}", color = if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
         }
     }
@@ -185,7 +187,7 @@ object SheetModule : PanelModule {
             color = if (dim) Palette.TextMid else Palette.TextHi,
             fontSize = 12.sp,
             fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
-            fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            fontFamily = if (mono) FontFamily.Monospace else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,

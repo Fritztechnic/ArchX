@@ -1,7 +1,7 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.components.EmptyState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,10 +61,13 @@ object ProgrammerModule : PanelModule {
         fun set(a: AttrState, value: Float) = a.targets.forEach { ctx.model.setValueFromUser(it.patchId, a.name, value) }
 
         PanelFrame(title, actions = {
-            Text(if (chosen.isEmpty()) "nichts gewählt" else "${chosen.size} gewählt", color = Palette.TextLo, fontSize = 11.sp)
+            if (chosen.isNotEmpty()) Text(
+                chosen.take(3).joinToString(", ") { it.name } + if (chosen.size > 3) " +${chosen.size - 3}" else "",
+                color = Palette.TextLo, fontSize = 12.sp, maxLines = 1,
+            )
         }) {
             if (chosen.isEmpty()) {
-                Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                EmptyState("Nichts ausgewählt", "Klicke Fixtures an oder tippe unten zum Beispiel 1 thru 5. Hier erscheinen dann Farbe, Position und alle Werte.")
                 return@PanelFrame
             }
             val rgb = listOf("Red", "Green", "Blue").map { attrs[it] }
@@ -75,7 +78,11 @@ object ProgrammerModule : PanelModule {
                 if (hasPanTilt) addAll(listOf("Pan", "Tilt"))
             }
 
-            Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            FlowRow(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
                 if (hasColor) {
                     var hsv by remember { mutableStateOf(Hsv(0f, 1f, 1f)) }
                     val mean = Rgb(rgb[0]!!.mean, rgb[1]!!.mean, rgb[2]!!.mean)
@@ -83,7 +90,7 @@ object ProgrammerModule : PanelModule {
                     val inSync = abs(mine.r - mean.r) < 0.01f && abs(mine.g - mean.g) < 0.01f && abs(mine.b - mean.b) < 0.01f
                     val shown = if (inSync) hsv else rgbToHsv(mean)
                     Column(Modifier.width(210.dp)) {
-                        Text("Farbe", color = Palette.TextMid, fontSize = 11.sp)
+                        Text("Farbe", color = Palette.TextMid, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         ColorPicker(shown, enabled = ctx.connected, onChange = {
                             hsv = it
@@ -98,7 +105,7 @@ object ProgrammerModule : PanelModule {
                     val pan = attrs["Pan"]!!
                     val tilt = attrs["Tilt"]!!
                     Column(Modifier.width(190.dp)) {
-                        Text("Pan / Tilt", color = Palette.TextMid, fontSize = 11.sp)
+                        Text("Pan / Tilt", color = Palette.TextMid, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         XYPad(
                             "Pan und Tilt",
@@ -125,16 +132,16 @@ object ProgrammerModule : PanelModule {
                                 mixed = a.mixed,
                                 enabled = ctx.connected,
                                 default = 0f,
+                                color = Palette.attribute(n),
                                 onValueChange = { set(a, it) },
                             )
                             Spacer(Modifier.height(6.dp))
                             Readout(a.mean, mixed = a.mixed)
                             Spacer(Modifier.height(4.dp))
-                            Text(n, color = Palette.TextMid, fontSize = 11.sp, maxLines = 1)
+                            Text(n, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
-                Box(Modifier.width(1.dp))
             }
         }
     }

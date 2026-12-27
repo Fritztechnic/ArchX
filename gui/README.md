@@ -13,7 +13,9 @@ cd gui
 
 ## Aufbau
 
-- `ui/theme/Palette.kt` – alle Farben an einer Stelle
+- `ui/theme/Palette.kt` – alle Farben an einer Stelle. Farbe trägt Bedeutung: `Level` = Licht, `Select` = Auswahl, `Brand` = Bedienung/Fokus, `Mixed` = unterschiedliche Werte, `Danger` = nur Fehler, Löschen, Blackout. Attribute (Red, Green, ...) haben mit `Palette.attribute()` ihre eigene Farbe
+- `ui/components/Icons.kt` – gezeichnete Symbole (`Glyph`) statt Schriftzeichen
+- Kopfleiste: Workspaces (F1 bis F12), rechts immer sichtbar Auswahl, Blackout, Grand Master und Verbindung
 - `ui/components/` – dumme Bausteine ohne Show-Wissen (Fader, Knob, XYPad, ColorPicker, PadButton, SplitPane, ...)
 - `ui/modules/` – Panels, die sich selbst ins Layout hängen (`PanelModule`)
 - `ui/Layout.kt`, `ui/LayoutCodec.kt` – Layouts als Baum, frei editierbar (Panel-Menü "⋯": teilen, schließen, Modul wählen; Tab doppelt klicken: umbenennen). Gespeichert in `~/.config/archx/gui-workspaces.txt`
@@ -23,6 +25,14 @@ cd gui
 - Patch: Liste nach Universe gruppiert, Direktbearbeitung per Doppelklick, Patchen-Dialog mit Vorschau, Neu adressieren/nummerieren, Duplizieren, Undo (Strg+Z) und Universe-Raster. Funktioniert im Demo-Modus (`PatchService`); mit echtem Master ist es nur eine Anzeige, bis es dafür Protokoll gibt
 - Workspaces: Doppelklick benennt um, Rechtsklick auf den Tab (Duplizieren, Verschieben, Löschen), "+ Neu" bietet Vorlagen
 - `panel/` – reine Logik ohne UI (Auswahl, Kommandozeile, Farbmathe), mit Tests
+
+## Aussehen prüfen ohne Fenster
+
+`RenderTest` zeichnet alle Start-Workspaces und die Galerie. Mit Zielordner werden daraus PNGs:
+
+```
+ARCHX_RENDER_DIR=/tmp/archx ./gradlew test --tests '*RenderTest*'
+```
 
 ## Neues Modul
 

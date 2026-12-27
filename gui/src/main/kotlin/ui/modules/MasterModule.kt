@@ -1,5 +1,11 @@
 package archx.gui.ui.modules
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Readout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +67,7 @@ object MasterModule : PanelModule {
 
     private fun TileColor.c(): Color = when (this) {
         TileColor.BRAND -> Palette.Brand
-        TileColor.ACCENT -> Palette.Accent
+        TileColor.ACCENT -> Palette.Danger
         TileColor.WARN -> Palette.Warn
         TileColor.OK -> Palette.Ok
     }
@@ -76,7 +82,7 @@ object MasterModule : PanelModule {
         PanelFrame(
             title,
             toolbar = {
-                ClickMenu(entries = { addEntries(ctx) }) { open -> SmallButton("+ Kachel", open) }
+                ClickMenu(entries = { addEntries(ctx) }) { open -> SmallButton("Kachel", open, icon = Glyph.Plus) }
             },
         ) {
             RightClickMenu(Modifier.fillMaxSize(), entries = {
@@ -88,18 +94,44 @@ object MasterModule : PanelModule {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    for (t in board.tiles) {
-                        key(t.id) {
-                            RightClickMenu(entries = { tileEntries(ctx, t) }) { TileView(ctx, t) }
+                    val anyFader = board.tiles.any { it.kind.fader }
+                    for (run in tileRuns(board.tiles)) {
+                        if (!anyFader || run.first().kind.fader) {
+                            for (t in run) key(t.id) { RightClickMenu(entries = { tileEntries(ctx, t) }) { TileView(ctx, t) } }
+                        } else key(run.first().id) {
+                            // Tasten neben Fadern stapeln sich, statt eine lange Zeile mit Loch darunter zu bilden
+                            FlowRow(
+                                Modifier.widthIn(max = stackWidth(run)),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                for (t in run) key(t.id) { RightClickMenu(entries = { tileEntries(ctx, t) }) { TileView(ctx, t) } }
+                            }
                         }
                     }
                 }
                 if (board.tiles.isEmpty()) {
-                    Text("Rechtsklick", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                    EmptyState("Keine Kacheln", "Füge oben mit „Kachel“ Fader, Tasten oder die Uhr hinzu.")
                 }
               }
             }
         }
+    }
+
+    /** Aufeinanderfolgende Kacheln gleicher Art (Fader oder Taste) zusammen, die Reihenfolge bleibt. */
+    private fun tileRuns(tiles: List<Tile>): List<List<Tile>> {
+        val out = ArrayList<MutableList<Tile>>()
+        for (t in tiles) {
+            if (out.lastOrNull()?.last()?.kind?.fader == t.kind.fader) out.last() += t else out += mutableListOf(t)
+        }
+        return out
+    }
+
+    /** Breite für höchstens drei Reihen, aber mindestens zwei Tasten nebeneinander. */
+    private fun stackWidth(run: List<Tile>): Dp {
+        val unit = run.maxOf { it.size.pad() } + 12.dp
+        val units = run.sumOf { t -> if (t.kind == TileKind.CLOCK || t.kind == TileKind.STATUS) 2 else 1 }
+        return unit * maxOf(2, (units + 2) / 3) - 12.dp
     }
 
     private fun addEntries(ctx: ModuleContext): List<MenuEntry> {
@@ -139,19 +171,19 @@ object MasterModule : PanelModule {
         val on = ctx.connected
         val dimmers = ctx.fixtures.filter { f -> f.attributes.any { it.name == GrandMaster.DIMMER } }.map { it.patchId }
         when (t.kind) {
-            TileKind.GRAND -> FaderTile("Grand") {
+            TileKind.GRAND -> FaderTile("Grand", gm.level) {
                 VerticalFader("Grand", gm.level, on, t.size.fader()) { gm.changeLevel(it) }
             }
             TileKind.GROUP -> {
                 val exists = ctx.groups.groups.any { it.name == t.group }
-                FaderTile(t.group.ifBlank { "Gruppe" }) {
+                FaderTile(t.group.ifBlank { "Gruppe" }, gm.groupLevel(t.group)) {
                     VerticalFader(t.group.ifBlank { "Gruppe" }, gm.groupLevel(t.group), on && exists, t.size.fader()) { gm.setGroupLevel(t.group, it) }
                 }
             }
             TileKind.SELECTION -> {
                 val picked = ctx.selection.selected.filter { it in dimmers }
                 val avg = if (picked.isEmpty()) 0f else picked.map { gm.shown(it) }.average().toFloat()
-                FaderTile("Auswahl") {
+                FaderTile("Auswahl", avg) {
                     VerticalFader("Auswahl", avg, on && picked.isNotEmpty(), t.size.fader()) { gm.setBase(picked, it) }
                 }
             }
@@ -196,7 +228,7 @@ object MasterModule : PanelModule {
         var now by remember { mutableStateOf(LocalTime.now()) }
         LaunchedEffect(Unit) { while (true) { now = LocalTime.now(); delay(500) } }
         val run = (System.currentTimeMillis() - started) / 1000
-        val shape = RoundedCornerShape(6.dp)
+        val shape = RoundedCornerShape(8.dp)
         Column(
             Modifier.size(size * 2 + 12.dp, size).clip(shape).background(Palette.Strip).border(1.dp, Palette.Line, shape).padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -209,22 +241,24 @@ object MasterModule : PanelModule {
     @Composable
     private fun StatusTile(ctx: ModuleContext, color: Color, size: Dp) {
         val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures).size }
-        val shape = RoundedCornerShape(6.dp)
+        val shape = RoundedCornerShape(8.dp)
         Column(
             Modifier.size(size * 2 + 12.dp, size).clip(shape).background(Palette.Strip).border(1.dp, Palette.Line, shape).padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(if (ctx.connected) "Verbunden" else "Getrennt", color = if (ctx.connected) Palette.Ok else Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (ctx.connected) "Verbunden" else "Getrennt", color = if (ctx.connected) Palette.Ok else Palette.Danger, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text("${ctx.fixtures.size} Fixtures", color = Palette.TextHi, fontSize = 12.sp)
-            Text(if (conflicts == 0) "Patch ok" else "$conflicts überlappen", color = if (conflicts == 0) Palette.TextLo else Palette.Accent, fontSize = 12.sp)
+            Text(if (conflicts == 0) "Patch ok" else "$conflicts überlappen", color = if (conflicts == 0) Palette.TextLo else Palette.Danger, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
-private fun FaderTile(label: String, content: @Composable () -> Unit) {
+private fun FaderTile(label: String, value: Float, content: @Composable () -> Unit) {
     Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Readout(value)
+        Spacer(Modifier.height(8.dp))
         content()
-        Text(label, color = Palette.TextMid, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(label, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }

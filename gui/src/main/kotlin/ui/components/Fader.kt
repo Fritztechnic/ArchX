@@ -60,8 +60,8 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (mixed) "—" else (value * 100).roundToInt().toString().padStart(3, ' '),
-            color = Palette.TextHi,
+            if (mixed) "—" else (value * 100).roundToInt().toString(),
+            color = if (mixed) Palette.Mixed else Palette.TextHi,
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
@@ -71,7 +71,7 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
 }
 
 @Composable
-fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, onValueChange: (Float) -> Unit) {
+fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, onValueChange: (Float) -> Unit) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
@@ -87,7 +87,7 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, onV
         Modifier
             .size(width = 48.dp, height = height)
             .clip(RoundedCornerShape(4.dp))
-            .then(if (focused) Modifier.border(1.dp, Palette.LineStrong, RoundedCornerShape(4.dp)) else Modifier)
+            .then(if (focused) Modifier.border(1.dp, Palette.Brand, RoundedCornerShape(4.dp)) else Modifier)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -128,13 +128,13 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, onV
                 }
             },
     ) {
-        val trackW = 4.dp.toPx()
+        val trackW = 5.dp.toPx()
         val capW = 30.dp.toPx()
         val capH = 22.dp.toPx()
         val travel = size.height - capH
         val cy = capH / 2 + (1f - value) * travel
         val cx = size.width / 2
-        val fill = if (enabled) Palette.Accent else Palette.LineStrong
+        val fill = if (enabled) color else Palette.LineStrong
 
         drawRoundRect(Palette.Inset, Offset(cx - trackW / 2, 0f), Size(trackW, size.height), CornerRadius(trackW / 2))
         drawRoundRect(fill, Offset(cx - trackW / 2, cy), Size(trackW, size.height - cy), CornerRadius(trackW / 2))

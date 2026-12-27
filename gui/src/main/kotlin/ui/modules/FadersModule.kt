@@ -1,5 +1,12 @@
 package archx.gui.ui.modules
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.clickWithModifiers
 import androidx.compose.foundation.HorizontalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.defaultScrollbarStyle
@@ -52,7 +59,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import archx.gui.ui.components.VerticalFader
 import archx.gui.ui.theme.Palette
 
-private const val ChromeHeight = 330
+/** Alles an einer Karte außer dem Fader selbst: Rand 28, Kopf 54, Linie 1, Innenabstand 24, Anzeige 26, Lücken 16, Name 16. */
+private const val ChromeHeight = 165
+private const val HeadHeight = 54
 
 object FadersModule : PanelModule {
     override val id = "faders"
@@ -81,13 +90,14 @@ object FadersModule : PanelModule {
 
         PanelFrame(title, actions = {
             val note = if (onlySelected) "Auswahl" else if (bank.isEmpty()) "alle" else "${bank.size} auf der Fläche"
-            Text(note, color = Palette.TextLo, fontSize = 11.sp)
+            Text(note, color = Palette.TextLo, fontSize = 12.sp)
         }) {
           RightClickMenu(Modifier.fillMaxSize(), entries = panelMenu) {
             BoxWithConstraints(Modifier.fillMaxHeight()) {
-                val faderHeight = (maxHeight - ChromeHeight.dp + 36.dp).coerceIn(70.dp, 520.dp)
+                val faderHeight = (maxHeight - ChromeHeight.dp).coerceIn(90.dp, 720.dp)
                 if (fixtures.isEmpty()) {
-                    Text("Keine Fixtures", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                    if (onlySelected) EmptyState("Nichts ausgewählt", "Wähle Fixtures aus oder zeige per Rechtsklick wieder alle.")
+                    else EmptyState("Keine Fixtures in der Show", noFixturesHint(ctx))
                 }
                 val listState = rememberLazyListState()
                 LazyRow(
@@ -116,12 +126,19 @@ object FadersModule : PanelModule {
                                 .border(1.dp, if (on) Palette.Select else if (over) Palette.LineStrong else Palette.Line, shape)
                                 .verticalScroll(rememberScrollState()),
                         ) {
-                            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp)) {
+                            Column(
+                                Modifier.fillMaxWidth().height(HeadHeight.dp)
+                                    .background(if (on) Palette.Select.copy(alpha = 0.22f) else Color.Transparent)
+                                    .semantics { role = Role.Button; selected = on; contentDescription = "${f.name} auswählen" }
+                                    .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, fixtures.map { it.patchId }, ctrl, shift) }
+                                    .padding(horizontal = 14.dp),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
                                 Text(f.name, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    "U${f.universe}  ${f.address.toString().padStart(3, '0')}",
+                                    "U${f.universe}.${f.address.toString().padStart(3, '0')}",
                                     color = Palette.TextLo,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
@@ -131,24 +148,25 @@ object FadersModule : PanelModule {
                                 for (a in f.attributes) {
                                     val value = ctx.values[f.patchId to a.name] ?: 0f
                                     Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Readout(value)
-                                        Spacer(Modifier.height(10.dp))
+                                        Readout(value, Modifier.height(26.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         VerticalFader(
                                             label = "${f.name} ${a.name}",
                                             value = value,
                                             enabled = ctx.connected,
                                             height = faderHeight,
+                                            color = Palette.attribute(a.name),
                                             onValueChange = { ctx.model.setValueFromUser(f.patchId, a.name, it) },
                                         )
-                                        Spacer(Modifier.height(10.dp))
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
                                             a.name,
                                             color = Palette.TextMid,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(horizontal = 2.dp),
+                                            modifier = Modifier.height(16.dp).padding(horizontal = 2.dp),
                                         )
                                     }
                                 }

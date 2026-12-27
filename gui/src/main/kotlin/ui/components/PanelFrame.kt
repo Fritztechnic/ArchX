@@ -1,5 +1,9 @@
 package archx.gui.ui.components
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,12 +77,12 @@ fun PanelFrame(
     toolbar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(10.dp)
     val chrome = LocalPaneChrome.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dragging = chrome != null && chrome.dock.source == chrome.path
     Column(
-        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF161A20), Palette.Panel)))
+        modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
             .border(1.dp, if (dragging) Palette.Brand else Palette.Line, shape),
     ) {
         RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
@@ -112,7 +116,7 @@ fun PanelFrame(
         } }
         if (toolbar != null) {
             Row(
-                Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 10.dp),
+                Modifier.fillMaxWidth().height(42.dp).padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 content = toolbar,
@@ -146,12 +150,12 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
         modifier = modifier,
     ) { open ->
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(title, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("▾", color = Palette.TextLo, fontSize = 9.sp)
+            Icon(Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
         }
     }
 }
@@ -160,9 +164,10 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
 private fun PaneMenu(chrome: PaneChrome) {
     ClickMenu({ paneEntries(chrome) }) { open ->
         Box(
-            Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Palette.Strip).hoverFill(Color.Transparent, Palette.Strip).clickable(onClick = open),
+            Modifier.size(28.dp).focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover)
+                .semantics { role = Role.Button; contentDescription = "Feld-Menü" }.clickable(onClick = open),
             contentAlignment = Alignment.Center,
-        ) { Text("⋯", color = Palette.TextMid, fontSize = 15.sp) }
+        ) { Icon(Glyph.More, Palette.TextMid, size = 14.dp) }
     }
 }
 

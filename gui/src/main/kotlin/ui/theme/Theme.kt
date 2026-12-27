@@ -1,5 +1,7 @@
 package archx.gui.ui.theme
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Typography
@@ -8,7 +10,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.ProvideTextStyle
 
 val Outfit = FontFamily(
     Font("fonts/Outfit-Regular.ttf", FontWeight.Normal),
@@ -28,7 +29,7 @@ fun ArchXTheme(content: @Composable () -> Unit) {
             surfaceContainerHigh = Palette.Strip,
             onSurface = Palette.TextHi,
             background = Palette.Bg,
-            primary = Palette.Accent,
+            primary = Palette.Brand,
         ),
         typography = base.copy(
             bodyLarge = base.bodyLarge.copy(fontFamily = Outfit),
@@ -39,5 +40,8 @@ fun ArchXTheme(content: @Composable () -> Unit) {
             labelSmall = base.labelSmall.copy(fontFamily = Outfit),
             titleMedium = base.titleMedium.copy(fontFamily = Outfit),
         ),
-    ) { ProvideTextStyle(TextStyle(fontFamily = Outfit), content) }
+    ) {
+        // bewusst ersetzt statt gemischt: Material gibt sonst jedem Text 24sp Zeilenhöhe und Sperrung mit
+        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Outfit), content = content)
+    }
 }

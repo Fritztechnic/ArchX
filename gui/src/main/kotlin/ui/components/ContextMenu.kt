@@ -114,14 +114,14 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
     ) {
         for (e in entries) when (e) {
             is MenuEntry.Title -> Text(
-                e.text.uppercase(), color = Palette.TextLo, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp,
+                e.text.uppercase(), color = Palette.TextLo, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
             )
             MenuEntry.Divider -> Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(1.dp).background(Palette.Line))
             is MenuEntry.Item -> {
                 val color = when {
                     !e.enabled -> Palette.TextLo.copy(alpha = 0.5f)
-                    e.danger -> Palette.Accent
+                    e.danger -> Palette.Danger
                     e.checked -> Palette.Brand
                     else -> Palette.TextHi
                 }
@@ -130,13 +130,14 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                         .padding(horizontal = 4.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(6.dp))
+                        .focusRing(RoundedCornerShape(6.dp))
                         .then(if (e.enabled) Modifier.hoverFill(Color.Transparent, Palette.Hover).clickable { close(); e.onClick() } else Modifier)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(e.label, color = color, fontSize = 12.sp, fontWeight = if (e.checked) FontWeight.SemiBold else FontWeight.Normal)
-                    if (e.checked) Text("✓", color = Palette.Brand, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp))
+                    Text(e.label, color = color, fontSize = 13.sp, fontWeight = if (e.checked) FontWeight.SemiBold else FontWeight.Normal)
+                    if (e.checked) Icon(Glyph.Check, Palette.Brand, Modifier.padding(start = 20.dp))
                     if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp))
                 }
             }

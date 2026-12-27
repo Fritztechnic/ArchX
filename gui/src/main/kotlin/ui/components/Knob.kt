@@ -1,5 +1,6 @@
 package archx.gui.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -57,6 +58,7 @@ fun Knob(
     default: Float = 0f,
     mixed: Boolean = false,
     size: Dp = 56.dp,
+    color: Color = Palette.Level,
 ) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
@@ -67,7 +69,7 @@ fun Knob(
     Canvas(
         modifier
             .size(size)
-            .then(if (focused) Modifier.border(1.dp, Palette.LineStrong, CircleShape) else Modifier)
+            .then(if (focused) Modifier.border(1.dp, Palette.Brand, CircleShape) else Modifier)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -136,8 +138,8 @@ fun Knob(
         drawArc(Palette.Inset, 135f, 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
         val col = when {
             !enabled -> Palette.LineStrong
-            mixed -> Palette.Warn
-            else -> Palette.Accent
+            mixed -> Palette.Mixed
+            else -> color
         }
         if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
         drawCircle(Palette.Strip, r - stroke * 1.2f, center)
