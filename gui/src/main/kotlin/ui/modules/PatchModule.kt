@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,33 +45,42 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
 import archx.gui.guilink.FixtureView
 import archx.gui.panel.AddRequest
 import archx.gui.panel.DMX_SIZE
 import archx.gui.panel.FlagChange
 import archx.gui.panel.PatchMeta
 import archx.gui.panel.PatchResult
-import archx.gui.panel.Slot
 import archx.gui.panel.channels
 import archx.gui.panel.lastAddress
+import archx.gui.panel.nameFor
 import archx.gui.panel.patchConflicts
 import archx.gui.panel.planAddresses
 import archx.gui.panel.slot
 import archx.gui.ui.components.CellEdit
+import archx.gui.ui.components.ClickMenu
+import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Icon
+import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.MenuEntry
 import archx.gui.ui.components.PanelFrame
 import archx.gui.ui.components.RightClickMenu
 import archx.gui.ui.components.SearchField
+import archx.gui.ui.components.Segmented
 import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.hoverFill
+import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
 
 /** Patch: Liste mit Direktbearbeitung, Gerätedialog und 512er-Raster. Ohne PatchService nur Anzeige. */
@@ -79,9 +90,9 @@ object PatchModule : PanelModule {
 
     private enum class Col { NR, NAME, TYP, MODE, UNI, ADR, KAN, FLAGS }
 
-    private val W = mapOf(Col.NR to 52.dp, Col.TYP to 120.dp, Col.MODE to 52.dp, Col.UNI to 44.dp, Col.ADR to 104.dp, Col.KAN to 52.dp, Col.FLAGS to 56.dp)
+    private val W = mapOf(Col.NR to 44.dp, Col.TYP to 136.dp, Col.MODE to 52.dp, Col.UNI to 44.dp, Col.ADR to 104.dp, Col.KAN to 52.dp, Col.FLAGS to 48.dp)
     private val RIGHT = listOf(Col.TYP, Col.MODE, Col.UNI, Col.ADR, Col.KAN, Col.FLAGS)
-    private val PAD = 12.dp
+    private val PAD = 20.dp
 
     private sealed interface Line {
         data class Head(val uni: Int, val used: Int, val count: Int) : Line
@@ -125,11 +136,14 @@ object PatchModule : PanelModule {
             is PatchResult.Fail -> { ctx.toasts.show(r.text, error = true); r.text }
         }
 
-        fun openFor(kind: String) { dialogIds = order.filter { it in sel }; dialog = kind }
+        // Auswahl hier immer frisch lesen: ein Rechtsklick ändert sie, bevor neu gezeichnet wurde
+        fun picked() = order.filter { it in ctx.selection.selected }
+
+        fun openFor(kind: String) { dialogIds = picked(); dialog = kind }
 
         fun menu(): List<MenuEntry> {
             val s = svc
-            val ids = order.filter { it in sel }
+            val ids = picked()
             val out = ArrayList<MenuEntry>()
             if (s == null) return selectionEntries(ctx, order)
             val has = ids.isNotEmpty()
@@ -178,15 +192,15 @@ object PatchModule : PanelModule {
 
         PanelFrame(
             title,
-            toolbar = {
+            subtitle = "${ctx.fixtures.size} Fixtures" + if (conflicts.isEmpty()) "" else ", ${conflicts.size} überlappen",
+            actions = {
+                if (!grid) SearchField(query, { query = it }, Modifier.weight(1f, fill = false).width(200.dp), "Filtern")
+                Segmented(listOf(false to "Liste", true to "Raster"), grid, { grid = it })
                 if (svc != null) {
-                    SmallButton("+ Patchen", { openFor("add") })
-                    SmallButton("Zurück", { report(svc.undo()) }, enabled = svc.canUndo)
+                    ClickMenu({ menu() }) { open -> SmallButton("Bearbeiten", open, enabled = sel.isNotEmpty()) }
+                    IconButton(Glyph.Undo, "Rückgängig", { report(svc.undo()) }, enabled = svc.canUndo, filled = true)
+                    SmallButton("Patchen", { openFor("add") }, active = true, icon = Glyph.Plus)
                 }
-                SmallButton("Liste", { grid = false }, active = !grid)
-                SmallButton("Raster", { grid = true }, active = grid)
-                Spacer(Modifier.weight(1f))
-                SearchField(query, { query = it }, Modifier.widthIn(min = 100.dp, max = 180.dp).weight(1f, fill = false), "Filtern")
             },
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -196,8 +210,8 @@ object PatchModule : PanelModule {
                             UniverseGrid(ctx, conflicts)
                         } else {
                             LazyColumn(Modifier.fillMaxSize()) {
-                                item {
-                                    Row(Modifier.fillMaxWidth().height(30.dp).background(Palette.Strip).padding(horizontal = PAD), verticalAlignment = Alignment.CenterVertically) {
+                                stickyHeader {
+                                    Row(Modifier.fillMaxWidth().height(34.dp).background(Palette.Popup).padding(horizontal = PAD), verticalAlignment = Alignment.CenterVertically) {
                                         Head("Nr", W[Col.NR])
                                         Head("Name", null)
                                         Head("Typ", W[Col.TYP]); Head("Mode", W[Col.MODE]); Head("Uni", W[Col.UNI])
@@ -223,13 +237,10 @@ object PatchModule : PanelModule {
                                     }
                                 }
                             }
-                            if (lines.isEmpty()) Text("Leer", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
-                        }
-                        if (conflicts.isNotEmpty()) {
-                            Text(
-                                "${conflicts.size} überlappen", color = Palette.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
-                            )
+                            if (lines.isEmpty()) {
+                                if (ctx.fixtures.isNotEmpty()) EmptyState("Nichts gefunden", "Gefiltert wird nach Name oder Nummer.", Glyph.Search)
+                                else EmptyState("Noch nichts gepatcht", if (svc != null) "Lege die ersten Fixtures an, damit du sie steuern kannst." else noFixturesHint(ctx), Glyph.Plug, action = if (svc == null) null else ({ SmallButton("Patchen", { openFor("add") }, active = true) }))
+                            }
                         }
                     }
                 }
@@ -313,13 +324,14 @@ object PatchModule : PanelModule {
     @Composable
     private fun GroupHead(h: Line.Head, closed: Boolean, toggle: () -> Unit) {
         Row(
-            Modifier.fillMaxWidth().height(26.dp).hoverFill(Palette.Strip, Palette.Hover)
+            Modifier.fillMaxWidth().height(36.dp).hoverFill(Palette.Inset, Palette.Strip)
                 .pointerInput(Unit) { detectTapGestures { toggle() } }.padding(horizontal = PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(if (closed) "▸" else "▾", color = Palette.TextLo, fontSize = 11.sp, modifier = Modifier.width(16.dp))
-            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(if (h.uni == 0) "${h.count}" else "${h.used}/$DMX_SIZE · ${h.count}", color = Palette.TextLo, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Icon(if (closed) Glyph.ChevronRight else Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(if (h.uni == 0) "${h.count}" else "${h.count} Fixtures, ${h.used}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = Geist)
         }
     }
 
@@ -339,8 +351,9 @@ object PatchModule : PanelModule {
         val dens = LocalDensity.current
         var width by remember { mutableIntStateOf(0) }
         val patched = f.slot() != null
-        val base = if (on) Palette.Select.copy(alpha = 0.26f) else Color.Transparent
-        val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
+        val base = if (on) Palette.Raised else Color.Transparent
+        val hover = if (on) Palette.Raised else Palette.Inset
+        val lo = if (on) Palette.TextHi else Palette.TextLo
         val dim = if (patched) Palette.TextHi else Palette.TextLo
 
         fun colAt(x: Float): Col {
@@ -355,24 +368,24 @@ object PatchModule : PanelModule {
         }
 
         Row(
-            Modifier.fillMaxWidth().height(30.dp).hoverFill(base, hover).onSizeChanged { width = it.width }
+            Modifier.fillMaxWidth().height(36.dp).hoverFill(base, hover).onSizeChanged { width = it.width }
                 .rowTaps(onClick) { x -> onEdit(colAt(x)) }
                 .padding(horizontal = PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cell(Col.NR, "$number", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.NR, "$number", lo, true, editCol, onDone)
             Cell(Col.NAME, f.name, dim, false, editCol, onDone, bold = true)
-            Cell(Col.TYP, info?.first ?: "–", Palette.TextLo, false, editCol, onDone)
-            Cell(Col.MODE, info?.second?.mode ?: "–", Palette.TextLo, true, editCol, onDone)
-            Cell(Col.UNI, if (patched) "${f.universe}" else "–", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.TYP, info?.first ?: "–", lo, false, editCol, onDone)
+            Cell(Col.MODE, info?.second?.mode ?: "–", lo, true, editCol, onDone)
+            Cell(Col.UNI, if (patched) "${f.universe}" else "–", lo, true, editCol, onDone)
             Cell(
-                Col.ADR, if (patched) "${f.address.toString().padStart(3, '0')}–${f.lastAddress().toString().padStart(3, '0')}" else "–",
-                if (bad) Palette.Accent else dim, true, editCol, onDone, editText = if (patched) "${f.address}" else "0",
+                Col.ADR, if (!patched) "–" else f.address.toString().padStart(3, '0') + if (f.lastAddress() > f.address) "–${f.lastAddress().toString().padStart(3, '0')}" else "",
+                if (bad) Palette.Danger else dim, true, editCol, onDone, editText = if (patched) "${f.address}" else "0",
             )
-            Cell(Col.KAN, "${f.channels()}", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.KAN, "${f.channels()}", lo, true, editCol, onDone)
             val m = info?.second
             val flags = listOfNotNull("P".takeIf { m?.invertPan == true }, "T".takeIf { m?.invertTilt == true }, "V".takeIf { m?.virtualDimmer == true }).joinToString(" ")
-            Cell(Col.FLAGS, flags, Palette.Brand, true, editCol, onDone)
+            Cell(Col.FLAGS, flags, Palette.TextHi, true, editCol, onDone)
         }
     }
 
@@ -393,9 +406,9 @@ object PatchModule : PanelModule {
             Box(mod.padding(end = 6.dp)) { CellEdit(editText, mono = mono) { onDone(col, it) } }
         } else {
             Text(
-                text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontFamily = if (mono) FontFamily.Monospace else null,
-                fontWeight = if (bold) FontWeight.SemiBold else null,
+                text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontFamily = if (mono) Geist else null,
+                fontWeight = if (bold) FontWeight.Medium else null,
                 modifier = mod,
             )
         }
@@ -404,7 +417,7 @@ object PatchModule : PanelModule {
     @Composable
     private fun RowScope.Head(label: String, width: Dp?) {
         Text(
-            label.uppercase(), color = Palette.TextLo, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp,
+            label, color = Palette.TextLo, fontSize = 12.sp, fontWeight = FontWeight.Normal,
             modifier = if (width == null) Modifier.weight(1f) else Modifier.width(width),
         )
     }
@@ -442,8 +455,8 @@ object PatchModule : PanelModule {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        Text("Universe $u", color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                        Text("Universe $u", color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = Geist)
                     }
                     Canvas(
                         Modifier.fillMaxWidth().aspectRatio(32f / 16f).pointerInput(owner) {
@@ -460,11 +473,11 @@ object PatchModule : PanelModule {
                             val i = a - 1
                             val o = owner[a]
                             val c = when {
-                                clash[a] -> Palette.Accent
-                                o == null -> Palette.Inset
+                                clash[a] -> Palette.Danger
+                                o == null -> Palette.Track
                                 else -> Color.hsv((o.patchId * 47 % 360).toFloat(), 0.45f, if (o.patchId in sel) 1f else 0.7f)
                             }
-                            drawRect(c, Offset((i % 32) * cell + 1f, (i / 32) * cell + 1f), Size(cell - 2f, cell - 2f))
+                            drawRoundRect(c, Offset((i % 32) * cell + 1f, (i / 32) * cell + 1f), Size(cell - 2f, cell - 2f), CornerRadius(cell * 0.18f))
                         }
                     }
                 }
