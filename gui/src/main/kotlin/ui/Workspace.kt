@@ -272,7 +272,7 @@ fun Workspace(
         val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
         val belts = beltsChoice ?: (maxWidth >= BeltsFrom && !patching)
         val faders = fadersChoice ?: (maxHeight >= FadersFrom && !patching)
-        Backdrop(tone(ctx.lights.values).copy(alpha = 0.3f))
+        Backdrop(tone(ctx.lights.values).copy(alpha = 0.1f))
         Crossfade(ready, animationSpec = tween(400)) { isReady ->
             if (!isReady) {
                 LoadingScreen(ctx.connected)
@@ -286,8 +286,8 @@ fun Workspace(
                 )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     if (views) ViewBar(
-                        BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph, Palette.hue(v.color)) { builtinMenu(i) } },
-                        own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout, Palette.TextMid) { ownMenu(i) } },
+                        BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph) { builtinMenu(i) } },
+                        own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout) { ownMenu(i) } },
                         idx, ::open, onNew = { dialog = ViewDialog.New }, onManage = { dialog = ViewDialog.Manage },
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap)) {

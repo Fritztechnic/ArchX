@@ -46,7 +46,7 @@ import archx.gui.ui.components.hoverFill
 import archx.gui.ui.theme.Palette
 
 /** Eine Ansicht in der Leiste. [menu] ist per Rechtsklick erreichbar. */
-class NavItem(val name: String, val glyph: Glyph, val color: Color, val menu: () -> List<MenuEntry>)
+class NavItem(val name: String, val glyph: Glyph, val menu: () -> List<MenuEntry>)
 
 /** Senkrechte Leiste mit nummerierten Ansichten. Die Nummer ist zugleich die F-Taste. */
 @Composable
@@ -65,11 +65,11 @@ fun ViewBar(fixed: List<NavItem>, own: List<NavItem>, active: Int, onSelect: (In
             val ink = if (on) Palette.TextHi else Palette.TextMid
             RightClickMenu(entries = item.menu) {
                 Box(
-                    Modifier.fillMaxWidth().height(tile).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) item.color.copy(alpha = 0.3f) else Palette.Inset, if (on) item.color.copy(alpha = 0.3f) else item.color.copy(alpha = 0.16f))
+                    Modifier.fillMaxWidth().height(tile).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) Palette.Raised else Palette.Inset, if (on) Palette.Raised else Palette.Hover)
                         .semantics { selected = on; contentDescription = item.name }.clickable(role = Role.Tab) { onSelect(i) },
                 ) {
                     Text("${i + 1}", color = Palette.TextLo, fontSize = 12.sp, lineHeight = 14.sp, modifier = Modifier.padding(start = 7.dp, top = 4.dp))
-                    Icon(item.glyph, item.color, Modifier.align(Alignment.TopCenter).padding(top = if (tile < 58.dp) 6.dp else 11.dp), if (tile < 58.dp) 14.dp else 16.dp)
+                    Icon(item.glyph, ink, Modifier.align(Alignment.TopCenter).padding(top = if (tile < 58.dp) 6.dp else 11.dp), if (tile < 58.dp) 14.dp else 16.dp)
                     Text(
                         item.name, color = ink, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp).height(if (tile < 58.dp) 26.dp else 30.dp).wrapContentHeight(),
