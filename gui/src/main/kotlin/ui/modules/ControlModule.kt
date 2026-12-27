@@ -85,7 +85,7 @@ object ControlModule : PanelModule {
                                 Text(name, color = Palette.TextHi, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.osc, color = Palette.TextLo, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (keyOf != null && !learning) Text(keyOf.label, color = Palette.Fx, fontSize = 12.sp, maxLines = 1)
+                            if (keyOf != null && !learning) Text(keyOf.label, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1)
                             SmallButton(if (learning) "Jetzt drücken" else if (keyOf != null) "Neu" else "Anlernen", { hub.learning = if (learning) null else t }, active = learning, enabled = hub.midiName != null || learning, activeColor = Palette.Warn)
                             if (keyOf != null) IconButton(Glyph.Close, "Zuordnung für $name lösen", { hub.map.remove(keyOf) })
                         }

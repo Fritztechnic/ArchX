@@ -67,7 +67,7 @@ object MorphModule : PanelModule {
         val presets = ctx.presets.presets.toList()
         val colors = m.corners.map { c -> remember(c, presets, ctx.fixtures) { c?.let { tone(picture(lit(ctx, it.looks), ctx.fixtures, ctx.presets::resolve).values) } ?: Color(0xFF141516) } }
         PanelFrame(title, subtitle = if (m.ready) null else "Belege mindestens zwei Ecken", actions = {
-            Hint("Der Punkt wandert im Takt von selbst") { SmallButton("Treiben lassen", { m.drifting = !m.drifting }, active = m.drifting, enabled = m.ready && ctx.connected, activeColor = Palette.Fx) }
+            Hint("Der Punkt wandert im Takt von selbst") { SmallButton("Treiben lassen", { m.drifting = !m.drifting }, active = m.drifting, enabled = m.ready && ctx.connected, activeColor = Palette.Ok) }
         }) {
             Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Corners(ctx, 0, colors)
