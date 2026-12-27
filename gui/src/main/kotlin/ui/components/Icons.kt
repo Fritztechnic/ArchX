@@ -14,12 +14,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import archx.gui.panel.Macro
 import archx.gui.panel.Wave
 import archx.gui.ui.Layout
 import archx.gui.ui.theme.Palette
 
 /** Gezeichnete Symbole statt Schriftzeichen, damit sie auf jedem System gleich aussehen. */
-enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette, Cues, Play, Wave, Folder }
+enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette, Cues, Play, Wave, Folder, Stage, Spark, Macro }
 
 /** Rein dekorativ: die Beschriftung für Screenreader gehört an die Taste drumherum. */
 @Composable
@@ -92,6 +93,9 @@ fun Icon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 1
                 val path = Path().apply { moveTo(.04f * s, .5f * s); cubicTo(.2f * s, -.1f * s, .34f * s, -.1f * s, .5f * s, .5f * s); cubicTo(.66f * s, 1.1f * s, .8f * s, 1.1f * s, .96f * s, .5f * s) }
                 drawPath(path, color, style = stroke)
             }
+            Glyph.Stage -> { line(.06f, .14f, .94f, .14f); line(.24f, .14f, .08f, .86f, .5f, .86f, .24f, .14f); line(.76f, .14f, .5f, .86f, .92f, .86f, .76f, .14f) }
+            Glyph.Spark -> { line(.4f, .06f, .5f, .4f, .84f, .5f, .5f, .6f, .4f, .94f, .3f, .6f, .02f, .5f, .3f, .4f, .4f, .06f); line(.82f, .06f, .82f, .3f); line(.7f, .18f, .94f, .18f) }
+            Glyph.Macro -> { line(.08f, .1f, .92f, .1f, .92f, .9f, .08f, .9f, .08f, .1f); line(.26f, .36f, .44f, .52f, .26f, .68f); line(.54f, .7f, .74f, .7f) }
             Glyph.Folder -> line(.06f, .84f, .06f, .18f, .38f, .18f, .48f, .32f, .94f, .32f, .94f, .84f, .06f, .84f)
             Glyph.Record -> { drawCircle(color, s * .44f, style = stroke); drawCircle(color, s * .2f) }
             Glyph.Undo -> {
