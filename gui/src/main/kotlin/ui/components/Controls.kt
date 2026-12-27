@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -81,20 +82,39 @@ fun PadButton(
     color: Color = Palette.Level,
     size: Dp = 84.dp,
 ) {
-    val press by rememberUpdatedState(onPress)
-    val release by rememberUpdatedState(onRelease)
-    val isEnabled by rememberUpdatedState(enabled)
     val shape = InnerShape
-    // per Tastatur gehalten; muss auch bei Fokusverlust losgelassen werden, sonst hängt ein Flash
-    var keyHeld by remember { mutableStateOf(false) }
-    fun keyUp() { if (keyHeld) { keyHeld = false; release() } }
-    DisposableEffect(Unit) { onDispose { keyUp() } }
     Column(
         modifier
             .size(size)
             .focusRing(shape)
             .clip(shape)
             .hoverFill(if (lit) color else Palette.Strip, if (lit) color else Palette.Hover)
+            .hold(label, lit, enabled, onPress, onRelease)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val ink = when {
+            !enabled -> Palette.TextLo
+            lit -> Palette.Ink
+            color == Palette.Danger -> color
+            else -> Palette.TextHi
+        }
+        val lines = label.split('\n', limit = 2)
+        Text(lines[0], color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (lines.size > 1) Text(lines[1], color = if (lit) Palette.Ink else Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Taste, die wirkt, solange sie gedrückt ist, mit Maus, Finger oder Tastatur. */
+fun Modifier.hold(label: String, lit: Boolean, enabled: Boolean, onPress: () -> Unit, onRelease: () -> Unit): Modifier = composed {
+    val press by rememberUpdatedState(onPress)
+    val release by rememberUpdatedState(onRelease)
+    val isEnabled by rememberUpdatedState(enabled)
+    // per Tastatur gehalten; muss auch bei Fokusverlust losgelassen werden, sonst hängt ein Flash
+    var keyHeld by remember { mutableStateOf(false) }
+    fun keyUp() { if (keyHeld) { keyHeld = false; release() } }
+    DisposableEffect(Unit) { onDispose { keyUp() } }
+    this
             .semantics {
                 role = Role.Button; contentDescription = label; selected = lit
                 if (enabled) onClick { press(); release(); true } else disabled()
@@ -120,19 +140,6 @@ fun PadButton(
                     release()
                 }
             }
-            .padding(10.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        val ink = when {
-            !enabled -> Palette.TextLo
-            lit -> Palette.Ink
-            color == Palette.Danger -> color
-            else -> Palette.TextHi
-        }
-        val lines = label.split('\n', limit = 2)
-        Text(lines[0], color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (lines.size > 1) Text(lines[1], color = if (lit) Palette.Ink else Palette.TextMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 /** Kleiner Status mit Punkt, z. B. "Verbunden". */
@@ -199,6 +206,7 @@ fun SmallButton(
     active: Boolean = false,
     enabled: Boolean = true,
     icon: Glyph? = null,
+    activeColor: Color = Palette.Primary,
 ) {
     val shape = ControlShape
     val color = if (!enabled) Palette.TextLo.copy(alpha = 0.6f) else if (active) Palette.Ink else Palette.TextHi
@@ -210,7 +218,7 @@ fun SmallButton(
             .then(
                 when {
                     !enabled -> Modifier
-                    active -> Modifier.hoverFill(Palette.Primary, Color.White)
+                    active -> Modifier.hoverFill(activeColor, if (activeColor == Palette.Primary) Color.White else activeColor)
                     else -> Modifier.hoverFill(Palette.Strip, Palette.Hover)
                 },
             )
@@ -245,8 +253,9 @@ class ToastState {
 
     /** [action] ist eine zusätzliche Taste in der Meldung, z. B. "Rückgängig". */
     fun show(text: String, error: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
+        items.removeAll { it.text == text }
         items += Toast(next++, text, error, action, onAction)
-        if (items.size > 4) items.removeAt(0)
+        if (items.size > 3) items.removeAt(0)
     }
 }
 
