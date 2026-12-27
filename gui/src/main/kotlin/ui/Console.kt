@@ -93,9 +93,9 @@ class ConsoleState {
         feedback = execute(line, ctx)
     }
 
-    /** Eine Zeile ausführen, ohne die Befehlszeile anzufassen. */
-    fun execute(line: String, ctx: ModuleContext): CommandResult {
-        val res = playbackCommand(line, ctx) ?: showCommand(line, ctx) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
+    /** Eine Zeile ausführen, ohne die Befehlszeile anzufassen. [remote]: kommt aus dem Netz, darf nicht aufnehmen oder leeren. */
+    fun execute(line: String, ctx: ModuleContext, remote: Boolean = false): CommandResult {
+        val res = playbackCommand(line, ctx, remote) ?: showCommand(line, ctx, remote) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
             // getippt werden Nummern, intern zählen Ids
             fun Set<Int>.numbers() = mapTo(LinkedHashSet()) { ctx.number(it) }
             when (val r = CommandParser.parse(line, byNumber.keys.sorted(), ctx.selection.selected.numbers(), ctx.groups.groups.associate { it.slot to it.ids.numbers() }, ctx.programmer.fixtures.numbers())) {
@@ -119,14 +119,14 @@ class ConsoleState {
 private val playbackWords = Regex("""(go|release|rel|cue|record cue|rec cue)(?:\s+(\d+(?:[.,]\d+)?))?""")
 
 /** `go 2`, `release`, `cue 3`, `record cue 2.5`. Null, wenn es kein Playback-Befehl ist. */
-private fun playbackCommand(line: String, ctx: ModuleContext): CommandResult? {
+private fun playbackCommand(line: String, ctx: ModuleContext, remote: Boolean): CommandResult? {
     val m = playbackWords.matchEntire(line.trim().lowercase().replace(Regex("\\s+"), " ")) ?: return null
     val number = m.groupValues[2].replace(',', '.').toFloatOrNull()
     fun ok(text: String) = CommandResult.Ok(null, null, text)
     fun error(text: String) = CommandResult.Error(text)
     val word = m.groupValues[1]
     if (word == "release" && number == null || word == "rel" && number == null) { ctx.playback.releaseAll(); return ok("Alle Cuelists beendet") }
-    if (word.endsWith(" cue")) return if (recordCue(ctx, ctx.mainList?.slot ?: 1, number)) ok("Cue aufgenommen") else error("Der Programmer ist leer")
+    if (word.endsWith(" cue")) return if (remote) onlyHere else if (recordCue(ctx, ctx.mainList?.slot ?: 1, number)) ok("Cue aufgenommen") else error("Der Programmer ist leer")
     val list = (if (word == "cue" || number == null) ctx.mainList else ctx.cues.lists.firstOrNull { it.slot.toFloat() == number }) ?: return error(if (number == null || word == "cue") "Es gibt noch keine Cuelist" else "Cuelist ${cueNumber(number)} gibt es nicht")
     return when (word) {
         "go" -> { ctx.playback.go(list.id); ok("Go ${list.name}") }
@@ -141,7 +141,7 @@ private fun playbackCommand(line: String, ctx: ModuleContext): CommandResult? {
 private val showWords = Regex("""(blackout|blind|tap|clear|grand|bpm|macro|makro)(?:\s+(\S+))?""")
 
 /** `grand 50`, `blackout on`, `bpm 128`, `clear`, `macro 3`. Gedacht für Makros und OSC, geht aber auch getippt. */
-private fun showCommand(line: String, ctx: ModuleContext): CommandResult? {
+private fun showCommand(line: String, ctx: ModuleContext, remote: Boolean): CommandResult? {
     val m = showWords.matchEntire(line.trim().lowercase()) ?: return null
     val (word, arg) = m.destructured
     fun ok(text: String) = CommandResult.Ok(null, null, text)
@@ -152,7 +152,7 @@ private fun showCommand(line: String, ctx: ModuleContext): CommandResult? {
         "blackout" -> { gm.changeBlackout(switch(gm.blackout) ?: return wrong); ok(if (gm.blackout) "Blackout" else "Blackout aus") }
         "blind" -> { ctx.programmer.changeBlind(switch(ctx.programmer.blind) ?: return wrong); ok(if (ctx.programmer.blind) "Blind" else "Live") }
         "tap" -> { ctx.playback.tap(System.currentTimeMillis()); ok("${ctx.playback.bpm} BPM") }
-        "clear" -> { ctx.programmer.clear(); ctx.selection.clear(); ok("Programmer geleert") }
+        "clear" -> if (remote) onlyHere else { ctx.programmer.clear(); ctx.selection.clear(); ok("Programmer geleert") }
         "grand" -> { gm.changeLevel(parsePercent(arg) ?: return wrong); ok("Grand ${(gm.level * 100).roundToInt()} %") }
         "bpm" -> { ctx.playback.changeBpm(arg.toIntOrNull() ?: return wrong); ok("${ctx.playback.bpm} BPM") }
         else -> { val macro = arg.toIntOrNull()?.let(ctx.macros::at) ?: return CommandResult.Error("Makro $arg gibt es nicht"); callMacro(ctx, macro) }
@@ -183,11 +183,14 @@ private fun callMacro(ctx: ModuleContext, macro: Macro): CommandResult {
 
 fun runMacro(ctx: ModuleContext, macro: Macro) { (callMacro(ctx, macro) as? CommandResult.Error)?.let { ctx.toasts.show(it.message, error = true) } }
 
-private val localOnly = Regex("""\s*(rec|record|clear)\b.*""", RegexOption.IGNORE_CASE)
+private val onlyHere = CommandResult.Error("geht nur am Pult")
 
-/** Befehl aus dem Netz: abspielen und Werte setzen geht, aufnehmen und leeren nur am Pult. */
+/**
+ * Befehl aus dem Netz: abspielen und Werte setzen geht, aufnehmen und leeren nur am Pult.
+ * Makros sind bewusst ausgenommen: ihren Inhalt schreibt nur, wer am Pult sitzt.
+ */
 fun runRemote(ctx: ModuleContext, line: String) {
-    val r = if (localOnly.matches(line)) CommandResult.Error("geht nur am Pult") else ctx.console.execute(line, ctx)
+    val r = ctx.console.execute(line, ctx, remote = true)
     if (r is CommandResult.Error) ctx.toasts.show("OSC, ${line.take(40)}: ${r.message}", error = true)
 }
 
