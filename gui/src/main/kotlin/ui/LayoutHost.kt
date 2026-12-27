@@ -143,7 +143,7 @@ fun DockOverlay(dock: DockState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     Canvas(modifier.fillMaxSize()) {
         val r = target?.let { t -> dock.rectOf(t.first)?.let { zoneRect(it, t.second) } } ?: return@Canvas
-        val radius = CornerRadius(22.dp.toPx())
+        val radius = CornerRadius(18.dp.toPx())
         drawRoundRect(Palette.Raised, r.topLeft, r.size, radius)
         drawRoundRect(Palette.Primary, r.topLeft, r.size, radius, style = Stroke(1.5.dp.toPx()))
     }
