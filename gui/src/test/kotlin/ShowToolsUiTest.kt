@@ -101,6 +101,8 @@ class ShowToolsUiTest : UiTest() {
             fun osc(line: String) { control.offer(ControlEvent.Osc("/archx/cmd", listOf(line))); wait(100) }
             osc("1 @ 50"); assertEquals(50, dimmers(1)[0])
             osc("record cue"); osc(" REC  cue 4"); osc("clear")
+            // Leerzeichen, die trim() kennt, ein regulärer Ausdruck aber nicht
+            osc("\u00a0clear"); osc("\u2003record cue"); osc("clear\n"); osc("\u001fclear")
             assertTrue(cues.lists.isEmpty()); assertEquals(50, dimmers(1)[0])
             // der Fehler im inneren Makro hält auch das äußere an, Grand bleibt oben
             osc("macro 1"); osc("macro 3"); assertEquals(50, dimmers(1)[0])
