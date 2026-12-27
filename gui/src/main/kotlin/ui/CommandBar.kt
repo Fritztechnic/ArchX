@@ -61,6 +61,7 @@ fun CommandBar(ctx: ModuleContext) {
             val (state, color) = when {
                 c.verb != null -> c.verb!!.label to Palette.Warn
                 ctx.master.gm.blackout -> "Blackout" to Palette.Danger
+                ctx.programmer.blind -> "Blind" to Palette.hue(2)
                 !ctx.connected -> "Offline" to Palette.TextLo
                 else -> "Live" to Palette.Ok
             }
@@ -82,6 +83,7 @@ fun CommandBar(ctx: ModuleContext) {
             Hint(if (c.verb != null) "Vorwahl aufheben" else if (sel.isNotEmpty()) "Auswahl aufheben, noch einmal leert den Programmer" else "Programmer leeren") {
                 SmallButton(if (wide && ctx.programmer.size > 0) "Clear  ${ctx.programmer.size}" else "Clear", { clearStep(ctx) }, enabled = c.verb != null || sel.isNotEmpty() || ctx.programmer.size > 0)
             }
+            if (roomy) Hint("Der Programmer ändert nichts am Licht, zum Vorbereiten") { SmallButton("Blind", { ctx.programmer.changeBlind(!ctx.programmer.blind) }, active = ctx.programmer.blind, activeColor = Palette.hue(2)) }
             for (v in Verb.entries) if (roomy) SmallButton(v.label, { c.arm(v) }, active = c.verb == v, activeColor = Palette.Warn, icon = if (v == Verb.RECORD) Glyph.Record else Glyph.Trash)
             else IconButton(if (v == Verb.RECORD) Glyph.Record else Glyph.Trash, v.label, { c.arm(v) }, filled = true)
         }
