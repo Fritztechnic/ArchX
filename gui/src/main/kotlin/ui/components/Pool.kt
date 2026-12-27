@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -52,6 +53,7 @@ private val PoolGap = 5.dp
 
 /**
  * Ein nummerierter Platz. Ohne [label] ist er frei. [strip] ist der Farbstreifen oben, [lit] die Auswahl,
+ * [tint] färbt einen belegten Platz ein,
  * [strong] die zuletzt gewählte. [armed] umrandet Plätze, auf die eine vorgewählte Funktion gerade wirken kann.
  */
 @Composable
@@ -65,20 +67,21 @@ fun PoolCell(
     strip: Color? = null,
     note: String? = null,
     armed: Color? = null,
+    tint: Color? = null,
 ) {
-    val base = when { strong -> Palette.Primary; lit -> Palette.LineStrong; label != null -> Palette.Strip; else -> Color.Transparent }
+    val base = when { strong -> Palette.Primary; lit -> tint?.copy(alpha = 0.42f) ?: Palette.LineStrong; label != null -> tint?.copy(alpha = 0.15f) ?: Palette.Strip; else -> Color.Transparent }
     val ink = if (strong) Palette.Ink else Palette.TextHi
     val quiet = if (strong) Palette.Ink else if (lit) Palette.TextHi else Palette.TextLo
     Column(
         modifier.fillMaxWidth().height(PoolCellHeight).clip(PoolShape)
-            .hoverFill(base, if (strong) Color.White else if (lit) base else if (label != null) Palette.Hover else Palette.Inset)
+            .hoverFill(base, if (strong) Color.White else if (lit) base else if (label != null) tint?.copy(alpha = 0.28f) ?: Palette.Hover else Palette.Inset)
             .border(1.dp, armed ?: if (lit) Palette.Primary else if (label == null) Palette.Line else Color.Transparent, PoolShape)
             .semantics { role = Role.Button; selected = lit; contentDescription = if (label == null) "Platz $number, frei" else "$number $label"; onClick { onClick(false); true } }
             .clickWithModifiers { _, shift -> onClick(shift) },
     ) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(strip ?: Color.Transparent))
         Row(Modifier.fillMaxWidth().padding(start = 7.dp, end = 7.dp, top = 2.dp)) {
-            Text("$number", color = quiet, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Text("$number", color = if (tint != null && label != null && !lit && !strong) tint else quiet, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
             if (note != null) Text(note, color = quiet, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
         }
         if (label != null) Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 7.dp), contentAlignment = Alignment.CenterStart) {
@@ -110,7 +113,7 @@ fun BoxScope.PoolGrid(cols: Int, content: LazyGridScope.() -> Unit) {
 
 val PoolMin = 92.dp
 
-class PoolTab<T>(val value: T, val label: String, val count: Int? = null, val letter: String? = null, val enabled: Boolean = true)
+class PoolTab<T>(val value: T, val label: String, val count: Int? = null, val letter: String? = null, val enabled: Boolean = true, val color: Color? = null)
 
 /** Reiter am unteren Rand eines Pools, mit Anzahl. */
 @Composable
@@ -119,13 +122,13 @@ fun <T> PoolTabs(tabs: List<PoolTab<T>>, selected: T, onSelect: (T) -> Unit) {
         for (t in tabs) {
             val on = t.value == selected
             Row(
-                Modifier.height(32.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) Palette.Raised else Palette.Inset, if (on) Palette.Raised else Palette.Hover)
+                Modifier.height(32.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) t.color?.copy(alpha = 0.28f) ?: Palette.Raised else Palette.Inset, if (on) t.color?.copy(alpha = 0.28f) ?: Palette.Raised else Palette.Hover)
                     .semantics { this.selected = on }.clickable(enabled = t.enabled, role = Role.Tab) { onSelect(t.value) }.padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val ink = if (!t.enabled) Palette.LineStrong else if (on) Palette.TextHi else Palette.TextMid
-                if (t.letter != null) Box(Modifier.size(18.dp).border(1.dp, if (on) Palette.TextHi else Palette.LineStrong, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                    Text(t.letter, color = ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+                if (t.letter != null) Box(Modifier.size(18.dp).background(t.color ?: Palette.Strip, RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                    Text(t.letter, color = if (t.color != null) Palette.Ink else ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
                 }
                 Text(t.label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 if (t.count != null) Text("${t.count}", color = Palette.TextLo, fontSize = 12.sp, maxLines = 1)
