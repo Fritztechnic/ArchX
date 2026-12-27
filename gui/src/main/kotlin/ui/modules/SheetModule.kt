@@ -1,5 +1,7 @@
 package archx.gui.ui.modules
 
+import androidx.compose.ui.graphics.lerp
+import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.lazy.itemsIndexed
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
@@ -13,13 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import archx.gui.ui.components.SearchField
@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,8 +107,8 @@ object SheetModule : PanelModule {
                             }
                             itemsIndexed(rows, key = { _, f -> f.patchId }) { i, f ->
                                 val on = f.patchId in sel
-                                val base = if (on) Palette.Select.copy(alpha = 0.26f) else if (i % 2 == 1) Color.White.copy(alpha = 0.025f) else Color.Transparent
-                                val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
+                                val base = if (on) Palette.Brand else if (i % 2 == 1) Color.White.copy(alpha = 0.035f) else Color.Transparent
+                                val hover = if (on) Palette.Brand else Palette.Hover
                                 Row(
                                     Modifier
                                         .height(30.dp).fillMaxWidth()
@@ -118,12 +117,12 @@ object SheetModule : PanelModule {
                                         .clickWithModifiers { ctrl, shift -> ctx.selection.click(f.patchId, order, ctrl, shift) },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Cell("${f.patchId}", 48.dp, mono = true, dim = true)
-                                    Cell(f.name, 180.dp, bold = true)
-                                    Cell("${f.universe}.${f.address.toString().padStart(3, '0')}", 84.dp, mono = true, dim = true)
+                                    Cell("${f.patchId}", 48.dp, on, dim = true)
+                                    Cell(f.name, 180.dp, on, bold = true)
+                                    Cell("${f.universe}.${f.address.toString().padStart(3, '0')}", 84.dp, on, dim = true)
                                     cols.forEach { c ->
                                         val v = ctx.values[f.patchId to c]
-                                        ValueCell(v, 76.dp, Palette.attribute(c))
+                                        ValueCell(v, 76.dp, if (on) Palette.Ink else Palette.attribute(c), on)
                                     }
                                 }
                             }
@@ -132,7 +131,7 @@ object SheetModule : PanelModule {
                     VerticalScrollbar(
                         rememberScrollbarAdapter(listState),
                         Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical = 34.dp, horizontal = 2.dp),
-                        style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = RoundedCornerShape(3.dp)),
+                        style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = Edge),
                     )
                     if (rows.isEmpty()) {
                         EmptyState(if (ctx.fixtures.isEmpty()) "Keine Fixtures in der Show" else "Nichts gefunden", if (ctx.fixtures.isEmpty()) noFixturesHint(ctx) else "Gefiltert wird nach Name oder ID.")
@@ -141,12 +140,12 @@ object SheetModule : PanelModule {
                 HorizontalScrollbar(
                     rememberScrollbarAdapter(hScroll),
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(8.dp),
-                    style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = RoundedCornerShape(3.dp)),
+                    style = defaultScrollbarStyle().copy(unhoverColor = Palette.Line, hoverColor = Palette.LineStrong, thickness = 6.dp, shape = Edge),
                 )
                 Row(Modifier.fillMaxWidth().height(28.dp).background(Palette.Strip).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${rows.size} von ${ctx.fixtures.size} Fixtures" + if (sel.isNotEmpty()) "  ·  ${sel.size} gewählt" else "",
-                        color = Palette.TextLo, fontSize = 12.sp,
+                        color = Palette.TextLo, fontSize = 15.sp,
                     )
                 }
             } }
@@ -162,8 +161,8 @@ object SheetModule : PanelModule {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                label, color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 12.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                label, color = if (active) Palette.TextHi else Palette.TextLo, fontSize = 15.sp,
+                fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (active) Icon(if (asc) Glyph.ArrowUp else Glyph.ArrowDown, Palette.Brand, Modifier.padding(start = 5.dp), 10.dp)
@@ -171,23 +170,22 @@ object SheetModule : PanelModule {
     }
 
     @Composable
-    private fun ValueCell(v: Float?, width: Dp, color: Color) {
-        Box(Modifier.width(width).fillMaxHeight().padding(horizontal = 8.dp), contentAlignment = Alignment.CenterEnd) {
+    private fun ValueCell(v: Float?, width: Dp, color: Color, on: Boolean) {
+        Box(Modifier.width(width).fillMaxHeight().padding(end = 2.dp, bottom = 2.dp), contentAlignment = Alignment.CenterEnd) {
             if (v == null) return@Box
-            // feiner Balken unten zeigt den Wert, ohne laut zu sein
-            Box(Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp).fillMaxWidth(v.coerceIn(0f, 1f)).height(2.dp).background(color.copy(alpha = 0.7f)))
-            Text("${(v * 100).roundToInt()}", color = if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            // Zelle füllt sich wie eine liegende Faderbahn
+            if (!on) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(v.coerceIn(0f, 1f)).background(lerp(Palette.Inset, color, 0.45f)))
+            Text("${(v * 100).roundToInt()}", color = if (on) Palette.Ink else if (v > 0f) Palette.TextHi else Palette.TextLo, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 6.dp))
         }
     }
 
     @Composable
-    private fun Cell(text: String, width: Dp, mono: Boolean = false, dim: Boolean = false, bold: Boolean = false) {
+    private fun Cell(text: String, width: Dp, on: Boolean, dim: Boolean = false, bold: Boolean = false) {
         Text(
             text,
-            color = if (dim) Palette.TextMid else Palette.TextHi,
-            fontSize = 12.sp,
-            fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
-            fontFamily = if (mono) FontFamily.Monospace else null,
+            color = if (on) Palette.Ink else if (dim) Palette.TextMid else Palette.TextHi,
+            fontSize = 15.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,

@@ -92,8 +92,8 @@ fun LoadingScreen(connected: Boolean) {
         Spacer(Modifier.height(28.dp))
         val status = if (connected) "Warte auf Show" else "Verbinde mit Master"
         Row(Modifier.semantics { contentDescription = status }) {
-            Text(status, color = Palette.TextMid, fontSize = 14.sp, letterSpacing = 0.5.sp)
-            Text(".".repeat(dots.toInt()), color = Palette.TextMid, fontSize = 14.sp, modifier = Modifier.width(18.dp))
+            Text(status, color = Palette.TextMid, fontSize = 16.sp)
+            Text(".".repeat(dots.toInt()), color = Palette.TextMid, fontSize = 16.sp, modifier = Modifier.width(18.dp))
         }
     }
 }

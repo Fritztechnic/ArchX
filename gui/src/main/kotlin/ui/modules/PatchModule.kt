@@ -1,5 +1,6 @@
 package archx.gui.ui.modules
 
+import archx.gui.ui.theme.Console
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.Icon
@@ -47,7 +48,6 @@ import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,7 +59,6 @@ import archx.gui.panel.DMX_SIZE
 import archx.gui.panel.FlagChange
 import archx.gui.panel.PatchMeta
 import archx.gui.panel.PatchResult
-import archx.gui.panel.Slot
 import archx.gui.panel.channels
 import archx.gui.panel.lastAddress
 import archx.gui.panel.patchConflicts
@@ -327,8 +326,8 @@ object PatchModule : PanelModule {
         ) {
             Icon(if (closed) Glyph.ChevronRight else Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
             Spacer(Modifier.width(8.dp))
-            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(if (h.uni == 0) "${h.count}" else "${h.count} Fixtures, ${h.used}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            Text(if (h.uni == 0) "Ungepatcht" else "Universe ${h.uni}", color = if (h.uni == 0) Palette.TextLo else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(if (h.uni == 0) "${h.count}" else "${h.count} Fixtures, ${h.used}/$DMX_SIZE", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
         }
     }
 
@@ -348,9 +347,10 @@ object PatchModule : PanelModule {
         val dens = LocalDensity.current
         var width by remember { mutableIntStateOf(0) }
         val patched = f.slot() != null
-        val base = if (on) Palette.Select.copy(alpha = 0.26f) else Color.Transparent
-        val hover = if (on) Palette.Select.copy(alpha = 0.36f) else Palette.Hover
-        val dim = if (patched) Palette.TextHi else Palette.TextLo
+        val base = if (on) Palette.Brand else Color.Transparent
+        val hover = if (on) Palette.Brand else Palette.Hover
+        val lo = if (on) Palette.Ink else Palette.TextLo
+        val dim = if (on) Palette.Ink else if (patched) Palette.TextHi else Palette.TextLo
 
         fun colAt(x: Float): Col {
             with(dens) {
@@ -369,19 +369,19 @@ object PatchModule : PanelModule {
                 .padding(horizontal = PAD),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cell(Col.NR, "$number", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.NR, "$number", lo, true, editCol, onDone)
             Cell(Col.NAME, f.name, dim, false, editCol, onDone, bold = true)
-            Cell(Col.TYP, info?.first ?: "–", Palette.TextLo, false, editCol, onDone)
-            Cell(Col.MODE, info?.second?.mode ?: "–", Palette.TextLo, true, editCol, onDone)
-            Cell(Col.UNI, if (patched) "${f.universe}" else "–", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.TYP, info?.first ?: "–", lo, false, editCol, onDone)
+            Cell(Col.MODE, info?.second?.mode ?: "–", lo, true, editCol, onDone)
+            Cell(Col.UNI, if (patched) "${f.universe}" else "–", lo, true, editCol, onDone)
             Cell(
                 Col.ADR, if (!patched) "–" else f.address.toString().padStart(3, '0') + if (f.lastAddress() > f.address) "–${f.lastAddress().toString().padStart(3, '0')}" else "",
-                if (bad) Palette.Danger else dim, true, editCol, onDone, editText = if (patched) "${f.address}" else "0",
+                if (bad && !on) Palette.Danger else dim, true, editCol, onDone, editText = if (patched) "${f.address}" else "0",
             )
-            Cell(Col.KAN, "${f.channels()}", Palette.TextLo, true, editCol, onDone)
+            Cell(Col.KAN, "${f.channels()}", lo, true, editCol, onDone)
             val m = info?.second
             val flags = listOfNotNull("P".takeIf { m?.invertPan == true }, "T".takeIf { m?.invertTilt == true }, "V".takeIf { m?.virtualDimmer == true }).joinToString(" ")
-            Cell(Col.FLAGS, flags, Palette.Brand, true, editCol, onDone)
+            Cell(Col.FLAGS, flags, if (on) Palette.Ink else Palette.Brand, true, editCol, onDone)
         }
     }
 
@@ -402,9 +402,9 @@ object PatchModule : PanelModule {
             Box(mod.padding(end = 6.dp)) { CellEdit(editText, mono = mono) { onDone(col, it) } }
         } else {
             Text(
-                text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontFamily = if (mono) FontFamily.Monospace else null,
-                fontWeight = if (bold) FontWeight.SemiBold else null,
+                text, color = color, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontFamily = if (mono) Console else null,
+                fontWeight = if (bold) FontWeight.Bold else null,
                 modifier = mod,
             )
         }
@@ -413,7 +413,7 @@ object PatchModule : PanelModule {
     @Composable
     private fun RowScope.Head(label: String, width: Dp?) {
         Text(
-            label, color = Palette.TextLo, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            label, color = Palette.TextLo, fontSize = 14.sp, fontWeight = FontWeight.Normal,
             modifier = if (width == null) Modifier.weight(1f) else Modifier.width(width),
         )
     }
@@ -451,8 +451,8 @@ object PatchModule : PanelModule {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row {
-                        Text("Universe $u", color = Palette.TextHi, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text("Universe $u", color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("${owner.count { it != null }}/$DMX_SIZE", color = Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
                     }
                     Canvas(
                         Modifier.fillMaxWidth().aspectRatio(32f / 16f).pointerInput(owner) {

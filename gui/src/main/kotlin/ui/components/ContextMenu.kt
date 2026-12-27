@@ -1,5 +1,6 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -101,7 +101,7 @@ fun ClickMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, con
 
 @Composable
 private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Edge
     Column(
         Modifier
             .padding(6.dp)
@@ -114,7 +114,7 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
     ) {
         for (e in entries) when (e) {
             is MenuEntry.Title -> Text(
-                e.text.uppercase(), color = Palette.TextLo, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
+                e.text.uppercase(), color = Palette.TextLo, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 4.dp),
             )
             MenuEntry.Divider -> Box(Modifier.padding(vertical = 5.dp).fillMaxWidth().height(1.dp).background(Palette.Line))
@@ -129,16 +129,16 @@ private fun MenuSurface(entries: List<MenuEntry>, close: () -> Unit) {
                     Modifier
                         .padding(horizontal = 4.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .focusRing(RoundedCornerShape(6.dp))
+                        .clip(Edge)
+                        .focusRing(Edge)
                         .then(if (e.enabled) Modifier.hoverFill(Color.Transparent, Palette.Hover).clickable { close(); e.onClick() } else Modifier)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(e.label, color = color, fontSize = 13.sp, fontWeight = if (e.checked) FontWeight.SemiBold else FontWeight.Normal)
+                    Text(e.label, color = color, fontSize = 15.sp, fontWeight = if (e.checked) FontWeight.Bold else FontWeight.Normal)
                     if (e.checked) Icon(Glyph.Check, Palette.Brand, Modifier.padding(start = 20.dp))
-                    if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 11.sp, modifier = Modifier.padding(start = 20.dp))
+                    if (e.hint != null) Text(e.hint, color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp))
                 }
             }
         }

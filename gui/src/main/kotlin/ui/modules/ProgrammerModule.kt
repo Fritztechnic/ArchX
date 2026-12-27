@@ -63,7 +63,7 @@ object ProgrammerModule : PanelModule {
         PanelFrame(title, actions = {
             if (chosen.isNotEmpty()) Text(
                 chosen.take(3).joinToString(", ") { it.name } + if (chosen.size > 3) " +${chosen.size - 3}" else "",
-                color = Palette.TextLo, fontSize = 12.sp, maxLines = 1,
+                color = Palette.TextLo, fontSize = 14.sp, maxLines = 1,
             )
         }) {
             if (chosen.isEmpty()) {
@@ -90,7 +90,7 @@ object ProgrammerModule : PanelModule {
                     val inSync = abs(mine.r - mean.r) < 0.01f && abs(mine.g - mean.g) < 0.01f && abs(mine.b - mean.b) < 0.01f
                     val shown = if (inSync) hsv else rgbToHsv(mean)
                     Column(Modifier.width(210.dp)) {
-                        Text("Farbe", color = Palette.TextMid, fontSize = 12.sp)
+                        Text("Farbe", color = Palette.TextMid, fontSize = 14.sp)
                         Spacer(Modifier.height(8.dp))
                         ColorPicker(shown, enabled = ctx.connected, onChange = {
                             hsv = it
@@ -105,7 +105,7 @@ object ProgrammerModule : PanelModule {
                     val pan = attrs["Pan"]!!
                     val tilt = attrs["Tilt"]!!
                     Column(Modifier.width(190.dp)) {
-                        Text("Pan / Tilt", color = Palette.TextMid, fontSize = 12.sp)
+                        Text("Pan / Tilt", color = Palette.TextMid, fontSize = 14.sp)
                         Spacer(Modifier.height(8.dp))
                         XYPad(
                             "Pan und Tilt",
@@ -125,7 +125,7 @@ object ProgrammerModule : PanelModule {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     for ((n, a) in attrs) {
                         if (n in special) continue
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(80.dp)) {
                             Knob(
                                 label = n,
                                 value = a.mean,
@@ -135,10 +135,7 @@ object ProgrammerModule : PanelModule {
                                 color = Palette.attribute(n),
                                 onValueChange = { set(a, it) },
                             )
-                            Spacer(Modifier.height(6.dp))
-                            Readout(a.mean, mixed = a.mixed)
-                            Spacer(Modifier.height(4.dp))
-                            Text(n, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1)
+                            Text(n, color = Palette.TextMid, fontSize = 15.sp, maxLines = 1)
                         }
                     }
                 }

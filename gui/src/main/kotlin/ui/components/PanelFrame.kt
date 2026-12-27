@@ -1,5 +1,6 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Edge
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -77,17 +77,17 @@ fun PanelFrame(
     toolbar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Edge
     val chrome = LocalPaneChrome.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val dragging = chrome != null && chrome.dock.source == chrome.path
     Column(
         modifier.fillMaxSize().alpha(if (dragging) 0.55f else 1f).clip(shape).background(Palette.Panel)
-            .border(1.dp, if (dragging) Palette.Brand else Palette.Line, shape),
+            .then(if (dragging) Modifier.border(2.dp, Palette.Brand, shape) else Modifier),
     ) {
         RightClickMenu(entries = { if (chrome == null) emptyList() else paneEntries(chrome) }) { Row(
             Modifier
-                .fillMaxWidth().height(40.dp)
+                .fillMaxWidth().height(36.dp)
                 .onGloballyPositioned { origin = it.positionInRoot() }
                 .then(
                     if (chrome == null) Modifier else Modifier
@@ -107,7 +107,7 @@ fun PanelFrame(
         ) {
             if (chrome != null) Grip()
             if (chrome == null) {
-                Text(title, color = Palette.TextMid, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(title, color = Palette.TextMid, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             } else {
                 ModulePicker(title, chrome, Modifier.weight(1f))
             }
@@ -118,7 +118,7 @@ fun PanelFrame(
             Row(
                 Modifier.fillMaxWidth().height(42.dp).padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 content = toolbar,
             )
         }
@@ -150,11 +150,11 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
         modifier = modifier,
     ) { open ->
         Row(
-            Modifier.focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.focusRing(Edge).clip(Edge).hoverFill(Color.Transparent, Palette.Hover).clickable(onClick = open).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, color = Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Icon(Glyph.ChevronDown, Palette.TextLo, size = 10.dp)
         }
     }
@@ -164,7 +164,7 @@ private fun ModulePicker(title: String, chrome: PaneChrome, modifier: Modifier) 
 private fun PaneMenu(chrome: PaneChrome) {
     ClickMenu({ paneEntries(chrome) }) { open ->
         Box(
-            Modifier.size(28.dp).focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover)
+            Modifier.size(28.dp).focusRing(Edge).clip(Edge).hoverFill(Color.Transparent, Palette.Hover)
                 .semantics { role = Role.Button; contentDescription = "Feld-Menü" }.clickable(onClick = open),
             contentAlignment = Alignment.Center,
         ) { Icon(Glyph.More, Palette.TextMid, size = 14.dp) }

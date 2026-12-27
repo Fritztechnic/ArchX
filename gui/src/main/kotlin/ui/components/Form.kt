@@ -1,6 +1,7 @@
 package archx.gui.ui.components
 
-import archx.gui.ui.theme.Outfit
+import archx.gui.ui.theme.Edge
+import archx.gui.ui.theme.Console
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -40,7 +40,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -70,7 +69,7 @@ fun FormDialog(
         if (c != null && values[i] !in c) c.firstOrNull().orEmpty() else values[i]
     }
     val now = eff()
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Edge
 
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).pointerInput(Unit) {
@@ -83,19 +82,19 @@ fun FormDialog(
                 .padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             fields.forEachIndexed { i, f ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(f.label, color = Palette.TextMid, fontSize = 12.sp, modifier = Modifier.width(96.dp))
+                    Text(f.label, color = Palette.TextMid, fontSize = 14.sp, modifier = Modifier.width(96.dp))
                     val choices = f.choices?.invoke(values.toList())
                     if (choices != null) {
                         ClickMenu(entries = { choices.map { c -> MenuEntry.Item(c, checked = c == now[i]) { values[i] = c } } }, modifier = Modifier.weight(1f)) { open ->
                             Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).hoverFill(Palette.Inset, Palette.Hover)
-                                    .border(1.dp, Palette.Line, RoundedCornerShape(6.dp)).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 7.dp),
+                                Modifier.fillMaxWidth().clip(Edge).hoverFill(Palette.Inset, Palette.Hover)
+                                    .border(1.dp, Palette.Line, Edge).clickable(onClick = open).padding(horizontal = 10.dp, vertical = 7.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(now[i], color = Palette.TextHi, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(now[i], color = Palette.TextHi, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
                                 Icon(Glyph.ChevronDown, Palette.TextLo, Modifier.align(Alignment.CenterVertically))
                             }
                         }
@@ -107,7 +106,7 @@ fun FormDialog(
                 }
             }
             val note = error ?: preview(now)
-            if (note != null) Text(note, color = if (error != null) Palette.Danger else Palette.TextLo, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+            if (note != null) Text(note, color = if (error != null) Palette.Danger else Palette.TextLo, fontSize = 14.sp, fontFamily = Console)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 SmallButton("Abbrechen", onClose)
                 SmallButton(okLabel, { error = onOk(eff()) }, active = true)
@@ -133,7 +132,7 @@ fun FieldBox(
         value = tf,
         onValueChange = { tf = it; onValueChange(it.text) },
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Outfit),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 15.sp, fontFamily = Console),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier.focusRequester(focus).onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -145,8 +144,8 @@ fun FieldBox(
         },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Palette.Inset)
-                    .border(1.dp, Palette.Line, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().clip(Edge).background(Palette.Inset)
+                    .border(1.dp, Palette.Line, Edge).padding(horizontal = 10.dp, vertical = 7.dp),
             ) { inner() }
         },
     )
@@ -163,7 +162,7 @@ fun CellEdit(initial: String, modifier: Modifier = Modifier, mono: Boolean = fal
         value = tf,
         onValueChange = { tf = it },
         singleLine = true,
-        textStyle = TextStyle(color = Palette.TextHi, fontSize = 12.sp, fontFamily = if (mono) FontFamily.Monospace else Outfit),
+        textStyle = TextStyle(color = Palette.TextHi, fontSize = 14.sp, fontFamily = if (mono) Console else Console),
         cursorBrush = SolidColor(Palette.Brand),
         modifier = modifier.focusRequester(focus)
             .onFocusChanged { if (it.isFocused) seen = true else if (seen) onDone(null) }
@@ -177,8 +176,8 @@ fun CellEdit(initial: String, modifier: Modifier = Modifier, mono: Boolean = fal
             },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(Palette.Inset)
-                    .border(1.dp, Palette.Brand, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                Modifier.fillMaxWidth().clip(Edge).background(Palette.Inset)
+                    .border(1.dp, Palette.Brand, Edge).padding(horizontal = 4.dp, vertical = 2.dp),
             ) { inner() }
         },
     )

@@ -1,5 +1,12 @@
 package archx.gui.ui.components
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp
+import archx.gui.ui.theme.Edge
+import archx.gui.ui.theme.Console
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,7 +45,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,29 +57,34 @@ fun Readout(value: Float, modifier: Modifier = Modifier, mixed: Boolean = false)
     Box(
         modifier
             .width(46.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(Edge)
             .background(Palette.Inset)
-            .border(1.dp, Palette.Line, RoundedCornerShape(4.dp))
+            .border(1.dp, Palette.Line, Edge)
             .padding(vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             if (mixed) "—" else (value * 100).roundToInt().toString(),
             color = if (mixed) Palette.Mixed else Palette.TextHi,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+            fontFamily = Console,
             maxLines = 1,
             softWrap = false,
         )
     }
 }
 
+val LaneWidth = 58.dp
+private val CapHeight = 28.dp
+
+/** Fader als volle Bahn, die mit dem Wert heller wird. Der Wert steht auf der Kappe. */
 @Composable
-fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, onValueChange: (Float) -> Unit) {
+fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, color: Color = Palette.Level, width: Dp = LaneWidth, onValueChange: (Float) -> Unit) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
     val focus = remember { FocusRequester() }
+    val measurer = rememberTextMeasurer()
     var focused by remember { mutableStateOf(false) }
 
     fun toValue(y: Float, h: Float, cap: Float): Float {
@@ -85,9 +94,9 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
 
     Canvas(
         Modifier
-            .size(width = 48.dp, height = height)
-            .clip(RoundedCornerShape(4.dp))
-            .then(if (focused) Modifier.border(1.dp, Palette.Brand, RoundedCornerShape(4.dp)) else Modifier)
+            .size(width = width, height = height)
+            .clip(Edge)
+            .then(if (focused) Modifier.border(2.dp, Palette.Brand, Edge) else Modifier)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
@@ -114,7 +123,7 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
                 true
             }
             .pointerInput(Unit) {
-                val cap = 22.dp.toPx()
+                val cap = CapHeight.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     focus.requestFocus()
@@ -128,33 +137,22 @@ fun VerticalFader(label: String, value: Float, enabled: Boolean, height: Dp, col
                 }
             },
     ) {
-        val trackW = 5.dp.toPx()
-        val capW = 30.dp.toPx()
-        val capH = 22.dp.toPx()
+        val capH = CapHeight.toPx()
         val travel = size.height - capH
-        val cy = capH / 2 + (1f - value) * travel
-        val cx = size.width / 2
-        val fill = if (enabled) color else Palette.LineStrong
-
-        drawRoundRect(Palette.Inset, Offset(cx - trackW / 2, 0f), Size(trackW, size.height), CornerRadius(trackW / 2))
-        drawRoundRect(fill, Offset(cx - trackW / 2, cy), Size(trackW, size.height - cy), CornerRadius(trackW / 2))
-
-        for (i in 0..20) {
-            val ty = capH / 2 + i * travel / 20
-            val major = i % 5 == 0
-            val len = (if (major) 8.dp else 4.dp).toPx()
-            val c = if (major) Palette.LineStrong else Palette.Line
-            drawLine(c, Offset(0f, ty), Offset(len, ty), strokeWidth = 1.dp.toPx())
-            drawLine(c, Offset(size.width - len, ty), Offset(size.width, ty), strokeWidth = 1.dp.toPx())
+        val top = (1f - value) * travel
+        drawRect(Palette.Inset)
+        for (i in 1..3) {
+            val y = capH / 2 + i * travel / 4
+            drawLine(Palette.Line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
         }
-
-        val capColor = if (enabled) Color(0xFFCFD3D8) else Color(0xFF3A3E45)
-        drawRoundRect(capColor, Offset(cx - capW / 2, cy - capH / 2), Size(capW, capH), CornerRadius(3.dp.toPx()))
-        drawLine(
-            if (enabled) Color(0xFF15171A) else Color(0xFF1E2024),
-            Offset(cx - capW / 2 + 5.dp.toPx(), cy),
-            Offset(cx + capW / 2 - 5.dp.toPx(), cy),
-            strokeWidth = 2.dp.toPx(),
+        val lane = if (enabled) lerp(Palette.Inset, color, 0.3f + 0.55f * value) else Palette.Strip
+        drawRect(lane, Offset(0f, top + capH / 2), Size(size.width, size.height - top - capH / 2))
+        drawRect(Color.Black, Offset(0f, top - 2.dp.toPx()), Size(size.width, capH + 4.dp.toPx()))
+        drawRect(if (enabled) Palette.TextHi else Palette.Raised, Offset(0f, top), Size(size.width, capH))
+        val number = measurer.measure(
+            (value * 100).roundToInt().toString(),
+            TextStyle(color = if (enabled) Palette.Ink else Palette.TextLo, fontFamily = Console, fontWeight = FontWeight.Black, fontSize = 22.sp),
         )
+        drawText(number, topLeft = Offset((size.width - number.size.width) / 2, top + (capH - number.size.height) / 2))
     }
 }

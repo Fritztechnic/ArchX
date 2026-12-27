@@ -1,10 +1,10 @@
 package archx.gui.ui
 
 import archx.gui.ui.theme.Outfit
+import archx.gui.ui.theme.Edge
+import archx.gui.ui.theme.Console
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.Icon
@@ -41,20 +41,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +74,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.FaderPanelModel
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -181,7 +177,7 @@ fun Workspace(
                         onDelete = { i -> if (items.size > 1) { items.removeAt(i); active = (idx.coerceAtMost(items.lastIndex) - if (i <= idx) 1 else 0).coerceAtLeast(0) } },
                     )
                     Column(Modifier.weight(1f).fillMaxWidth()) {
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp)) {
+                        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp)) {
                             val def = items[idx]
                             fun edit(f: (Layout) -> Layout) { items[idx] = def.copy(layout = f(def.layout)) }
                             dock.onDrop = { src, dst, zone -> edit { it.moveLeaf(src, dst, zone) } }
@@ -227,13 +223,13 @@ private fun DockOverlay(dock: DockState) {
     Text(
         dock.title,
         color = Palette.TextHi,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
         modifier = Modifier
             .offset { androidx.compose.ui.unit.IntOffset(dock.pointer.x.toInt() + with(density) { 14.dp.roundToPx() }, dock.pointer.y.toInt() + with(density) { 10.dp.roundToPx() }) }
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Edge)
             .background(Palette.Strip)
-            .border(1.dp, Palette.Brand, RoundedCornerShape(6.dp))
+            .border(1.dp, Palette.Brand, Edge)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -275,7 +271,7 @@ private fun LayoutHost(
             }
             CompositionLocalProvider(LocalPaneChrome provides chrome) {
                 Box(Modifier.fillMaxSize().onGloballyPositioned { slot.rect = it.boundsInRoot() }) {
-                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 12.sp)
+                if (m != null) m.Content(ctx) else Text("Modul \"${layout.moduleId}\" gibt es nicht", color = Palette.Danger, fontSize = 14.sp)
                 }
             }
         }
@@ -305,25 +301,23 @@ private fun Rail(
 ) {
     var editing by remember { mutableIntStateOf(-1) }
     Row(
-        Modifier.fillMaxWidth().height(48.dp).background(Palette.Panel)
-            .drawBehind { drawLine(Palette.Line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(44.dp).background(Palette.Panel).padding(start = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val logo = remember { javax.imageio.ImageIO.read(Thread.currentThread().contextClassLoader.getResource("archx_logo.png")).toComposeImageBitmap() }
         androidx.compose.foundation.Image(logo, null, Modifier.size(28.dp))
-        Text("ArchX", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("ArchX", color = Palette.TextHi, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Outfit)
+        if (modeLabel != null) Text(modeLabel, color = Palette.Warn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     // passt nicht alles hin, scrollen die Tabs, der Status rechts bleibt immer sichtbar
     Row(
         Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         names.forEachIndexed { i, name ->
             val on = i == active
-            val shape = RoundedCornerShape(6.dp)
+            val shape = Edge
             RightClickMenu(
                 entries = {
                     listOf(
@@ -341,10 +335,11 @@ private fun Rail(
                 Modifier
                     .focusRing(shape)
                     .clip(shape)
-                    .hoverFill(if (on) Palette.Raised else Color.Transparent, if (on) Palette.Raised else Palette.Hover)
+                    .fillMaxHeight()
+                    .hoverFill(if (on) Palette.Brand else Color.Transparent, if (on) Palette.Brand else Palette.Hover)
                     .semantics { role = Role.Tab; selected = on }
                     .combinedClickable(onDoubleClick = { editing = i; onSelect(i) }) { onSelect(i) }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                    .padding(horizontal = 13.dp),
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -355,8 +350,8 @@ private fun Rail(
                     BasicTextField(
                         text, { text = it.take(24) },
                         singleLine = true,
-                        textStyle = TextStyle(color = Palette.TextHi, fontSize = 13.sp, fontFamily = Outfit),
-                        cursorBrush = SolidColor(Palette.Brand),
+                        textStyle = TextStyle(color = if (on) Palette.Ink else Palette.TextHi, fontSize = 17.sp, fontFamily = Console),
+                        cursorBrush = SolidColor(if (on) Palette.Ink else Palette.Brand),
                         modifier = Modifier.width(110.dp).focusRequester(fr).onPreviewKeyEvent {
                             if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.Escape)) {
                                 if (it.key == Key.Enter) onRename(i, text.trim())
@@ -366,8 +361,8 @@ private fun Rail(
                         },
                     )
                 } else {
-                    Text(name, color = if (on) Palette.TextHi else Palette.TextMid, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Brand else Palette.TextLo, fontSize = 11.sp)
+                    Text(name, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (i < 12) Text("F${i + 1}", color = if (on) Palette.Ink else Palette.TextLo, fontSize = 13.sp)
                 }
             } }
         }
@@ -376,7 +371,7 @@ private fun Rail(
                 DefaultWorkspaces.create().map { t -> MenuEntry.Item(t.name) { onAdd(t) } }
         }) { open ->
             Row(
-                Modifier.size(32.dp).focusRing(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp)).hoverFill(Color.Transparent, Palette.Hover)
+                Modifier.size(32.dp).focusRing(Edge).clip(Edge).hoverFill(Color.Transparent, Palette.Hover)
                     .semantics { role = Role.Button; contentDescription = "Neuer Workspace" }.clickable(onClick = open),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
             ) { Icon(Glyph.Plus, Palette.TextMid) }
@@ -391,16 +386,15 @@ private fun Rail(
 private fun StatusStrip(ctx: ModuleContext) {
     val gm = ctx.master.gm
     val count = ctx.selection.selected.size
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (count > 0) Text("$count gewählt", color = Palette.TextMid, fontSize = 12.sp, maxLines = 1)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (count > 0) Text("$count gewählt", color = Palette.Brand, fontSize = 15.sp, maxLines = 1)
         if (gm.blackout) {
-            Text(
-                "Blackout", color = Palette.Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                modifier = Modifier.clip(CircleShape).background(Palette.Danger).padding(horizontal = 11.dp, vertical = 5.dp),
-            )
+            Box(Modifier.fillMaxHeight().background(Palette.Danger).padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                Text("BLACKOUT", color = Palette.Ink, fontSize = 22.sp, fontWeight = FontWeight.Black, maxLines = 1)
+            }
         } else if (gm.level < 1f) {
             StatusChip("Grand ${(gm.level * 100).roundToInt()} %", Palette.Level)
         }
-        StatusChip(if (ctx.connected) "Verbunden" else "Getrennt", if (ctx.connected) Palette.Ok else Palette.Danger)
+        StatusChip(if (ctx.connected) "Verbunden" else "Getrennt", if (ctx.connected) Palette.Ok else Palette.Danger, Modifier.padding(end = 14.dp))
     }
 }

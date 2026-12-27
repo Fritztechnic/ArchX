@@ -1,5 +1,12 @@
 package archx.gui.ui.components
 
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import archx.gui.ui.theme.Console
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -21,7 +28,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -29,7 +35,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.positionChange
@@ -41,8 +46,6 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import archx.gui.ui.theme.Palette
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Drehregler (Encoder). Ziehen hoch/runter, Mausrad, Shift = fein,
@@ -57,13 +60,14 @@ fun Knob(
     enabled: Boolean = true,
     default: Float = 0f,
     mixed: Boolean = false,
-    size: Dp = 56.dp,
+    size: Dp = 76.dp,
     color: Color = Palette.Level,
 ) {
     val onChange by rememberUpdatedState(onValueChange)
     val isEnabled by rememberUpdatedState(enabled)
     val current by rememberUpdatedState(value)
     val focus = remember { FocusRequester() }
+    val measurer = rememberTextMeasurer()
     var focused by remember { mutableStateOf(false) }
 
     Canvas(
@@ -130,28 +134,22 @@ fun Knob(
                 }
             },
     ) {
-        val stroke = 4.dp.toPx()
-        val r = this.size.minDimension / 2 - stroke
+        val stroke = 9.dp.toPx()
+        val r = this.size.minDimension / 2 - stroke / 2 - 2.dp.toPx()
         val tl = Offset(center.x - r, center.y - r)
         val sz = Size(r * 2, r * 2)
         // 270 Grad Bogen, Lücke unten
-        drawArc(Palette.Inset, 135f, 270f, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
+        drawArc(Palette.Strip, 135f, 270f, false, tl, sz, style = Stroke(stroke))
         val col = when {
             !enabled -> Palette.LineStrong
             mixed -> Palette.Mixed
             else -> color
         }
-        if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke, cap = StrokeCap.Round))
-        drawCircle(Palette.Strip, r - stroke * 1.2f, center)
-        drawCircle(Palette.LineStrong, r - stroke * 1.2f, center, style = Stroke(1.dp.toPx()))
-        val a = Math.toRadians((135.0 + 270.0 * value))
-        val inner = r - stroke * 1.2f
-        drawLine(
-            if (enabled) Palette.TextHi else Palette.TextLo,
-            Offset(center.x + (inner * 0.35f * cos(a)).toFloat(), center.y + (inner * 0.35f * sin(a)).toFloat()),
-            Offset(center.x + (inner * 0.85f * cos(a)).toFloat(), center.y + (inner * 0.85f * sin(a)).toFloat()),
-            strokeWidth = 2.dp.toPx(),
-            cap = StrokeCap.Round,
+        if (value > 0f) drawArc(col, 135f, 270f * value, false, tl, sz, style = Stroke(stroke))
+        val number = measurer.measure(
+            if (mixed) "–" else (value * 100).roundToInt().toString(),
+            TextStyle(color = if (enabled) Palette.TextHi else Palette.TextLo, fontFamily = Console, fontWeight = FontWeight.Black, fontSize = (this.size.minDimension / density * 0.34f).sp),
         )
+        drawText(number, topLeft = Offset(center.x - number.size.width / 2, center.y - number.size.height / 2))
     }
 }

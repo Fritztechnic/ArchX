@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -52,7 +51,7 @@ fun SplitPane(
     val change by rememberUpdatedState(onFractionChange)
     val f = fraction.coerceIn(min, 1f - min)
     val fNow by rememberUpdatedState(f)
-    val handle = 8.dp
+    val handle = 6.dp
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         val total = if (horizontal) maxWidth else maxHeight

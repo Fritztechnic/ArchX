@@ -9,13 +9,11 @@ import androidx.compose.foundation.border
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.ui.theme.Palette
@@ -52,14 +50,14 @@ fun Modifier.focusRing(shape: Shape): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     onFocusChanged { focused = it.isFocused }
-        .then(if (focused && keyboard) Modifier.border(1.5.dp, Palette.Brand, shape) else Modifier)
+        .then(if (focused && keyboard) Modifier.border(2.dp, Palette.Brand, shape) else Modifier)
 }
 
 /** Leerer Bereich: sagt, was fehlt, und was als Nächstes zu tun ist. */
 @androidx.compose.runtime.Composable
 fun EmptyState(title: String, hint: String? = null, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text(title, color = Palette.TextMid, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-        if (hint != null) Text(hint, color = Palette.TextLo, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
+    Column(modifier.fillMaxSize().padding(16.dp), Arrangement.spacedBy(4.dp)) {
+        Text(title, color = Palette.TextHi, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (hint != null) Text(hint, color = Palette.TextMid, fontSize = 15.sp, modifier = Modifier.widthIn(max = 380.dp))
     }
 }

@@ -1,5 +1,6 @@
 package archx.gui.ui.components
 
+import archx.gui.ui.theme.Edge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,9 +61,9 @@ fun XYPad(
 
     Canvas(
         modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Edge)
             .background(Palette.Inset)
-            .border(1.dp, if (focused) Palette.Brand else Palette.Line, RoundedCornerShape(6.dp))
+            .border(1.dp, if (focused) Palette.Brand else Palette.Line, Edge)
             .semantics { contentDescription = label }
             .focusRequester(focus)
             .onFocusChanged { focused = it.isFocused }
@@ -134,8 +134,8 @@ fun ColorPicker(
         Canvas(
             Modifier
                 .fillMaxWidth().aspectRatio(1f)
-                .clip(RoundedCornerShape(6.dp))
-                .border(1.dp, Palette.Line, RoundedCornerShape(6.dp))
+                .clip(Edge)
+                .border(1.dp, Palette.Line, Edge)
                 .semantics { contentDescription = "Sättigung und Helligkeit" }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -165,8 +165,8 @@ fun ColorPicker(
             Modifier
                 .fillMaxWidth()
                 .height(18.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .border(1.dp, Palette.Line, RoundedCornerShape(4.dp))
+                .clip(Edge)
+                .border(1.dp, Palette.Line, Edge)
                 .semantics { contentDescription = "Farbton" }
                 .pointerInput(Unit) {
                     awaitEachGesture {

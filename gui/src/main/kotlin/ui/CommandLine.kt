@@ -1,5 +1,7 @@
 package archx.gui.ui
 
+import androidx.compose.foundation.layout.size
+import archx.gui.ui.theme.Console
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import archx.gui.ui.components.Glyph
@@ -33,7 +35,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -84,16 +85,16 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
             .height(44.dp)
             .background(Palette.Panel)
             .drawBehind { drawLine(Palette.Line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-            .padding(horizontal = 16.dp),
+            .padding(end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Glyph.ChevronRight, Palette.Brand)
+        Box(Modifier.size(44.dp).background(Palette.Brand), contentAlignment = Alignment.Center) { Icon(Glyph.ChevronRight, Palette.Ink, size = 16.dp) }
         BasicTextField(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            textStyle = TextStyle(color = Palette.TextHi, fontSize = 14.sp, fontFamily = FontFamily.Monospace),
+            textStyle = TextStyle(color = Palette.TextHi, fontSize = 19.sp, fontFamily = Console),
             cursorBrush = SolidColor(Palette.Brand),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { run() }),
@@ -111,14 +112,14 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 },
             decorationBox = { inner ->
                 Box {
-                    if (text.text.isEmpty()) Text("Befehl, z. B. 1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+                    if (text.text.isEmpty()) Text("Befehl, z. B. 1 thru 5 + 8 @ 50", color = Palette.TextLo, fontSize = 19.sp, fontFamily = Console)
                     inner()
                 }
             },
         )
         when (val f = feedback) {
-            is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 12.sp, maxLines = 1) }
-            is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 12.sp, maxLines = 1) }
+            is CommandResult.Ok -> { Icon(Glyph.Check, Palette.Ok); Text(f.message, color = Palette.Ok, fontSize = 16.sp, maxLines = 1) }
+            is CommandResult.Error -> { Icon(Glyph.Close, Palette.Danger); Text(f.message, color = Palette.Danger, fontSize = 16.sp, maxLines = 1) }
             null -> {}
         }
     }
