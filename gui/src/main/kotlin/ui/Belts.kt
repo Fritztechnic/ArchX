@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.ParamGroup
 import archx.gui.panel.paramGroup
+import archx.gui.ui.components.Hint
 import archx.gui.ui.components.LaneWidth
 import archx.gui.ui.components.PoolShape
 import archx.gui.ui.components.SmallButton
@@ -90,6 +92,16 @@ fun Belts(ctx: ModuleContext) {
                         if (touched) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(6.dp).background(if (on) Palette.Ink else Palette.Primary, CircleShape))
                     }
                 }
+                Spacer(Modifier.weight(1f))
+                for ((label, on, flip) in listOf(Triple("Fächern", c.fan) { c.fan = !c.fan }, Triple("Highlight", c.highlight) { c.highlight = !c.highlight })) {
+                    Hint(if (label == "Fächern") "Regler ziehen die Auswahl auseinander" else "Gewählte Fixtures hell und weiß zeigen") {
+                        Box(
+                            Modifier.fillMaxWidth().height(34.dp).focusRing(PoolShape).clip(PoolShape).hoverFill(if (on) Palette.Warn else Palette.Strip, if (on) Palette.Warn else Palette.Hover)
+                                .semantics { selected = on }.clickable(role = Role.Switch, onClick = flip),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(label, color = if (on) Palette.Ink else Palette.TextHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+                    }
+                }
             }
             val shown = attrs[c.param].orEmpty()
             if (shown.isEmpty()) {
@@ -117,14 +129,17 @@ private fun Belt(ctx: ModuleContext, name: String, ids: List<Int>, shape: Shape)
     val low = values.min()
     val high = values.max()
     val mixed = high - low > 0.005f
+    // beim Fächern folgt der Griff der letzten Fixture
+    val fan = ctx.console.fan && ids.size > 1
     fun all(v: Float) = ids.forEach { prog.set(it, name, v) }
     Column(Modifier.width(LaneWidth).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         BoxWithConstraints(Modifier.weight(1f)) {
             VerticalFader(
-                name, values.average().toFloat(), ctx.connected, maxHeight, Palette.attribute(name), shape = shape,
+                name, if (fan) values.last() else values.average().toFloat(), ctx.connected, maxHeight, Palette.attribute(name), shape = shape,
                 text = if (mixed) "${(low * 100).roundToInt()}–${(high * 100).roundToInt()}" else null,
                 onType = ::all,
             ) { v ->
+                if (fan) { prog.fan(ids, name, v - prog.level(ids.last(), name)); return@VerticalFader }
                 // frisch gelesen: zwischen zwei Bildern können mehrere Bewegungen ankommen
                 val now = ids.map { prog.level(it, name) }
                 if (now.max() - now.min() > 0.005f) prog.move(ids, name, v - now.average().toFloat()) else all(v)

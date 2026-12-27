@@ -3,97 +3,19 @@
 package archx.gui
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
-import androidx.compose.ui.unit.Density
-import archx.gui.ui.DemoShow
-import archx.gui.ui.Workspace
-import archx.gui.ui.WorkspaceStore
-import archx.gui.ui.modules.Modules
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import org.jetbrains.skia.EncodedImageFormat
-import java.io.File
-import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Bedienung mit simulierter Maus und Tastatur. Ziele werden über ihre Beschriftung gefunden, nicht über feste Koordinaten. */
-class ConsoleTest {
-    private lateinit var demo: DemoShow.Demo
-    private var time = 0L
-    private val outDir = System.getenv("ARCHX_RENDER_DIR")?.let { File(it).apply { mkdirs() } }
-
-    private fun ImageComposeScene.frame(n: Int = 3) { repeat(n) { time += 16_000_000; render(time) } }
-
-    private fun ImageComposeScene.shot(name: String) {
-        frame(20)
-        outDir?.let { File(it, "$name.png").writeBytes(render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes) }
-    }
-
-    private fun ImageComposeScene.key(k: Key, ctrl: Boolean = false, shift: Boolean = false, alt: Boolean = false) {
-        for (t in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) { sendKeyEvent(KeyEvent(k, t, isCtrlPressed = ctrl, isShiftPressed = shift, isAltPressed = alt)); frame() }
-    }
-
-    private fun ImageComposeScene.type(text: String) {
-        for (c in text) {
-            val native = java.awt.event.KeyEvent(java.awt.Label(), java.awt.event.KeyEvent.KEY_TYPED, 0L, 0, java.awt.event.KeyEvent.VK_UNDEFINED, c)
-            sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, codePoint = c.code, nativeEvent = native)); frame()
-        }
-    }
-
-    private fun ImageComposeScene.nodes(): List<SemanticsNode> {
-        fun walk(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::walk)
-        return semanticsOwners.flatMap { walk(it.unmergedRootSemanticsNode) }
-    }
-
-    private fun label(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() ?: n.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
-
-    /** Mitte des [nth]-ten Elements mit genau dieser Beschriftung. */
-    private fun ImageComposeScene.at(text: String, nth: Int = 0): Offset =
-        nodes().filter { label(it) == text }.getOrNull(nth)?.boundsInRoot?.center ?: error("„$text“ ist nicht da: ${nodes().mapNotNull(::label).distinct()}")
-
-    private fun ImageComposeScene.has(text: String) = nodes().any { label(it) == text }
-
-    private fun ImageComposeScene.drag(from: Offset, to: Offset, shift: Boolean = false) {
-        val mods = PointerKeyboardModifiers(isShiftPressed = shift)
-        val held = PointerButtons(isPrimaryPressed = true)
-        sendPointerEvent(PointerEventType.Move, from, keyboardModifiers = mods); frame()
-        sendPointerEvent(PointerEventType.Press, from, timeMillis = time / 1_000_000, buttons = held, keyboardModifiers = mods, button = PointerButton.Primary); frame()
-        if (from != to) for (i in 1..10) { sendPointerEvent(PointerEventType.Move, from + (to - from) * (i / 10f), timeMillis = time / 1_000_000, buttons = held, keyboardModifiers = mods); frame() }
-        sendPointerEvent(PointerEventType.Release, to, timeMillis = time / 1_000_000, buttons = PointerButtons(), keyboardModifiers = mods, button = PointerButton.Primary); frame()
-        // weit genug auseinander, dass zwei Klicks kein Doppelklick sind
-        time += 450_000_000; frame(2)
-    }
-
-    private fun ImageComposeScene.click(p: Offset, shift: Boolean = false) = drag(p, p, shift)
-    private fun ImageComposeScene.click(text: String, nth: Int = 0, shift: Boolean = false) = click(at(text, nth), shift)
-
-    private fun value(id: Int, attribute: String = "Dimmer") = demo.model.valueOf(id, attribute) ?: error("$id hat kein $attribute")
-    private fun dimmers(vararg ids: Int) = ids.map { (value(it) * 100).roundToInt() }
-
-    private fun scene(view: Int = 0, test: ImageComposeScene.() -> Unit) {
-        val store = WorkspaceStore(null, Modules.all.map { it.id }.toSet(), "fixtures")
-        val scene = ImageComposeScene(1440, 900, Density(1f)) {
-            var version by remember { mutableIntStateOf(0) }
-            val d = remember { DemoShow.create { version++ }.also { demo = it } }
-            Workspace(d.model, version, store, d.patch, masterFile = null, startView = view, groups = remember { DemoShow.groups(d.model) })
-        }
-        try { scene.frame(35); scene.test() } finally { scene.close() }
-    }
-
+/** Fader, Pools, Befehle und Tabellen. */
+class ConsoleTest : UiTest() {
     // Fader
 
     /** Griff des ersten Dimmers, der auf 50 % steht. */
@@ -109,7 +31,7 @@ class ConsoleTest {
         assertEquals(0.5f, value(1), "Klick auf den Griff darf den Wert nicht ändern")
         type("37"); key(Key.Enter)
         assertEquals(0.37f, value(1))
-        key(Key.F5); frame(10)
+        key(Key.F7); frame(10)
         assertTrue(has("DMX-Belegung"), "F5 öffnet den Patch nicht")
     }
 
@@ -188,7 +110,7 @@ class ConsoleTest {
     }
 
     @Test fun flashAndMasterOfThePlaybackBar() = scene {
-        click("1 Dimmer"); click("6 50 %")
+        click("1 Dimmer"); click("6 50 %"); click("Gruppen-Master zeigen")
         val p = at("Flash Dimmer")
         sendPointerEvent(PointerEventType.Move, p); frame()
         sendPointerEvent(PointerEventType.Press, p, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); frame()
@@ -241,7 +163,7 @@ class ConsoleTest {
         assertEquals(listOf(0, 25), dimmers(4, 5))
     }
 
-    @Test fun patchTableEditsAddsAndUndoes() = scene(4) {
+    @Test fun patchTableEditsAddsAndUndoes() = scene(6) {
         val name = at("LED Par 1")
         click(name); type("Front"); key(Key.Enter)
         assertEquals("Front", demo.model.fixtures.first { it.patchId == 5 }.name)

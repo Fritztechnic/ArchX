@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,7 +39,6 @@ import archx.gui.panel.TileColor
 import archx.gui.panel.TileKind
 import archx.gui.panel.TileSize
 import archx.gui.panel.patchConflicts
-import archx.gui.panel.tapBpm
 import archx.gui.ui.components.ClickMenu
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
@@ -194,31 +192,24 @@ object MasterModule : PanelModule {
                     ctx.programmer.set(f.patchId, a.name, 0f)
                 }
             }, enabled = on, color = color, size = pad)
-            TileKind.TAP -> TapTile(color, pad)
+            TileKind.TAP -> TapTile(ctx, color, pad)
             TileKind.CLOCK -> ClockTile(color, pad)
             TileKind.STATUS -> StatusTile(ctx, color, pad)
         }
     }
 
     @Composable
-    private fun TapTile(color: Color, size: Dp) {
-        val taps = remember { mutableStateListOf<Long>() }
-        var bpm by remember { mutableStateOf<Int?>(null) }
+    private fun TapTile(ctx: ModuleContext, color: Color, size: Dp) {
+        val bpm = ctx.playback.bpm
         var lit by remember { mutableStateOf(false) }
         LaunchedEffect(bpm) {
-            val b = bpm ?: return@LaunchedEffect
-            val beat = 60000L / b
+            val beat = 60000L / bpm
             while (true) {
                 lit = true; delay(60)
                 lit = false; delay((beat - 60).coerceAtLeast(10))
             }
         }
-        PadButton("Tap\n${bpm ?: "–"}", lit, {
-            val now = System.currentTimeMillis()
-            if (taps.isNotEmpty() && now - taps.last() > 2500) taps.clear()
-            taps += now
-            tapBpm(taps.toList())?.let { bpm = it }
-        }, color = color, size = size)
+        PadButton("Tap\n$bpm", lit, { ctx.playback.tap(System.currentTimeMillis()) }, color = color, size = size)
     }
 
     private val clockFmt = DateTimeFormatter.ofPattern("HH:mm:ss")

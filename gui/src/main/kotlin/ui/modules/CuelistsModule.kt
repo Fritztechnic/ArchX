@@ -1,0 +1,159 @@
+package archx.gui.ui.modules
+
+import androidx.compose.runtime.key
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.dp
+import archx.gui.panel.Cue
+import archx.gui.panel.Cuelist
+import archx.gui.panel.Programmer
+import archx.gui.panel.SelectionModel
+import archx.gui.panel.cueNumber
+import archx.gui.panel.paramGroup
+import archx.gui.panel.slot
+import archx.gui.ui.Verb
+import archx.gui.ui.components.DataGrid
+import archx.gui.ui.components.EmptyState
+import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.GridCell
+import archx.gui.ui.components.GridCol
+import archx.gui.ui.components.Hint
+import archx.gui.ui.components.MenuEntry
+import archx.gui.ui.components.PanelFrame
+import archx.gui.ui.components.PoolCell
+import archx.gui.ui.components.RightClickMenu
+import archx.gui.ui.components.SlotGrid
+import archx.gui.ui.components.SmallButton
+import archx.gui.ui.theme.Palette
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+
+/** Cuelists auf festen Plätzen. Der Streifen zeigt, welche laufen. */
+object CuelistsModule : PanelModule {
+    override val id = "cuelists"
+    override val title = "Cuelists"
+
+    @Composable
+    override fun Content(ctx: ModuleContext) {
+        val verb = ctx.console.verb
+        PanelFrame(title, actions = { SmallButton("Alle beenden", { ctx.playback.releaseAll() }, enabled = ctx.playback.running) }) {
+            Box(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
+                SlotGrid(ctx.cues.lists.maxOfOrNull { it.slot } ?: 0) { slot ->
+                    val l = ctx.cues.at(slot)
+                    val run = l?.let { ctx.playback.run(it.id) }
+                    RightClickMenu(entries = { cuelistEntries(ctx, slot) }) {
+                        PoolCell(
+                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null,
+                            note = l?.let { run?.cue?.let { c -> "Cue ${cueNumber(c.number)}" } ?: "${it.cues.size}" },
+                            armed = if (verb == Verb.RECORD || (verb != null && l != null)) Palette.Warn else null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Die Cues der gewählten Liste. Zeiten und Namen werden direkt in der Tabelle geändert. */
+object CuesModule : PanelModule {
+    override val id = "cues"
+    override val title = "Cues"
+
+    @Composable
+    override fun Content(ctx: ModuleContext) {
+        val list = ctx.mainList
+        if (list == null) {
+            PanelFrame(title) { EmptyState("Noch keine Cuelist", "Stelle ein Bild ein, drücke Record und tippe auf einen freien Platz.", Glyph.Cues) }
+            return
+        }
+        key(list.id) { Cues(ctx, list) }
+    }
+
+    @Composable
+    private fun Cues(ctx: ModuleContext, list: Cuelist) {
+        val picked = remember { SelectionModel() }
+        val run = ctx.playback.run(list.id)
+        val store = ctx.cues
+        fun undoable(text: String, change: () -> Unit) { val old = store.byId(list.id) ?: return; change(); ctx.toasts.show(text, action = "Rückgängig") { store.update(old.id) { old } } }
+        fun delete(ids: Set<Int>) { if (ids.isNotEmpty()) undoable(if (ids.size == 1) "Cue gelöscht" else "${ids.size} Cues gelöscht") { store.update(list.id) { l -> l.copy(cues = l.cues.filter { it.id !in ids }) } } }
+        fun seconds(v: Float) = if (v == v.toInt().toFloat()) "${v.toInt()}" else "$v".replace('.', ',')
+        fun time(name: String, read: (Cue) -> Float?) = GridCol<Cue>(name, 66.dp, end = true, band = "Zeiten in s", edit = { read(it)?.let(::seconds).orEmpty() }) { c -> GridCell(read(c)?.let(::seconds) ?: "Go", if ((read(c) ?: 0f) > 0f) Palette.TextHi else Palette.TextLo) }
+
+        val cols = listOf<GridCol<Cue>>(
+            GridCol("Nr", 54.dp, end = true, edit = { cueNumber(it.number) }) { GridCell(cueNumber(it.number), Palette.TextMid) },
+            GridCol("Name", 120.dp, grow = true, numeric = false, edit = { it.name }) { GridCell(it.name) },
+            time("Fade") { it.fade }, time("Delay") { it.delay }, time("Auto") { it.auto },
+            GridCol("Inhalt", 150.dp) { c ->
+                val groups = c.looks.keys.map { paramGroup(it.second) }.distinct().sorted().joinToString(", ") { it.label }
+                GridCell(groups + if (c.looks.values.any { it.fx != null }) ", Effekt" else "", Palette.TextMid)
+            },
+            GridCol("Status", 84.dp) { c ->
+                if (run?.cue?.id != c.id) null
+                else GridCell(if (run.paused) "Pause" else if (run.progress < 1f) "blendet" else "aktiv", if (run.paused) Palette.Warn else Palette.Ok, run.progress, if (run.paused) Palette.Warn else Palette.Ok)
+            },
+        )
+        fun edit(rows: List<Cue>, columns: List<GridCol<Cue>>, text: String) {
+            val v = text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it in 0f..9999f }
+            for (name in columns.map { it.title }) {
+                val change: (Cue) -> Cue = when (name) {
+                    "Nr" -> {
+                        val n = v?.let { (it * 100).roundToInt() / 100f }
+                        if (n == null || n <= 0f) { ctx.toasts.show("„$text“ ist keine Cue-Nummer", error = true); return }
+                        if (rows.size > 1 || list.cues.any { it.number == n && it.id != rows[0].id }) { ctx.toasts.show("Jede Nummer gibt es nur einmal", error = true); return }
+                        ({ it.copy(number = n) })
+                    }
+                    "Name" -> { if (text.isBlank()) return; { it.copy(name = text.take(40)) } }
+                    "Auto" -> { if (v == null && text.isNotBlank() && !text.equals("go", true)) { ctx.toasts.show("„$text“ ist keine Zeit", error = true); return }; { it.copy(auto = v) } }
+                    "Fade", "Delay" -> { if (v == null) { ctx.toasts.show("„$text“ ist keine Zeit", error = true); return }; { if (name == "Fade") it.copy(fade = v) else it.copy(delay = v) } }
+                    else -> continue
+                }
+                rows.forEach { store.updateCue(list.id, it.id, change) }
+            }
+        }
+        fun menu(): List<MenuEntry> {
+            val one = list.cues.singleOrNull { it.id in picked.selected }
+            return listOf(
+                MenuEntry.Title(one?.name ?: "${picked.selected.size} Cues"),
+                MenuEntry.Item("Diesen Cue starten", enabled = one != null) { ctx.playback.goTo(list.id, one!!.id) },
+                MenuEntry.Item("In den Programmer laden", enabled = one != null) { ctx.programmer.load(one!!.looks); ctx.selection.replace(one.looks.keys.map { it.first }.distinct()) },
+                MenuEntry.Item("Mit Programmer überschreiben", enabled = one != null && ctx.programmer.size > 0) { undoable("${one!!.name} überschrieben") { store.updateCue(list.id, one.id) { it.copy(looks = ctx.programmer.looks()) } } },
+                MenuEntry.Divider,
+                MenuEntry.Item("Löschen", enabled = picked.selected.isNotEmpty(), danger = true) { delete(picked.selected) },
+            )
+        }
+
+        PanelFrame(list.name, subtitle = if (list.cues.size == 1) "1 Cue" else "${list.cues.size} Cues", actions = {
+            Hint("Nach dem letzten Cue beim ersten weitermachen") { SmallButton("Von vorn", { store.update(list.id) { it.copy(loop = !it.loop) } }, active = list.loop) }
+        }) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    DataGrid(picked, list.cues, { it.id }, cols, ::menu, ::edit, onDelete = { rows, _ -> delete(rows.map { it.id }.toSet()) })
+                    if (list.cues.isEmpty()) EmptyState("Keine Cues", "Stelle ein Bild ein und nimm es unten auf.", Glyph.Cues)
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SmallButton("Go", { ctx.playback.go(list.id) }, active = true, enabled = list.cues.isNotEmpty() && ctx.connected, icon = Glyph.Play)
+                    SmallButton("Zurück", { ctx.playback.back(list.id) }, enabled = run?.cue?.let { list.before(it.number) } != null)
+                    SmallButton(if (run?.paused == true) "Weiter" else "Pause", { ctx.playback.pause(list.id) }, enabled = run?.cue != null && (run.paused || run.progress < 1f || list.cues.any { it.auto != null }))
+                    SmallButton("Beenden", { ctx.playback.release(list.id) }, enabled = run?.cue != null)
+                    Spacer(Modifier.width(10.dp))
+                    SmallButton("Cue aufnehmen", { recordCue(ctx, list.slot) }, enabled = ctx.programmer.size > 0, icon = Glyph.Record)
+                    SmallButton("Aktualisieren", { updateRunningCue(ctx, list) }, enabled = ctx.programmer.size > 0 && run?.cue != null)
+                }
+            }
+        }
+    }
+}

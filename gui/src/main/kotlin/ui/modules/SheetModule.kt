@@ -61,7 +61,7 @@ object SheetModule : PanelModule {
                 edit = { f -> if (ctx.connected && ctx.has(f.patchId, a)) "${(prog.level(f.patchId, a) * 100).roundToInt()}" else null },
             ) { f ->
                 if (!ctx.has(f.patchId, a)) null
-                else prog.level(f.patchId, a).let { v -> GridCell("${(v * 100).roundToInt()}", if (v > 0f) Palette.TextHi else Palette.TextLo, v, Palette.attribute(a), prog.has(f.patchId, a)) }
+                else prog.level(f.patchId, a).let { v -> GridCell("${(v * 100).roundToInt()}" + if (prog.fx(f.patchId, a) != null) " ~" else "", if (v > 0f) Palette.TextHi else Palette.TextLo, v, Palette.attribute(a), prog.has(f.patchId, a)) }
             }
         }
 

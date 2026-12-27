@@ -16,8 +16,10 @@ import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkClient
 import archx.gui.guilink.GuiLinkListener
 import archx.gui.guilink.MasterEvent
+import archx.gui.panel.CueStore
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.GroupStore
+import archx.gui.panel.ShowStore
 import archx.gui.ui.modules.Modules
 import archx.gui.ui.theme.ArchXTheme
 
@@ -63,7 +65,10 @@ fun main(args: Array<String>) = application {
     ) {
         SideEffect { window.minimumSize = java.awt.Dimension(640, 480) }
         ArchXTheme {
-            if (gallery) Gallery() else Workspace(model, version, store, patch, modeLabel = if (demo) "Demo" else null, groups = remember { if (demo) DemoShow.groups(model) else GroupStore() })
+            if (gallery) Gallery() else Workspace(
+                model, version, store, patch, modeLabel = if (demo) "Demo" else null, groups = remember { if (demo) DemoShow.groups(model) else GroupStore() },
+                cues = remember { if (demo) DemoShow.cues(model) else CueStore() }, showDir = ShowStore.defaultDir(demo),
+            )
         }
     }
 }

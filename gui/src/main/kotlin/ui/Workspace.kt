@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -45,14 +46,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.CueStore
 import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.GroupStore
 import archx.gui.panel.MasterBoard
 import archx.gui.panel.PatchService
+import archx.gui.panel.PlaybackEngine
 import archx.gui.panel.PresetStore
 import archx.gui.panel.Programmer
 import archx.gui.panel.SelectionModel
+import archx.gui.panel.ShowStore
 import archx.gui.ui.components.Backdrop
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
@@ -71,6 +75,7 @@ import archx.gui.ui.theme.ArchXTheme
 import archx.gui.ui.theme.Palette
 import java.io.File
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 
@@ -84,6 +89,7 @@ private val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key
  * Hauptfenster: oben Ausgabe, links die Ansichten, rechts die Regler der Auswahl, unten Befehle und Playbacks.
  * Nur die Mitte wechselt mit der Ansicht, alles andere bleibt an seinem Platz.
  * Feste Ansichten sind für die üblichen Aufgaben da, eigene baut man im Bearbeitungsmodus.
+ * [drive] ruft den Takt für Cues und Effekte auf, Tests hängen ihre eigene Uhr ein.
  * [modeLabel] steht nur neben dem Logo (z. B. "Demo"), [startView] zählt feste und eigene Ansichten durch.
  */
 @OptIn(FlowPreview::class)
@@ -97,6 +103,9 @@ fun Workspace(
     modeLabel: String? = null,
     startView: Int = 0,
     groups: GroupStore = remember { GroupStore() },
+    cues: CueStore = remember { CueStore() },
+    showDir: java.io.File? = null,
+    drive: suspend (tick: (Long) -> Unit) -> Unit = ::realTime,
 ) {
     val selection = remember { SelectionModel() }
     val bank = remember { FaderBank() }
@@ -106,6 +115,8 @@ fun Workspace(
     val console = remember { ConsoleState() }
     val programmer = remember { Programmer(model, master.gm) }
     val presets = remember { PresetStore() }
+    val playback = remember { PlaybackEngine(cues, programmer) }
+    val shows = remember { ShowStore(showDir, groups, presets, cues, playback) }
     // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
     var focusLost by remember { mutableStateOf(false) }
     LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
@@ -126,7 +137,7 @@ fun Workspace(
     var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, patch) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, patch) }
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
@@ -141,6 +152,11 @@ fun Workspace(
         programmer.retain(model.fixtures)
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(playback) { drive(playback::tick) }
+    LaunchedEffect(console.highlight, selection.selected) { programmer.highlight(if (console.highlight) selection.selected else emptySet()) }
+    LaunchedEffect(shows) { snapshotFlow { shows.encoded() }.debounce(800).collect { shows.save() } }
+    LaunchedEffect(shows.problem) { shows.problem?.let { toasts.show(it, error = true) } }
+    DisposableEffect(shows) { onDispose { programmer.highlight(emptySet()); shows.save() } }
     LaunchedEffect(store) {
         snapshotFlow { LayoutCodec.encode(store.items.toList()) }.drop(1).debounce(400).collect { store.save() }
     }
@@ -214,6 +230,7 @@ fun Workspace(
                 }
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when {
+                    e.key == Key.Spacebar && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
                     e.isAltPressed && e.key == Key.DirectionRight -> selection.step(1, ctx.fixtures.map { it.patchId })
@@ -237,7 +254,7 @@ fun Workspace(
                 val shown = d ?: if (ownIdx < 0) builtin[idx] else own[ownIdx].layout
                 Column(Modifier.fillMaxSize().padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 TopBar(
-                    ctx, modeLabel, Panes(views, belts, faders, keypad),
+                    ctx, modeLabel, shows.name, { dialog = ViewDialog.Show }, Panes(views, belts, faders, keypad),
                     onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { dialog = ViewDialog.Keys },
                 )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
@@ -271,8 +288,8 @@ fun Workspace(
                                     ),
                                 )
                             }
-                            // nur über der Arbeitsfläche, nie über Leisten oder Reglern
-                            ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(12.dp))
+                            // nur über der Arbeitsfläche, nie über Leisten, Reglern oder der untersten Tastenreihe
+                            ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 58.dp))
                         }
                     }
                     if (belts && d == null) Belts(ctx)
@@ -294,8 +311,15 @@ fun Workspace(
                 groups.rename(g, v[0]).also { if (it == null) { master.gm.renamed(g.name, v[0].trim()); console.renameGroup = null } }
             })
         }
+        console.renameCuelist?.let { l ->
+            FormDialog("Umbenennen", listOf(FormField("Name", l.name)), "Übernehmen", { console.renameCuelist = null }, onOk = { v ->
+                val name = v[0].trim().take(24)
+                if (name.isEmpty()) "Name fehlt" else { cues.update(l.id) { it.copy(name = name) }; console.renameCuelist = null; null }
+            })
+        }
         when (val w = dialog) {
             null -> {}
+            ViewDialog.Show -> ShowDialog(shows) { dialog = null }
             ViewDialog.Keys -> KeysDialog { dialog = null }
             ViewDialog.New -> NewViewDialog({ dialog = null }) { name, layout -> dialog = null; edit(add(name, layout)) }
             ViewDialog.Manage -> ManageViewsDialog(
@@ -317,10 +341,16 @@ fun Workspace(
 
 private val Gap = 8.dp
 
+/** Rund 30 Bilder je Sekunde. Bewusst nicht an die Bildschirmbilder gekoppelt: Cues laufen auch im minimierten Fenster weiter. */
+private suspend fun realTime(tick: (Long) -> Unit) {
+    while (true) { tick(System.nanoTime() / 1_000_000); delay(33) }
+}
+
 private sealed interface ViewDialog {
     data object New : ViewDialog
     data object Manage : ViewDialog
     data object Keys : ViewDialog
+    data object Show : ViewDialog
     class Rename(val view: WorkspaceDef) : ViewDialog
 }
 

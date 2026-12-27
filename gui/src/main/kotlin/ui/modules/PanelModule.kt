@@ -2,14 +2,18 @@ package archx.gui.ui.modules
 
 import androidx.compose.runtime.Composable
 import archx.gui.guilink.FixtureView
+import archx.gui.panel.CueStore
+import archx.gui.panel.Cuelist
 import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.GroupStore
 import archx.gui.panel.MasterBoard
 import archx.gui.panel.PatchService
+import archx.gui.panel.PlaybackEngine
 import archx.gui.panel.PresetStore
 import archx.gui.panel.Programmer
 import archx.gui.panel.SelectionModel
+import archx.gui.panel.slot
 import archx.gui.ui.ConsoleState
 import archx.gui.ui.components.ToastState
 
@@ -25,10 +29,15 @@ class ModuleContext(
     val programmer: Programmer,
     val presets: PresetStore,
     val console: ConsoleState,
+    val cues: CueStore,
+    val playback: PlaybackEngine,
     val patch: PatchService? = null,
 ) {
     val connected: Boolean = model.connected
     val fixtures: List<FixtureView> = model.fixtures
+
+    /** Liste, auf die Leertaste und Befehle ohne Nummer wirken. */
+    val mainList: Cuelist? get() = console.cuelist?.let(cues::byId) ?: cues.lists.minByOrNull { it.slot }
 
     fun has(id: Int, attribute: String): Boolean = (id to attribute) in values
 
@@ -61,6 +70,9 @@ object Modules {
         FixturesModule,
         FadersModule,
         PresetsModule,
+        CuelistsModule,
+        CuesModule,
+        EffectsModule,
         MasterModule,
         ProgrammerModule,
         GroupsModule,

@@ -144,7 +144,8 @@ fun <T> DataGrid(
         val r = shown.firstOrNull { id(it) == headRow && headRow in selection.selected } ?: return false
         val c = cols.getOrNull(headCol) ?: return false
         val now = c.edit?.invoke(r) ?: return false
-        if (first != null && c.numeric && !first.isDigit()) return false
+        // die Leertaste bleibt für Go frei
+        if (first != null && (first.isWhitespace() || c.numeric && !first.isDigit())) return false
         typed = first != null
         editing = first?.toString() ?: now
         return true

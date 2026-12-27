@@ -35,9 +35,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.Cue
+import archx.gui.panel.Cuelist
 import archx.gui.panel.Programmer
 import archx.gui.panel.patchConflicts
 import archx.gui.ui.components.Glyph
+import archx.gui.ui.components.Hint
 import archx.gui.ui.components.Icon
 import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.KeyCap
@@ -66,7 +69,7 @@ class Panes(val views: Boolean, val belts: Boolean, val faders: Boolean, val key
 
 /** Kopfzeile: links die Ausgabe mit Grand Master und Blackout, rechts die ausklappbaren Teile und der Zustand. */
 @Composable
-fun TopBar(ctx: ModuleContext, modeLabel: String?, panes: Panes, onViews: () -> Unit, onBelts: () -> Unit, onFaders: () -> Unit, onKeypad: () -> Unit, onKeys: () -> Unit) {
+fun TopBar(ctx: ModuleContext, modeLabel: String?, showName: String, onShow: () -> Unit, panes: Panes, onViews: () -> Unit, onBelts: () -> Unit, onFaders: () -> Unit, onKeypad: () -> Unit, onKeys: () -> Unit) {
     val gm = ctx.master.gm
     val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures).size }
     BoxWithConstraints(Modifier.fillMaxWidth().height(46.dp).card(ControlShape).padding(horizontal = 7.dp)) {
@@ -80,6 +83,7 @@ fun TopBar(ctx: ModuleContext, modeLabel: String?, panes: Panes, onViews: () -> 
                 Text("ArchX", color = Palette.TextHi, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = Outfit, maxLines = 1)
             }
             if (modeLabel != null) Text(modeLabel, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, modifier = Modifier.border(1.dp, Palette.LineStrong, ControlShape).padding(horizontal = 8.dp, vertical = 2.dp))
+            if (wide) Hint("Show öffnen, anlegen, kopieren") { SmallButton(showName, onShow, icon = Glyph.Folder) } else IconButton(Glyph.Folder, "Show $showName", onShow)
             Spacer(Modifier.width(6.dp))
             ValueSlider("Grand", gm.level, { gm.changeLevel(it) }, Modifier.width(if (roomy) 280.dp else 200.dp), enabled = ctx.connected, labelWidth = 46.dp)
             SmallButton("Blackout", { gm.changeBlackout(!gm.blackout) }, active = gm.blackout, enabled = ctx.connected, icon = Glyph.Power, activeColor = Palette.Danger)
@@ -118,8 +122,9 @@ private fun PaneButton(label: String, glyph: Glyph, on: Boolean, onClick: () -> 
 
 private val keys = listOf(
     "Auswahl" to listOf("Dazu oder heraus" to "Klick", "Bereich dazu" to "Shift+Klick", "Alle" to "Strg+A", "Vorige, nächste" to "Alt+Pfeil links, rechts", "Als Gruppe speichern" to "Strg+G", "Auswahl aufheben" to "Esc"),
-    "Befehle, danach Enter" to listOf("Fixtures wählen" to "1 thru 10 - 8", "Gruppe wählen" to "group 2", "Dimmer setzen" to "@ 50", "Dimmer ändern" to "@ + 10", "Über die Auswahl verteilen" to "@ 0 thru 100", "Alles im Programmer" to ".", "Auswahl umkehren" to "/"),
+    "Befehle, danach Enter" to listOf("Fixtures wählen" to "1 thru 10 - 8", "Gruppe wählen" to "group 2", "Dimmer setzen" to "@ 50", "Dimmer ändern" to "@ + 10", "Über die Auswahl verteilen" to "@ 0 thru 100", "Alles im Programmer" to ".", "Auswahl umkehren" to "/", "Cue starten" to "cue 3", "Cue aufnehmen" to "record cue 2.5", "Cuelist starten, beenden" to "go 2, release 2"),
     "Werte" to listOf("Befehlszeile" to "Ziffer tippen, Strg+K", "Fein regeln" to "Shift+Ziehen", "Genau eingeben" to "Klick auf die Zahl", "Patch rückgängig" to "Strg+Z"),
+    "Cuelists" to listOf("Go für die gewählte Liste" to "Leertaste"),
     "Tabellen" to listOf("Zellen wählen" to "Ziehen, Shift+Pfeile", "Für alle gewählten eingeben" to "Tippen, Enter", "Wert freigeben" to "Entf"),
     "Ansichten" to listOf("Wechseln" to "F1 – F12", "Leiste ein- und ausblenden" to "Strg+B"),
 )

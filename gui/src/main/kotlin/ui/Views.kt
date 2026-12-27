@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.Programmer
+import archx.gui.panel.Wave
 import archx.gui.ui.components.ClickMenu
 import archx.gui.ui.components.FieldBox
 import archx.gui.ui.components.Glyph
@@ -62,6 +63,8 @@ object BuiltinViews {
         BuiltinView("Fader", Glyph.Sliders, Layout.Leaf("faders")),
         BuiltinView("Tabelle", Glyph.Table, Layout.Leaf("sheet")),
         BuiltinView("Farbe & Position", Glyph.Palette, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("programmer"), 0.42f)),
+        BuiltinView("Effekte", Glyph.Wave, Layout.Split(true, Layout.Leaf("fixtures"), Layout.Leaf("effects"), 0.42f)),
+        BuiltinView("Cuelists", Glyph.Cues, Layout.Split(true, Layout.Leaf("cuelists"), Layout.Leaf("cues"), 0.34f)),
         BuiltinView("Patch", Glyph.Plug, Layout.Leaf("patch")),
     )
 

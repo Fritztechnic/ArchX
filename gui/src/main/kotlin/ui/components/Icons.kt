@@ -14,11 +14,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import archx.gui.panel.Wave
 import archx.gui.ui.Layout
 import archx.gui.ui.theme.Palette
 
 /** Gezeichnete Symbole statt Schriftzeichen, damit sie auf jedem System gleich aussehen. */
-enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette }
+enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette, Cues, Play, Wave, Folder }
 
 /** Rein dekorativ: die Beschriftung für Screenreader gehört an die Taste drumherum. */
 @Composable
@@ -85,6 +86,13 @@ fun Icon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 1
                 drawCircle(color, s * .075f, Offset(s * .5f, s * .9f))
             }
             Glyph.Palette -> { drawCircle(color, s * .28f, Offset(s * .5f, s * .32f), style = stroke); drawCircle(color, s * .28f, Offset(s * .32f, s * .64f), style = stroke); drawCircle(color, s * .28f, Offset(s * .68f, s * .64f), style = stroke) }
+            Glyph.Cues -> { line(.08f, .2f, .92f, .2f); line(.44f, .5f, .92f, .5f); line(.44f, .8f, .92f, .8f); line(.08f, .42f, .28f, .65f, .08f, .88f, .08f, .42f) }
+            Glyph.Play -> line(.24f, .1f, .84f, .5f, .24f, .9f, .24f, .1f)
+            Glyph.Wave -> {
+                val path = Path().apply { moveTo(.04f * s, .5f * s); cubicTo(.2f * s, -.1f * s, .34f * s, -.1f * s, .5f * s, .5f * s); cubicTo(.66f * s, 1.1f * s, .8f * s, 1.1f * s, .96f * s, .5f * s) }
+                drawPath(path, color, style = stroke)
+            }
+            Glyph.Folder -> line(.06f, .84f, .06f, .18f, .38f, .18f, .48f, .32f, .94f, .32f, .94f, .84f, .06f, .84f)
             Glyph.Record -> { drawCircle(color, s * .44f, style = stroke); drawCircle(color, s * .2f) }
             Glyph.Undo -> {
                 line(.34f, .12f, .1f, .36f, .34f, .6f)
