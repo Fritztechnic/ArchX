@@ -77,7 +77,7 @@ object IdeasModule : PanelModule {
             val slot = generateSequence(1) { it + 1 }.first { ctx.presets.at(ParamGroup.COLOR, it) == null }
             val p = ctx.presets.record(ParamGroup.COLOR, slot, ctx.model, prog) ?: return
             ctx.presets.put(p.copy(name = idea?.name ?: p.name))
-            ctx.toasts.show("Als Farb-Preset $slot gespeichert", action = "Rückgängig") { ctx.presets.remove(p) }
+            undoable(ctx, "Als Farb-Preset $slot gespeichert") { ctx.presets.remove(p) }
         }
 
         PanelFrame(title, actions = {
