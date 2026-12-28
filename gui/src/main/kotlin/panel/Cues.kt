@@ -36,6 +36,8 @@ class CueStore {
     val lists = mutableStateListOf<Cuelist>()
     private var next = 1
 
+    internal fun newId() = next++
+
     fun at(slot: Int): Cuelist? = lists.firstOrNull { it.slot == slot }
     fun byId(id: Int): Cuelist? = lists.firstOrNull { it.id == id }
 
