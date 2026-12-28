@@ -7,8 +7,14 @@ import androidx.compose.ui.semantics.selected
 import archx.gui.panel.Cue
 import archx.gui.panel.Cuelist
 import archx.gui.panel.FixtureGroup
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.panel.Programmer
 import archx.gui.panel.Rgb
+import archx.gui.panel.copy
+import archx.gui.panel.move
+import archx.gui.panel.movePreset
+import archx.gui.panel.naming
 import archx.gui.panel.slot
 import archx.gui.ui.Verb
 import archx.gui.ui.components.MenuEntry
@@ -28,22 +34,23 @@ fun saveAsGroup(ctx: ModuleContext, slot: Int = ctx.groups.freeSlot()) {
     val old = ctx.groups.at(slot)
     val g = ctx.groups.save(sel, slot)
     if (old == null) ctx.toasts.show("${g.name} auf Platz $slot gespeichert")
-    else ctx.toasts.show("${g.name} überschrieben", action = "Rückgängig") { ctx.groups.at(slot)?.let { ctx.groups.setIds(it, old.ids) } }
+    else undoable(ctx, "${g.name} überschrieben") { ctx.groups.at(slot)?.let { ctx.groups.setIds(it, old.ids) } }
 }
 
 fun deleteGroup(ctx: ModuleContext, g: FixtureGroup) {
     ctx.groups.remove(g)
-    ctx.toasts.show("${g.name} gelöscht", action = "Rückgängig") { if (ctx.groups.at(g.slot) == null) ctx.groups.groups += g }
+    undoable(ctx, "${g.name} gelöscht") { if (ctx.groups.at(g.slot) == null) ctx.groups.groups += g }
 }
 
 /** Druck auf einen Gruppenplatz, im Pool wie in der Playback-Leiste: je nach Vorwahl aufnehmen, löschen oder auswählen. */
 fun pressGroup(ctx: ModuleContext, slot: Int) {
+    if (pressTransfer(ctx, Place(Pool.GROUP, slot))) return
     val g = ctx.groups.at(slot)
     val verb = ctx.console.verb
     when {
-        verb == Verb.RECORD -> { saveAsGroup(ctx, slot); ctx.console.verb = null }
+        verb == Verb.RECORD -> { saveAsGroup(ctx, slot); ctx.console.choose(null) }
         g == null -> ctx.toasts.show("Platz $slot ist frei. Mit Record belegst du ihn.")
-        verb == Verb.DELETE -> { deleteGroup(ctx, g); ctx.console.verb = null }
+        verb == Verb.DELETE -> { deleteGroup(ctx, g); ctx.console.choose(null) }
         // nochmal drücken nimmt die Gruppe wieder heraus
         ctx.selection.selected.containsAll(g.ids) -> ctx.selection.replace(ctx.selection.selected - g.ids)
         else -> ctx.selection.add(g.ids)
@@ -59,6 +66,7 @@ fun groupEntries(ctx: ModuleContext, slot: Int): List<MenuEntry> {
         MenuEntry.Item("Auf Fader legen") { ctx.bank.add(g.ids); ctx.toasts.show("${g.ids.size} auf der Fader-Fläche") },
         MenuEntry.Item("Umbenennen …") { ctx.console.renameGroup = g },
         MenuEntry.Item("Mit Auswahl überschreiben", enabled = sel.isNotEmpty()) { saveAsGroup(ctx, slot) },
+        *transferEntries(ctx, Place(Pool.GROUP, slot)).toTypedArray(),
         MenuEntry.Divider,
         MenuEntry.Item("Gruppe löschen", danger = true) { deleteGroup(ctx, g) },
     )
@@ -103,7 +111,7 @@ fun recordCue(ctx: ModuleContext, slot: Int, number: Float? = null): Boolean {
     val (list, cue) = ctx.cues.record(slot, looks, number)
     ctx.console.cuelist = list.id
     ctx.console.groupMasters = false
-    ctx.toasts.show("${cue.name} in „${list.name}“ aufgenommen", action = "Rückgängig") { if (old == null) ctx.cues.remove(list) else ctx.cues.update(old.id) { old } }
+    undoable(ctx, "${cue.name} in „${list.name}“ aufgenommen") { if (old == null) ctx.cues.remove(list) else ctx.cues.update(old.id) { old } }
     return true
 }
 
@@ -117,24 +125,25 @@ fun updateRunningCue(ctx: ModuleContext, list: Cuelist) {
         else -> {
             val old = ctx.cues.byId(list.id) ?: return
             ctx.cues.updateCue(list.id, cue.id) { it.copy(looks = it.looks + looks) }
-            ctx.toasts.show("${cue.name} aktualisiert", action = "Rückgängig") { ctx.cues.update(old.id) { old } }
+            undoable(ctx, "${cue.name} aktualisiert") { ctx.cues.update(old.id) { old } }
         }
     }
 }
 
 fun deleteCuelist(ctx: ModuleContext, list: Cuelist) {
     ctx.cues.remove(list)
-    ctx.toasts.show("${list.name} gelöscht", action = "Rückgängig") { if (ctx.cues.at(list.slot) == null) ctx.cues.lists += list }
+    undoable(ctx, "${list.name} gelöscht") { if (ctx.cues.at(list.slot) == null) ctx.cues.lists += list }
 }
 
 /** Druck auf einen Cuelist-Platz, im Pool wie in der Playback-Leiste. */
 fun pressCuelist(ctx: ModuleContext, slot: Int) {
+    if (pressTransfer(ctx, Place(Pool.LIST, slot))) return
     val list = ctx.cues.at(slot)
     val verb = ctx.console.verb
     when {
-        verb == Verb.RECORD -> { recordCue(ctx, slot); ctx.console.verb = null }
+        verb == Verb.RECORD -> { recordCue(ctx, slot); ctx.console.choose(null) }
         list == null -> ctx.toasts.show("Platz $slot ist frei. Mit Record nimmst du dort einen Cue auf.")
-        verb == Verb.DELETE -> { deleteCuelist(ctx, list); ctx.console.verb = null }
+        verb == Verb.DELETE -> { deleteCuelist(ctx, list); ctx.console.choose(null) }
         else -> ctx.console.cuelist = list.id
     }
 }
@@ -154,7 +163,76 @@ fun cuelistEntries(ctx: ModuleContext, slot: Int): List<MenuEntry> {
         MenuEntry.Item("Nach dem letzten Cue von vorn", checked = l.loop) { ctx.cues.update(l.id) { it.copy(loop = !it.loop) } },
         MenuEntry.Item("Umbenennen …") { ctx.console.renameCuelist = l },
         MenuEntry.Item("Markierung ändern", hint = Palette.Marks.getOrNull(l.color)?.first ?: "keine") { ctx.cues.update(l.id) { it.copy(color = (it.color + 1).mod(Palette.Marks.size + 1)) } },
+        *transferEntries(ctx, Place(Pool.LIST, slot)).toTypedArray(),
         MenuEntry.Divider,
         MenuEntry.Item("Cuelist löschen", danger = true) { deleteCuelist(ctx, l) },
     )
 }
+
+/** Name dessen, was auf [p] liegt, null bei einem freien Platz. */
+fun nameAt(ctx: ModuleContext, p: Place): String? = when (p.pool) {
+    Pool.GROUP -> ctx.groups.at(p.slot)?.name
+    Pool.PRESET -> ctx.presets.at(p.param!!, p.slot)?.name
+    Pool.LIST -> ctx.cues.at(p.slot)?.name
+    Pool.MACRO -> ctx.macros.at(p.slot)?.name
+}
+
+/** Kopiert oder verschiebt von [a] nach [b] und sagt in einem Satz, was passiert ist. */
+fun transfer(ctx: ModuleContext, a: Place, b: Place, move: Boolean): String {
+    val name = nameAt(ctx, a).orEmpty()
+    val there = nameAt(ctx, b)
+    when (a.pool) {
+        Pool.GROUP -> if (move) ctx.groups.move(a.slot, b.slot) else ctx.groups.copy(a.slot, b.slot)
+        Pool.LIST -> if (move) ctx.cues.move(a.slot, b.slot) else ctx.cues.copy(a.slot, b.slot)
+        Pool.MACRO -> if (move) ctx.macros.move(a.slot, b.slot) else ctx.macros.copy(a.slot, b.slot)
+        Pool.PRESET -> if (move) movePreset(a.param!!, a.slot, b.slot, ctx.presets, ctx.cues, ctx.programmer, ctx.morph) else ctx.presets.copy(a.param!!, a.slot, b.slot)
+    }
+    // Makros sprechen Plätze mit Nummern an, umschreiben wäre geraten
+    val stale = if (move) ctx.macros.naming(a.pool, setOf(a.slot, b.slot)) else emptyList()
+    return when {
+        move && there != null -> "„$name“ und „$there“ getauscht"
+        move -> "„$name“ liegt jetzt auf Platz ${b.slot}"
+        there != null -> "„$name“ kopiert, „$there“ überschrieben"
+        else -> "„$name“ auf Platz ${b.slot} kopiert"
+    } + when (stale.size) { 0 -> ""; 1 -> ". Makro „${stale[0].name}“ nennt noch die alte Nummer"; else -> ". ${stale.size} Makros nennen noch die alte Nummer" }
+}
+
+/** Druck auf einen Platz, solange Kopieren oder Verschieben vorgewählt ist. False heißt: nicht zuständig. */
+fun pressTransfer(ctx: ModuleContext, p: Place): Boolean {
+    val c = ctx.console
+    if (c.verb != Verb.COPY && c.verb != Verb.MOVE) return false
+    val from = c.source
+    when {
+        from == null -> if (nameAt(ctx, p) == null) ctx.toasts.show("Platz ${p.slot} ist frei. Tippe zuerst an, was du ${if (c.verb == Verb.COPY) "kopieren" else "verschieben"} willst.") else c.source = p
+        from == p -> c.source = null
+        !from.fits(p) -> ctx.toasts.show("Das geht nur innerhalb von ${from.param?.let { "Presets, ${it.label}" } ?: from.pool.many}", error = true)
+        nameAt(ctx, from) == null -> c.choose(null)
+        else -> { val move = c.verb == Verb.MOVE; c.choose(null); undoable(ctx, transfer(ctx, from, p, move)) }
+    }
+    return true
+}
+
+/**
+ * Meldung mit Rückgängig für die eben gemachte Änderung. Kam danach noch etwas anderes, stellt [restore] nur diese eine wieder her;
+ * das ist dann ein neuer Schritt.
+ */
+fun undoable(ctx: ModuleContext, text: String, restore: (() -> Unit)? = null) {
+    ctx.history.note()
+    val mark = ctx.history.mark
+    ctx.toasts.show(text, action = "Rückgängig") { if (ctx.history.isLast(mark)) ctx.history.undo() else restore?.invoke() ?: ctx.toasts.show("Inzwischen kam etwas dazu. Mit Strg+Z geht es Schritt für Schritt zurück.") }
+}
+
+fun transferEntries(ctx: ModuleContext, p: Place): List<MenuEntry> = listOf(
+    MenuEntry.Item("Kopieren nach …") { ctx.console.choose(Verb.COPY, p) },
+    MenuEntry.Item("Verschieben nach …") { ctx.console.choose(Verb.MOVE, p) },
+)
+
+/** Strg+Z und Strg+Y. In der Patch-Ansicht gilt zuerst der Verlauf des Patches. */
+fun undoStep(ctx: ModuleContext, patching: Boolean) {
+    val svc = ctx.patch
+    if (patching && svc?.canUndo == true) { svc.undo(); return }
+    val what = ctx.history.undo()
+    if (what == null) ctx.toasts.show("Nichts zum Zurücknehmen") else ctx.toasts.show("Zurückgenommen: $what", action = "Wiederholen") { redoStep(ctx) }
+}
+
+fun redoStep(ctx: ModuleContext) { ctx.toasts.show(ctx.history.redo()?.let { "Wiederholt: $it" } ?: "Nichts zum Wiederholen") }
