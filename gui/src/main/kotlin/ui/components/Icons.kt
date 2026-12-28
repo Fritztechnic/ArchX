@@ -20,7 +20,7 @@ import archx.gui.ui.Layout
 import archx.gui.ui.theme.Palette
 
 /** Gezeichnete Symbole statt Schriftzeichen, damit sie auf jedem System gleich aussehen. */
-enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette, Cues, Play, Wave, Folder, Stage, Spark, Macro }
+enum class Glyph { ChevronDown, ChevronRight, ArrowUp, ArrowDown, More, Close, Check, Plus, Search, Undo, Sliders, Bulb, Table, Plug, Layout, Sidebar, Gear, Trash, Power, SplitRight, SplitDown, Group, ChevronLeft, Minus, Bolt, Record, Fader, Keypad, Help, Palette, Cues, Play, Wave, Folder, Stage, Spark, Macro, Redo, Copy, Move }
 
 /** Rein dekorativ: die Beschriftung für Screenreader gehört an die Taste drumherum. */
 @Composable
@@ -98,6 +98,13 @@ fun Icon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: Dp = 1
             Glyph.Macro -> { line(.08f, .1f, .92f, .1f, .92f, .9f, .08f, .9f, .08f, .1f); line(.26f, .36f, .44f, .52f, .26f, .68f); line(.54f, .7f, .74f, .7f) }
             Glyph.Folder -> line(.06f, .84f, .06f, .18f, .38f, .18f, .48f, .32f, .94f, .32f, .94f, .84f, .06f, .84f)
             Glyph.Record -> { drawCircle(color, s * .44f, style = stroke); drawCircle(color, s * .2f) }
+            Glyph.Copy -> { line(.34f, .34f, .92f, .34f, .92f, .92f, .34f, .92f, .34f, .34f); line(.2f, .66f, .08f, .66f, .08f, .08f, .66f, .08f, .66f, .2f) }
+            Glyph.Move -> { line(.06f, .5f, .94f, .5f); line(.5f, .06f, .5f, .94f); line(.36f, .2f, .5f, .06f, .64f, .2f); line(.36f, .8f, .5f, .94f, .64f, .8f); line(.2f, .36f, .06f, .5f, .2f, .64f); line(.8f, .36f, .94f, .5f, .8f, .64f) }
+            Glyph.Redo -> {
+                line(.66f, .12f, .9f, .36f, .66f, .6f)
+                val path = Path().apply { moveTo(.9f * s, .36f * s); lineTo(.38f * s, .36f * s); cubicTo(0f, .36f * s, 0f, .88f * s, .38f * s, .88f * s); lineTo(.6f * s, .88f * s) }
+                drawPath(path, color, style = stroke)
+            }
             Glyph.Undo -> {
                 line(.34f, .12f, .1f, .36f, .34f, .6f)
                 val path = Path().apply { moveTo(.1f * s, .36f * s); lineTo(.62f * s, .36f * s); cubicTo(1f * s, .36f * s, 1f * s, .88f * s, .62f * s, .88f * s); lineTo(.4f * s, .88f * s) }
