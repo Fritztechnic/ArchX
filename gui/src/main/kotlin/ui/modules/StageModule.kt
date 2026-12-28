@@ -82,7 +82,7 @@ object StageModule : PanelModule {
             if (editing) SmallButton("In Reihen ordnen", {
                 val old = ctx.stage.placed.toMap()
                 ctx.stage.placed.clear()
-                ctx.toasts.show("Bühne neu geordnet", action = "Rückgängig") { ctx.stage.placed.putAll(old) }
+                undoable(ctx, "Bühne neu geordnet") { ctx.stage.placed.putAll(old) }
             }, enabled = ctx.stage.placed.isNotEmpty())
             SmallButton(if (editing) "Fertig" else "Einrichten", { editing = !editing }, active = editing)
         }) {
