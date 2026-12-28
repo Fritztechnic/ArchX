@@ -108,6 +108,9 @@ class ShowStore(
     var problem by mutableStateOf<String?>(null)
         private set
 
+    /** Läuft, nachdem eine andere Show geladen wurde. */
+    var onReplaced: () -> Unit = {}
+
     private val last get() = File(dir, "last.txt")
     private var written: String? = null
 
@@ -182,6 +185,7 @@ class ShowStore(
         macros.macros.clear(); macros.macros += d.macros
         morph?.reset(d.corners)
         control?.let { it.learning = null; it.map.clear(); it.map.putAll(d.midi) }
+        onReplaced()
     }
 
     private fun free(wanted: String) = generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted $it" }.first { !file(it).exists() }
