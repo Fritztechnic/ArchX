@@ -32,7 +32,11 @@ import archx.gui.panel.SelectionModel
 import archx.gui.panel.cueNumber
 import archx.gui.panel.paramGroup
 import archx.gui.panel.slot
-import archx.gui.ui.Verb
+import archx.gui.panel.CueClip
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
+import archx.gui.panel.paste
+import androidx.compose.ui.input.key.Key
 import archx.gui.ui.components.DataGrid
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
@@ -57,7 +61,6 @@ object CuelistsModule : PanelModule {
 
     @Composable
     override fun Content(ctx: ModuleContext) {
-        val verb = ctx.console.verb
         PanelFrame(title, actions = { SmallButton("Alle beenden", { ctx.playback.releaseAll() }, enabled = ctx.playback.running) }) {
             Box(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
                 SlotGrid(ctx.cues.lists.maxOfOrNull { it.slot } ?: 0) { slot ->
@@ -65,9 +68,9 @@ object CuelistsModule : PanelModule {
                     val run = l?.let { ctx.playback.run(it.id) }
                     RightClickMenu(entries = { cuelistEntries(ctx, slot) }) {
                         PoolCell(
-                            slot, l?.name, { pressCuelist(ctx, slot) }, lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null, mark = l?.let { Palette.mark(it.color) },
+                            slot, l?.name, { pressCuelist(ctx, slot) }, strong = ctx.console.source == Place(Pool.LIST, slot), lit = l != null && l.id == ctx.mainList?.id, strip = if (run != null) Palette.Ok else null, mark = l?.let { Palette.mark(it.color) },
                             note = l?.let { run?.cue?.let { c -> "Cue ${cueNumber(c.number)}" } ?: "${it.cues.size}" },
-                            armed = if (verb == Verb.RECORD || (verb != null && l != null)) Palette.Warn else null,
+                            armed = if (ctx.console.armed(Place(Pool.LIST, slot), l != null)) Palette.Warn else null,
                         )
                     }
                 }
@@ -96,10 +99,28 @@ object CuesModule : PanelModule {
         val picked = remember { SelectionModel() }
         val run = ctx.playback.run(list.id)
         val store = ctx.cues
-        fun undoable(text: String, change: () -> Unit) { val old = store.byId(list.id) ?: return; change(); ctx.toasts.show(text, action = "Rückgängig") { store.update(old.id) { old } } }
-        fun delete(ids: Set<Int>) { if (ids.isNotEmpty()) undoable(if (ids.size == 1) "Cue gelöscht" else "${ids.size} Cues gelöscht") { store.update(list.id) { l -> l.copy(cues = l.cues.filter { it.id !in ids }) } } }
+        fun change(text: String, change: () -> Unit) { val old = store.byId(list.id) ?: return; change(); undoable(ctx, text) { store.update(old.id) { old } } }
+        fun delete(ids: Set<Int>) { if (ids.isNotEmpty()) change(if (ids.size == 1) "Cue gelöscht" else "${ids.size} Cues gelöscht") { store.update(list.id) { l -> l.copy(cues = l.cues.filter { it.id !in ids }) } } }
         fun seconds(v: Float) = if (v == v.toInt().toFloat()) "${v.toInt()}" else "$v".replace('.', ',')
         fun time(name: String, read: (Cue) -> Float?) = GridCol<Cue>(name, 56.dp, end = true, band = "Zeiten in s", edit = { read(it)?.let(::seconds).orEmpty() }) { c -> GridCell(read(c)?.let(::seconds) ?: "Go", if ((read(c) ?: 0f) > 0f) Palette.TextHi else Palette.TextLo) }
+
+        fun copy(cut: Boolean, whole: Boolean = false) {
+            val rows = list.cues.filter { it.id in picked.selected }
+            if (rows.isEmpty()) return
+            ctx.console.clip = CueClip(list.id, if (whole) rows.map { it.copy(looks = list.state(it)) } else rows, cut)
+            ctx.toasts.show((if (rows.size == 1) rows[0].name else "${rows.size} Cues") + (if (cut) " ausgeschnitten" else " kopiert") + ". Einfügen mit Strg+V, auch in einer anderen Cuelist")
+        }
+        fun paste() {
+            val clip = ctx.console.clip ?: return ctx.toasts.show("Noch keine Cues kopiert")
+            // was seit dem Ausschneiden gelöscht wurde, taucht nicht wieder auf; geändert zählt der neue Stand
+            val here = if (clip.cut) CueClip(clip.list, store.byId(clip.list)?.cues.orEmpty().filter { c -> clip.cues.any { it.id == c.id } }, true) else clip
+            if (here.cues.isEmpty()) { ctx.console.clip = null; return ctx.toasts.show("Die ausgeschnittenen Cues gibt es nicht mehr", error = true) }
+            val after = (list.cues.lastOrNull { it.id in picked.selected } ?: list.cues.lastOrNull())?.number ?: 0f
+            val fresh = store.paste(here, list.id, after) ?: return ctx.toasts.show("Hinter Cue ${cueNumber(after)} sind nicht genug Nummern frei", error = true)
+            if (clip.cut) ctx.console.clip = null
+            picked.replace(fresh.map { it.id })
+            undoable(ctx, (if (fresh.size == 1) "Cue ${cueNumber(fresh[0].number)}" else "Cue ${cueNumber(fresh[0].number)} bis ${cueNumber(fresh.last().number)}") + " eingefügt")
+        }
 
         val pictures = cuePictures(ctx, list)
         val cols = listOf<GridCol<Cue>>(
@@ -143,7 +164,12 @@ object CuesModule : PanelModule {
                 MenuEntry.Title(one?.name ?: "${picked.selected.size} Cues"),
                 MenuEntry.Item("Diesen Cue starten", enabled = one != null) { ctx.playback.goTo(list.id, one!!.id) },
                 MenuEntry.Item("In den Programmer laden", enabled = one != null) { ctx.programmer.load(one!!.looks); ctx.selection.replace(one.looks.keys.map { it.first }.distinct()) },
-                MenuEntry.Item("Mit Programmer überschreiben", enabled = one != null && ctx.programmer.size > 0) { undoable("${one!!.name} überschrieben") { store.updateCue(list.id, one.id) { it.copy(looks = ctx.programmer.looks()) } } },
+                MenuEntry.Item("Mit Programmer überschreiben", enabled = one != null && ctx.programmer.size > 0) { change("${one!!.name} überschrieben") { store.updateCue(list.id, one.id) { it.copy(looks = ctx.programmer.looks()) } } },
+                MenuEntry.Divider,
+                MenuEntry.Item("Kopieren", hint = "Strg+C", enabled = picked.selected.isNotEmpty()) { copy(false) },
+                MenuEntry.Item("Ganzes Bild kopieren", hint = "mit allem davor", enabled = picked.selected.isNotEmpty()) { copy(false, whole = true) },
+                MenuEntry.Item("Ausschneiden", hint = "Strg+X", enabled = picked.selected.isNotEmpty()) { copy(true) },
+                MenuEntry.Item(if (picked.selected.isEmpty()) "Am Ende einfügen" else "Dahinter einfügen", hint = "Strg+V", enabled = ctx.console.clip != null) { paste() },
                 MenuEntry.Divider,
                 MenuEntry.Item("Löschen", enabled = picked.selected.isNotEmpty(), danger = true) { delete(picked.selected) },
             )
@@ -154,7 +180,8 @@ object CuesModule : PanelModule {
         }) {
             Column(Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.weight(1f)) { val roomy = maxHeight > 330.dp; Column { Box(Modifier.weight(1f)) {
-                    DataGrid(picked, list.cues, { it.id }, cols, ::menu, ::edit, onDelete = { rows, _ -> delete(rows.map { it.id }.toSet()) })
+                    DataGrid(picked, list.cues, { it.id }, cols, ::menu, ::edit, onDelete = { rows, _ -> delete(rows.map { it.id }.toSet()) },
+                        onShortcut = { k -> when (k) { Key.C -> copy(false); Key.X -> copy(true); Key.V -> paste(); else -> return@DataGrid false }; true })
                     if (list.cues.isEmpty()) EmptyState("Keine Cues", "Stelle ein Bild ein und nimm es unten auf.", Glyph.Cues)
                 }
                 // sehen, was kommt, bevor es auf der Bühne steht
