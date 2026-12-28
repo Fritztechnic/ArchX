@@ -49,6 +49,10 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
     // was ohne Highlight ausgegeben würde
     private val lit = mutableStateMapOf<Channel, Float>()
 
+    /** Zählt jede Änderung von Hand, nicht das, was Cues und Effekte ausgeben. */
+    var edits by mutableStateOf(0)
+        private set
+
     val size: Int get() = before.size
     val fixtures: Set<Int> get() = before.keys.mapTo(sortedSetOf()) { it.first }
 
@@ -94,6 +98,7 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     fun set(id: Int, attribute: String, value: Float, ref: PresetRef? = null) {
         if (!value.isFinite() || !exists(id, attribute)) return
+        edits++
         val k = id to attribute
         before.getOrPut(k) { level(id, attribute) }
         val v = value.coerceIn(0f, 1f)
@@ -114,6 +119,7 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     fun setFx(id: Int, attribute: String, fx: Fx?) {
         if (!exists(id, attribute)) return
+        edits++
         val k = id to attribute
         if (fx == null) { effects.remove(k) ?: return; if (!blind) center.remove(k)?.let { write(k, it) }; return }
         val v = level(id, attribute)
@@ -134,7 +140,14 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
         for ((k, l) in looks) { setFx(k.first, k.second, null); set(k.first, k.second, l.value, l.ref); l.fx?.let { setFx(k.first, k.second, it) } }
     }
 
+    /** Nach dem Verschieben von Presets: neue Plätze, gleiche Werte. */
+    fun remap(f: (PresetRef) -> PresetRef) {
+        edits++
+        for ((k, r) in refs.toMap()) refs[k] = f(r)
+    }
+
     fun release(ids: Collection<Int>, attributes: Collection<String>) {
+        edits++
         for (id in ids) for (a in attributes) { val k = id to a; before.remove(k)?.let { drop(k); write(k, it) } }
     }
 
@@ -142,6 +155,7 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
     fun clear(): () -> Unit {
         val now = looks()
         val old = before.toMap()
+        edits++
         before.clear(); center.clear(); effects.clear(); refs.clear()
         for ((k, v) in old) write(k, v)
         return { load(now) }

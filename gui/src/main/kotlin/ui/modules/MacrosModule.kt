@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import archx.gui.panel.Macro
 import archx.gui.panel.MacroStore
 import archx.gui.panel.slot
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.ui.Verb
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
@@ -34,22 +36,22 @@ object MacrosModule : PanelModule {
         val store = ctx.macros
         val verb = ctx.console.verb
         var editing by remember { mutableStateOf<Int?>(null) }
-        fun delete(m: Macro) { store.remove(m); ctx.toasts.show("${m.name} gelöscht", action = "Rückgängig") { if (store.at(m.slot) == null) store.put(m) } }
+        fun delete(m: Macro) { store.remove(m); undoable(ctx, "${m.name} gelöscht") { if (store.at(m.slot) == null) store.put(m) } }
         PanelFrame(title) {
             Box(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
                 SlotGrid(store.macros.maxOfOrNull { it.slot } ?: 0) { slot ->
                     val m = store.at(slot)
                     RightClickMenu(entries = {
                         if (m == null) listOf(MenuEntry.Title("Platz $slot"), MenuEntry.Item("Neues Makro …") { editing = slot })
-                        else listOf(MenuEntry.Title(m.name), MenuEntry.Item("Starten") { runMacro(ctx, m) }, MenuEntry.Item("Bearbeiten …") { editing = slot }, MenuEntry.Divider, MenuEntry.Item("Makro löschen", danger = true) { delete(m) })
+                        else listOf(MenuEntry.Title(m.name), MenuEntry.Item("Starten") { runMacro(ctx, m) }, MenuEntry.Item("Bearbeiten …") { editing = slot }, *transferEntries(ctx, Place(Pool.MACRO, slot)).toTypedArray(), MenuEntry.Divider, MenuEntry.Item("Makro löschen", danger = true) { delete(m) })
                     }) {
                         PoolCell(slot, m?.name, {
-                            when {
-                                m == null || verb == Verb.RECORD -> { editing = slot; ctx.console.verb = null }
-                                verb == Verb.DELETE -> { delete(m); ctx.console.verb = null }
+                            if (!pressTransfer(ctx, Place(Pool.MACRO, slot))) when {
+                                m == null || verb == Verb.RECORD -> { editing = slot; ctx.console.choose(null) }
+                                verb == Verb.DELETE -> { delete(m); ctx.console.choose(null) }
                                 else -> runMacro(ctx, m)
                             }
-                        }, note = m?.at?.let(MacroStore::time), armed = if (verb == Verb.RECORD || verb != null && m != null) Palette.Warn else null)
+                        }, note = m?.at?.let(MacroStore::time), strong = ctx.console.source == Place(Pool.MACRO, slot), armed = if (ctx.console.armed(Place(Pool.MACRO, slot), m != null)) Palette.Warn else null)
                     }
                 }
             }

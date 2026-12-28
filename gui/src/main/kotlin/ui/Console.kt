@@ -15,29 +15,47 @@ import archx.gui.panel.CommandParser
 import archx.gui.panel.CommandResult
 import archx.gui.panel.ControlTarget
 import archx.gui.panel.Cue
+import archx.gui.panel.CueClip
 import archx.gui.panel.Cuelist
 import archx.gui.panel.FixtureGroup
 import archx.gui.panel.GrandMaster
 import archx.gui.panel.Macro
 import archx.gui.panel.ParamGroup
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.panel.Preset
 import archx.gui.panel.Programmer
 import archx.gui.panel.cueNumber
+import archx.gui.panel.paste
 import archx.gui.panel.parsePercent
 import archx.gui.panel.slot
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.ui.modules.nameAt
 import archx.gui.ui.modules.recordCue
+import archx.gui.ui.modules.transfer
+import archx.gui.ui.modules.undoable
 import kotlin.math.roundToInt
 
 /** Vorgewählte Funktion: erst die Taste, dann der Platz, auf den sie wirken soll. */
 enum class Verb(val label: String, val hint: String) {
     RECORD("Record", "Tippe auf einen Platz, um ihn zu belegen"),
-    DELETE("Löschen", "Tippe auf eine Gruppe, ein Preset oder eine Cuelist"),
+    COPY("Kopieren", "Tippe an, was du kopieren willst"),
+    MOVE("Verschieben", "Tippe an, was du verschieben willst"),
+    DELETE("Löschen", "Tippe auf eine Gruppe, ein Preset, eine Cuelist oder ein Makro"),
 }
 
 /** Bedienzustand, den alle Felder teilen: vorgewählte Funktion, Parametergruppe und Befehlszeile. */
 class ConsoleState {
-    var verb by mutableStateOf<Verb?>(null)
+    var verb: Verb? by mutableStateOf(null)
+        private set
+
+    /** Was kopiert oder verschoben wird, sobald es angetippt ist. */
+    var source by mutableStateOf<Place?>(null)
+
+    /** Kopierte oder ausgeschnittene Cues. */
+    var clip by mutableStateOf<CueClip?>(null)
+
+    val hint: String? get() = if (source != null) "Tippe auf den Platz, auf den es soll" + (if (verb == Verb.MOVE) ". Ist er belegt, wird getauscht" else "") else verb?.hint
 
     /** Belts und Presets zeigen immer dieselbe Parametergruppe. */
     var param by mutableStateOf(ParamGroup.INTENSITY)
@@ -68,7 +86,17 @@ class ConsoleState {
     private val history = ArrayList<String>()
     private var cursor = -1
 
-    fun arm(v: Verb) { verb = if (verb == v) null else v }
+    fun arm(v: Verb) = choose(if (verb == v) null else v)
+
+    fun choose(v: Verb?, from: Place? = null) { verb = v; source = from }
+
+    /** Kann die vorgewählte Funktion auf diesen Platz wirken? */
+    fun armed(p: Place, filled: Boolean): Boolean = when (verb) {
+        null -> false
+        Verb.RECORD -> true
+        Verb.DELETE -> filled
+        else -> source?.let { it != p && it.fits(p) } ?: filled
+    }
 
     fun type(s: String) = put(text.text + s)
 
@@ -95,7 +123,7 @@ class ConsoleState {
 
     /** Eine Zeile ausführen, ohne die Befehlszeile anzufassen. [remote]: kommt aus dem Netz, darf nicht aufnehmen oder leeren. */
     fun execute(line: String, ctx: ModuleContext, remote: Boolean = false): CommandResult {
-        val res = playbackCommand(line, ctx, remote) ?: showCommand(line, ctx, remote) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
+        val res = playbackCommand(line, ctx, remote) ?: showCommand(line, ctx, remote) ?: editCommand(line, ctx, remote) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
             // getippt werden Nummern, intern zählen Ids
             fun Set<Int>.numbers() = mapTo(LinkedHashSet()) { ctx.number(it) }
             when (val r = CommandParser.parse(line, byNumber.keys.sorted(), ctx.selection.selected.numbers(), ctx.groups.groups.associate { it.slot to it.ids.numbers() }, ctx.programmer.fixtures.numbers())) {
@@ -157,6 +185,35 @@ private fun showCommand(line: String, ctx: ModuleContext, remote: Boolean): Comm
         "bpm" -> { ctx.playback.changeBpm(arg.toIntOrNull() ?: return wrong); ok("${ctx.playback.bpm} BPM") }
         else -> { val macro = arg.toIntOrNull()?.let(ctx.macros::at) ?: return CommandResult.Error("Makro $arg gibt es nicht"); callMacro(ctx, macro) }
     }
+}
+
+private val editWords = Regex("""(copy|move) (group|list|macro|cue) (\d+(?:[.,]\d+)?) ?(?:@|at|to|thru) ?(\d+(?:[.,]\d+)?)""")
+
+/** `undo`, `redo`, `copy cue 1 @ 5`, `move group 2 @ 7`. Aus dem Netz und aus Makros gesperrt. */
+private fun editCommand(line: String, ctx: ModuleContext, remote: Boolean): CommandResult? {
+    val text = line.trim().lowercase().replace(Regex("\\s+"), " ")
+    fun ok(text: String) = CommandResult.Ok(null, null, text)
+    fun error(text: String) = CommandResult.Error(text)
+    val m = editWords.matchEntire(text)
+    if (m == null && text != "undo" && text != "redo") return null
+    if (remote || running.isNotEmpty()) return onlyHere
+    if (m == null) return (if (text == "undo") ctx.history.undo() else ctx.history.redo())?.let { ok(if (text == "undo") "Zurückgenommen: $it" else "Wiederholt: $it") } ?: error(if (text == "undo") "Nichts zum Zurücknehmen" else "Nichts zum Wiederholen")
+    val (verb, what) = m.destructured
+    val (from, to) = listOf(3, 4).map { m.groupValues[it].replace(',', '.').toFloat() }
+    val move = verb == "move"
+    if (from == to) return error("Quelle und Ziel sind gleich")
+    if (what == "cue") {
+        val list = ctx.mainList ?: return error("Es gibt noch keine Cuelist")
+        val cue = list.cues.firstOrNull { it.number == from } ?: return error("Cue ${cueNumber(from)} gibt es in ${list.name} nicht")
+        if (to <= 0f || to > 9999f) return error("${cueNumber(to)} ist keine Cue-Nummer")
+        ctx.cues.paste(CueClip(list.id, listOf(cue), move), list.id, 0f, to) ?: return error("Cue ${cueNumber(to)} gibt es schon")
+        return ok("${cue.name} ist jetzt ${if (move) "" else "auch "}Cue ${cueNumber(to)}")
+    }
+    val pool = when (what) { "group" -> Pool.GROUP; "list" -> Pool.LIST; else -> Pool.MACRO }
+    if (from % 1f != 0f || to % 1f != 0f || to !in 1f..999f) return error("Plätze sind ganze Zahlen von 1 bis 999")
+    val a = Place(pool, from.toInt())
+    if (nameAt(ctx, a) == null) return error("${pool.one} ${a.slot} gibt es nicht")
+    return ok(transfer(ctx, a, Place(pool, to.toInt()), move))
 }
 
 /** Makros, die gerade laufen, und wie viele Zeilen dieser Start noch darf. */
@@ -221,11 +278,11 @@ fun runTarget(ctx: ModuleContext, t: ControlTarget, value: Float) {
 /** Clear in Stufen: erst die Vorwahl, dann die Auswahl, dann die Werte im Programmer. */
 fun clearStep(ctx: ModuleContext) {
     when {
-        ctx.console.verb != null -> ctx.console.verb = null
+        ctx.console.verb != null -> ctx.console.choose(null)
         ctx.selection.selected.isNotEmpty() -> ctx.selection.clear()
         ctx.programmer.size > 0 -> {
             val undo = ctx.programmer.clear()
-            ctx.toasts.show("Programmer geleert", action = "Rückgängig", onAction = undo)
+            undoable(ctx, "Programmer geleert", undo)
         }
     }
 }

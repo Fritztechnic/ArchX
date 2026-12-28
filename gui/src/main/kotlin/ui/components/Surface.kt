@@ -110,8 +110,9 @@ fun IconButton(
     filled: Boolean = false,
     danger: Boolean = false,
     shortcut: String? = null,
+    tint: Color? = null,
 ) = Hint(label, shortcut) {
-    val color = if (!enabled) Palette.LineStrong else if (danger) Palette.Danger else Palette.TextHi
+    val color = if (!enabled) Palette.LineStrong else if (tint != null) tint else if (danger) Palette.Danger else Palette.TextHi
     Box(
         modifier.size(32.dp).focusRing(CircleShape).clip(CircleShape)
             .then(if (enabled) Modifier.hoverFill(if (filled) Palette.Strip else Color.Transparent, Palette.Hover) else Modifier)

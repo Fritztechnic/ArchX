@@ -56,6 +56,7 @@ import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.FxEditor
 import archx.gui.panel.GroupStore
+import archx.gui.panel.History
 import archx.gui.panel.MacroStore
 import archx.gui.panel.MasterBoard
 import archx.gui.panel.MorphPad
@@ -77,7 +78,10 @@ import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.ToastHost
 import archx.gui.ui.components.ToastState
 import archx.gui.ui.components.card
+import androidx.compose.ui.input.key.isShiftPressed
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.ui.modules.redoStep
+import archx.gui.ui.modules.undoStep
 import archx.gui.ui.modules.Modules
 import archx.gui.ui.modules.saveAsGroup
 import archx.gui.ui.modules.tone
@@ -136,6 +140,7 @@ fun Workspace(
     val morph = remember { MorphPad(programmer, presets::resolve).apply { reset(corners) } }
     val fx = remember { FxEditor(programmer) }
     val shows = remember { ShowStore(showDir, groups, presets, cues, playback, stage, macros, morph, control) }
+    val history = remember { History(groups, presets, cues, macros, stage, morph, control, programmer, master.gm, { model.fixtures.mapTo(HashSet()) { it.patchId } }).also { shows.onReplaced = it::reset } }
     // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
     var focusLost by remember { mutableStateOf(false) }
     LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
@@ -156,7 +161,7 @@ fun Workspace(
     var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, patch) }
+    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, history, patch) }
     val latest by rememberUpdatedState(ctx)
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
@@ -165,11 +170,13 @@ fun Workspace(
 
     // neue Show: weggefallene Fixtures aus Auswahl und Gruppen werfen
     LaunchedEffect(version) {
+        history.note()
         val valid = model.fixtures.map { it.patchId }.toSet()
         selection.retain(valid)
         groups.retain(valid)
         bank.retain(valid)
         programmer.retain(model.fixtures)
+        history.rebase()
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(playback) { drive { ms ->
@@ -182,6 +189,7 @@ fun Workspace(
     LaunchedEffect(macros) { while (true) { java.time.LocalTime.now().let { macros.due(it.hour * 60 + it.minute) }.forEach { runMacro(latest, it) }; delay(1000) } }
     LaunchedEffect(console.highlight, selection.selected) { programmer.highlight(if (console.highlight) selection.selected else emptySet()) }
     LaunchedEffect(shows) { snapshotFlow { shows.encoded() }.debounce(800).collect { shows.save() } }
+    LaunchedEffect(history) { snapshotFlow { history.probe() }.collect { history.note() } }
     LaunchedEffect(shows.problem) { shows.problem?.let { toasts.show(it, error = true) } }
     DisposableEffect(shows) { onDispose { programmer.highlight(emptySet()); shows.save() } }
     LaunchedEffect(store) {
@@ -231,6 +239,9 @@ fun Workspace(
         MenuEntry.Item("Aufteilung zurücksetzen", enabled = builtin[i] != BuiltinViews.all[i].layout) { builtin[i] = BuiltinViews.all[i].layout },
     )
 
+    // beim Patchen gibt es nichts zu regeln, dort gehört der Platz der Tabelle
+    val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
+
     ArchXTheme { BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -239,7 +250,6 @@ fun Workspace(
             .focusTarget()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (e.key == Key.Z && e.isCtrlPressed && patch?.canUndo == true) { patch.undo(); return@onPreviewKeyEvent true }
                 if (e.key == Key.B && e.isCtrlPressed) { views = !views; return@onPreviewKeyEvent true }
                 if (e.key == Key.Escape && draft != null) { draft = null; dock.cancel(); return@onPreviewKeyEvent true }
                 if (e.key == Key.K && e.isCtrlPressed && draft == null && ready) { console.commandFocus.requestFocus(); return@onPreviewKeyEvent true }
@@ -257,19 +267,19 @@ fun Workspace(
                 }
                 if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when {
+                    e.isCtrlPressed && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> redoStep(ctx)
+                    e.isCtrlPressed && e.key == Key.Z -> undoStep(ctx, patching)
                     e.key == Key.Spacebar && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
                     e.isAltPressed && e.key == Key.DirectionRight -> selection.step(1, ctx.fixtures.map { it.patchId })
                     e.isAltPressed && e.key == Key.DirectionLeft -> selection.step(-1, ctx.fixtures.map { it.patchId })
-                    e.key == Key.Escape -> if (console.verb != null) console.verb = null else selection.clear()
+                    e.key == Key.Escape -> if (console.verb != null) console.choose(null) else selection.clear()
                     else -> return@onKeyEvent false
                 }
                 true
             },
     ) {
-        // beim Patchen gibt es nichts zu regeln, dort gehört der Platz der Tabelle
-        val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
         val belts = beltsChoice ?: (maxWidth >= BeltsFrom && !patching)
         val faders = fadersChoice ?: (maxHeight >= FadersFrom && !patching)
         Backdrop(tone(ctx.lights.values).copy(alpha = 0.1f))
@@ -283,6 +293,7 @@ fun Workspace(
                 TopBar(
                     ctx, modeLabel, shows.name, { dialog = ViewDialog.Show }, Panes(views, belts, faders, keypad),
                     onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { dialog = ViewDialog.Keys },
+                    onUndo = { undoStep(ctx, patching) }, onRedo = { redoStep(ctx) }, canUndo = history.canUndo || patching && patch?.canUndo == true, canRedo = history.canRedo,
                 )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     if (views) ViewBar(

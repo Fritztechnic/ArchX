@@ -57,6 +57,8 @@ import archx.gui.ui.components.clickWithModifiers
 import archx.gui.ui.components.focusRing
 import archx.gui.ui.components.hold
 import archx.gui.ui.components.hoverFill
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.cuePictures
 import archx.gui.ui.modules.cuelistEntries
@@ -111,12 +113,13 @@ fun PlaybackBar(ctx: ModuleContext, tall: Boolean, modifier: Modifier = Modifier
 
 /** Rahmen eines Platzes: Kopf zum Antippen, darunter ausgeklappt [body], sonst nur der Pegel. */
 @Composable
-private fun Slot(ctx: ModuleContext, slot: Int, name: String?, note: String?, level: Float, lit: Boolean, live: Boolean, tall: Boolean, modifier: Modifier, mark: Color?, art: List<Color>?, menu: () -> List<MenuEntry>, onPress: () -> Unit, body: @Composable RowScope.() -> Unit) {
-    val armed = ctx.console.verb?.takeIf { it == Verb.RECORD || name != null }
+private fun Slot(ctx: ModuleContext, pool: Pool, slot: Int, name: String?, note: String?, level: Float, lit: Boolean, live: Boolean, tall: Boolean, modifier: Modifier, mark: Color?, art: List<Color>?, menu: () -> List<MenuEntry>, onPress: () -> Unit, body: @Composable RowScope.() -> Unit) {
+    val armed = ctx.console.armed(Place(pool, slot), name != null)
+    val source = ctx.console.source == Place(pool, slot)
     RightClickMenu(modifier, entries = menu) {
         Column(
-            Modifier.fillMaxSize().clip(PoolShape).background(if (name == null) Color.Transparent else Palette.Inset)
-                .border(1.dp, if (armed != null) Palette.Warn else if (lit) Palette.Primary else if (name == null) Palette.Line else Color.Transparent, PoolShape),
+            Modifier.fillMaxSize().clip(PoolShape).background(if (source) Palette.LineStrong else if (name == null) Color.Transparent else Palette.Inset)
+                .border(1.dp, if (armed) Palette.Warn else if (lit || source) Palette.Primary else if (name == null) Palette.Line else Color.Transparent, PoolShape),
         ) {
             Column(
                 Modifier.fillMaxWidth().then(if (tall && name != null) Modifier else Modifier.weight(1f))
@@ -155,7 +158,7 @@ private fun ListPlayback(ctx: ModuleContext, slot: Int, tall: Boolean, modifier:
     val pictures = cuePictures(ctx, l)
     // die Farbfelder zeigen, was der nächste Go bringt; zugeklappt zeigt der Balken die Blende, sonst gäbe es dort nichts zu sehen
     Slot(
-        ctx, slot, l?.name, run?.cue?.let { "Cue ${cueNumber(it.number)}" } ?: if (run != null) "endet" else null, if (run != null) run.progress else 0f,
+        ctx, Pool.LIST, slot, l?.name, run?.cue?.let { "Cue ${cueNumber(it.number)}" } ?: if (run != null) "endet" else null, if (run != null) run.progress else 0f,
         l != null && l.id == ctx.mainList?.id, run != null, tall, modifier, l?.let { Palette.mark(it.color) }, if (l == null || l.cues.isEmpty()) null else fromLeft(ctx, pictures[(l.after(run?.cue?.number) ?: run?.cue ?: l.cues.first()).id].orEmpty()), { cuelistEntries(ctx, slot) }, { pressCuelist(ctx, slot) },
     ) {
         if (l == null) return@Slot
@@ -185,7 +188,7 @@ private fun GroupMaster(ctx: ModuleContext, slot: Int, tall: Boolean, modifier: 
     val gm = ctx.master.gm
     val level = if (g == null) 0f else gm.groupLevel(g.name)
     Slot(
-        ctx, slot, g?.name, if (g != null && !tall) "${(level * 100).roundToInt()} %" else null, level,
+        ctx, Pool.GROUP, slot, g?.name, if (g != null && !tall) "${(level * 100).roundToInt()} %" else null, level,
         g != null && g.ids.isNotEmpty() && ctx.selection.selected.containsAll(g.ids), false, tall, modifier, null, g?.ids?.map { lampColor(ctx.lights[it]) }?.ifEmpty { null }, { groupEntries(ctx, slot) }, { pressGroup(ctx, slot) },
     ) {
         if (g == null) return@Slot

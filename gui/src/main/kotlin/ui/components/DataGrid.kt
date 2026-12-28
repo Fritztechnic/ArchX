@@ -110,6 +110,7 @@ fun <T> DataGrid(
     onEdit: (rows: List<T>, cols: List<GridCol<T>>, text: String) -> Unit,
     onDelete: ((rows: List<T>, cols: List<GridCol<T>>) -> Unit)? = null,
     onColumn: (GridCol<T>) -> Unit = {},
+    onShortcut: (Key) -> Boolean = { false },
 ) {
     var sortBy by remember { mutableStateOf<String?>(null) }
     var asc by remember { mutableStateOf(true) }
@@ -213,7 +214,8 @@ fun <T> DataGrid(
                             .onKeyEvent { e ->
                                 if (editing != null || shown.isEmpty()) return@onKeyEvent false
                                 e.typedChar()?.let { return@onKeyEvent begin(it) }
-                                if (e.type != KeyEventType.KeyDown || e.isCtrlPressed) return@onKeyEvent false
+                                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                                if (e.isCtrlPressed) return@onKeyEvent onShortcut(e.key)
                                 when (e.key) {
                                     Key.DirectionDown -> step(1, 0, e.isShiftPressed)
                                     Key.DirectionUp -> step(-1, 0, e.isShiftPressed)

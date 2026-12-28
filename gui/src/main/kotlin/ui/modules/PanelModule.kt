@@ -11,6 +11,7 @@ import archx.gui.panel.Cuelist
 import archx.gui.panel.FaderBank
 import archx.gui.panel.FaderPanelModel
 import archx.gui.panel.FxEditor
+import archx.gui.panel.History
 import archx.gui.panel.GroupStore
 import archx.gui.panel.MacroStore
 import archx.gui.panel.MasterBoard
@@ -47,6 +48,7 @@ class ModuleContext(
     val morph: MorphPad,
     val control: ControlHub,
     val fx: FxEditor,
+    val history: History,
     val patch: PatchService? = null,
 ) {
     val connected: Boolean = model.connected

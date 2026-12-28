@@ -43,7 +43,10 @@ import archx.gui.ui.components.Icon
 import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.SmallButton
 import archx.gui.ui.components.card
+import androidx.compose.ui.input.key.isShiftPressed
 import archx.gui.ui.modules.ModuleContext
+import archx.gui.ui.modules.redoStep
+import archx.gui.ui.modules.undoStep
 import archx.gui.ui.theme.ControlShape
 import archx.gui.ui.theme.Geist
 import archx.gui.ui.theme.Palette
@@ -84,8 +87,11 @@ fun CommandBar(ctx: ModuleContext) {
                 SmallButton(if (wide && ctx.programmer.size > 0) "Clear  ${ctx.programmer.size}" else "Clear", { clearStep(ctx) }, enabled = c.verb != null || sel.isNotEmpty() || ctx.programmer.size > 0)
             }
             if (roomy) Hint("Der Programmer ändert nichts am Licht, zum Vorbereiten") { SmallButton("Blind", { ctx.programmer.changeBlind(!ctx.programmer.blind) }, active = ctx.programmer.blind, activeColor = Palette.Blind) }
-            for (v in Verb.entries) if (roomy) SmallButton(v.label, { c.arm(v) }, active = c.verb == v, activeColor = Palette.Warn, icon = if (v == Verb.RECORD) Glyph.Record else Glyph.Trash)
-            else IconButton(if (v == Verb.RECORD) Glyph.Record else Glyph.Trash, v.label, { c.arm(v) }, filled = true)
+            for (v in Verb.entries) {
+                val icon = when (v) { Verb.RECORD -> Glyph.Record; Verb.COPY -> Glyph.Copy; Verb.MOVE -> Glyph.Move; Verb.DELETE -> Glyph.Trash }
+                if (roomy && (v == Verb.RECORD || v == Verb.DELETE)) SmallButton(v.label, { c.arm(v) }, active = c.verb == v, activeColor = Palette.Warn, icon = icon)
+                else IconButton(icon, v.label, { c.arm(v) }, filled = true, tint = if (c.verb == v) Palette.Warn else null)
+            }
         }
     }
 }
@@ -116,6 +122,8 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                     if (empty && e.typedChar() == ' ') return@onPreviewKeyEvent true
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     if (empty && e.key == Key.Spacebar) { ctx.mainList?.let { ctx.playback.go(it.id) }; return@onPreviewKeyEvent true }
+                    // Strg+Z gehört in der leeren Zeile zur Show, nicht zum Text
+                    if (empty && e.isCtrlPressed && (e.key == Key.Z || e.key == Key.Y)) { if (e.key == Key.Y || e.isShiftPressed) redoStep(ctx) else undoStep(ctx, false); return@onPreviewKeyEvent true }
                     // in der leeren Zeile gelten Strg+A und Esc der Auswahl, sonst dem Text
                     if (empty && e.key == Key.A && e.isCtrlPressed) { ctx.selection.replace(ctx.fixtures.map { it.patchId }); return@onPreviewKeyEvent true }
                     when (e.key) {
@@ -128,7 +136,7 @@ fun CommandLine(ctx: ModuleContext, modifier: Modifier = Modifier) {
                 },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
-                    if (empty && c.feedback == null) Text(c.verb?.hint ?: "Befehl, z. B. 1 thru 5 @ 50", color = if (c.verb != null) Palette.Warn else Palette.TextLo, fontSize = 14.sp, fontFamily = Geist, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (empty && c.feedback == null) Text(c.hint ?: "Befehl, z. B. 1 thru 5 @ 50", color = if (c.verb != null) Palette.Warn else Palette.TextLo, fontSize = 14.sp, fontFamily = Geist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     when (val f = c.feedback) {
                         is CommandResult.Ok -> if (empty) Text(f.message, color = Palette.Ok, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         is CommandResult.Error -> if (empty) Text(f.message, color = Palette.Danger, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

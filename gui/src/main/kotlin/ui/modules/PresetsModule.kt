@@ -20,6 +20,8 @@ import archx.gui.panel.Preset
 import archx.gui.panel.PresetRef
 import archx.gui.panel.Programmer
 import archx.gui.panel.slot
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.ui.Verb
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
@@ -49,15 +51,16 @@ object PresetsModule : PanelModule {
             if (p == null) { ctx.toasts.show("Im Programmer steht nichts für ${c.param.label}", error = true); return }
             val old = store.put(p)
             val uses = ctx.cues.lists.sumOf { l -> l.cues.count { q -> q.looks.values.any { it.ref == PresetRef(p.group, p.slot) } } }
-            ctx.toasts.show("${p.name} gespeichert" + if (uses > 0) ", ${if (uses == 1) "1 Cue zieht" else "$uses Cues ziehen"} mit" else "", action = "Rückgängig") { if (old != null) store.put(old) else store.remove(p) }
+            undoable(ctx, "${p.name} gespeichert" + if (uses > 0) ", ${if (uses == 1) "1 Cue zieht" else "$uses Cues ziehen"} mit" else "") { if (old != null) store.put(old) else store.remove(p) }
         }
-        fun delete(p: Preset) { store.remove(p); ctx.toasts.show("${p.name} gelöscht", action = "Rückgängig") { if (store.at(p.group, p.slot) == null) store.put(p) } }
+        fun delete(p: Preset) { store.remove(p); undoable(ctx, "${p.name} gelöscht") { if (store.at(p.group, p.slot) == null) store.put(p) } }
         fun press(slot: Int) {
+            if (pressTransfer(ctx, Place(Pool.PRESET, slot, c.param))) return
             val p = store.at(c.param, slot)
             when {
-                c.verb == Verb.RECORD -> { record(slot); c.verb = null }
+                c.verb == Verb.RECORD -> { record(slot); c.choose(null) }
                 p == null -> ctx.toasts.show("Platz $slot ist frei. Mit Record belegst du ihn.")
-                c.verb == Verb.DELETE -> { delete(p); c.verb = null }
+                c.verb == Verb.DELETE -> { delete(p); c.choose(null) }
                 sel.isEmpty() -> ctx.toasts.show("Wähle zuerst Fixtures")
                 else -> store.apply(p, sel, ctx.programmer)
             }
@@ -76,15 +79,17 @@ object PresetsModule : PanelModule {
                                     MenuEntry.Title(p.name),
                                     MenuEntry.Item("Umbenennen …") { renaming = p },
                                     MenuEntry.Item("Mit Programmer überschreiben") { record(slot) },
+                                    *transferEntries(ctx, Place(Pool.PRESET, slot, c.param)).toTypedArray(),
                                     MenuEntry.Divider,
                                     MenuEntry.Item("Preset löschen", danger = true) { delete(p) },
                                 )
                             }) {
                                 PoolCell(
                                     slot, p?.name, { press(slot) },
+                                    strong = c.source == Place(Pool.PRESET, slot, c.param),
                                     lit = p != null && sel.isNotEmpty() && store.matches(p, sel, ctx.model, ctx.programmer),
                                     strip = p?.let(::stripOf),
-                                    armed = if (c.verb == Verb.RECORD || (c.verb != null && p != null)) Palette.Warn else null,
+                                    armed = if (c.armed(Place(Pool.PRESET, slot, c.param), p != null)) Palette.Warn else null,
                                 )
                             }
                         }
