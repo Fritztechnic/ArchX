@@ -69,7 +69,7 @@ class Panes(val views: Boolean, val belts: Boolean, val faders: Boolean, val key
 
 /** Kopfzeile: links die Ausgabe mit Grand Master und Blackout, rechts die ausklappbaren Teile und der Zustand. */
 @Composable
-fun TopBar(ctx: ModuleContext, modeLabel: String?, showName: String, onShow: () -> Unit, panes: Panes, onViews: () -> Unit, onBelts: () -> Unit, onFaders: () -> Unit, onKeypad: () -> Unit, onKeys: () -> Unit) {
+fun TopBar(ctx: ModuleContext, modeLabel: String?, showName: String, onShow: () -> Unit, panes: Panes, onViews: () -> Unit, onBelts: () -> Unit, onFaders: () -> Unit, onKeypad: () -> Unit, onKeys: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit, canUndo: Boolean, canRedo: Boolean) {
     val gm = ctx.master.gm
     val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures).size }
     BoxWithConstraints(Modifier.fillMaxWidth().height(46.dp).card(ControlShape).padding(horizontal = 7.dp)) {
@@ -84,8 +84,10 @@ fun TopBar(ctx: ModuleContext, modeLabel: String?, showName: String, onShow: () 
             }
             if (modeLabel != null) Text(modeLabel, color = Palette.TextMid, fontSize = 12.sp, maxLines = 1, modifier = Modifier.border(1.dp, Palette.LineStrong, ControlShape).padding(horizontal = 8.dp, vertical = 2.dp))
             if (wide) Hint("Show öffnen, anlegen, kopieren") { SmallButton(showName, onShow, icon = Glyph.Folder) } else IconButton(Glyph.Folder, "Show $showName", onShow)
+            IconButton(Glyph.Undo, "Schritt zurück", onUndo, enabled = canUndo, shortcut = "Strg+Z")
+            IconButton(Glyph.Redo, "Schritt vor", onRedo, enabled = canRedo, shortcut = "Strg+Y")
             Spacer(Modifier.width(6.dp))
-            ValueSlider("Grand", gm.level, { gm.changeLevel(it) }, Modifier.width(if (roomy) 280.dp else 200.dp), enabled = ctx.connected, labelWidth = 46.dp)
+            ValueSlider("Grand", gm.level, { gm.changeLevel(it) }, Modifier.width(if (roomy) 280.dp else 136.dp), enabled = ctx.connected, labelWidth = 46.dp)
             SmallButton("Blackout", { gm.changeBlackout(!gm.blackout) }, active = gm.blackout, enabled = ctx.connected, icon = Glyph.Power, activeColor = Palette.Danger)
             Spacer(Modifier.weight(1f))
             if (conflicts > 0 && roomy) StatusChip("$conflicts überlappen", Palette.Warn)
@@ -122,9 +124,9 @@ private fun PaneButton(label: String, glyph: Glyph, on: Boolean, onClick: () -> 
 
 private val keys = listOf(
     "Auswahl" to listOf("Dazu oder heraus" to "Klick", "Bereich dazu" to "Shift+Klick", "Alle" to "Strg+A", "Vorige, nächste" to "Alt+Pfeil links, rechts", "Als Gruppe speichern" to "Strg+G", "Auswahl aufheben" to "Esc"),
-    "Befehle, danach Enter" to listOf("Fixtures wählen" to "1 thru 10 - 8", "Gruppe wählen" to "group 2", "Dimmer setzen" to "@ 50", "Dimmer ändern" to "@ + 10", "Über die Auswahl verteilen" to "@ 0 thru 100", "Alles im Programmer" to ".", "Auswahl umkehren" to "/", "Cue starten" to "cue 3", "Cue aufnehmen" to "record cue 2.5", "Cuelist starten, beenden" to "go 2, release 2", "Makro starten" to "macro 1", "Master und Tempo" to "grand 80, bpm 128"),
-    "Werte" to listOf("Befehlszeile" to "Ziffer tippen, Strg+K", "Fein regeln" to "Shift+Ziehen", "Genau eingeben" to "Klick auf die Zahl", "Patch rückgängig" to "Strg+Z"),
-    "Cuelists" to listOf("Go für die gewählte Liste" to "Leertaste"),
+    "Befehle, danach Enter" to listOf("Fixtures wählen" to "1 thru 10 - 8", "Gruppe wählen" to "group 2", "Dimmer setzen" to "@ 50", "Dimmer ändern" to "@ + 10", "Über die Auswahl verteilen" to "@ 0 thru 100", "Alles im Programmer" to ".", "Auswahl umkehren" to "/", "Cue starten" to "cue 3", "Cue aufnehmen" to "record cue 2.5", "Cuelist starten, beenden" to "go 2, release 2", "Kopieren, verschieben" to "copy cue 1 @ 5, move group 2 @ 7", "Makro starten" to "macro 1", "Master und Tempo" to "grand 80, bpm 128"),
+    "Werte" to listOf("Befehlszeile" to "Ziffer tippen, Strg+K", "Fein regeln" to "Shift+Ziehen", "Genau eingeben" to "Klick auf die Zahl", "Zurück, wieder vor" to "Strg+Z, Strg+Y"),
+    "Cuelists" to listOf("Go für die gewählte Liste" to "Leertaste", "Cues kopieren, ausschneiden" to "Strg+C, Strg+X", "Hinter dem gewählten einfügen" to "Strg+V"),
     "Tabellen" to listOf("Zellen wählen" to "Ziehen, Shift+Pfeile", "Für alle gewählten eingeben" to "Tippen, Enter", "Wert freigeben" to "Entf"),
     "Ansichten" to listOf("Wechseln" to "F1 – F12", "Leiste ein- und ausblenden" to "Strg+B"),
 )
