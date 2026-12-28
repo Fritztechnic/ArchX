@@ -15,7 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import archx.gui.panel.slot
-import archx.gui.ui.Verb
+import archx.gui.panel.Place
+import archx.gui.panel.Pool
 import archx.gui.ui.components.EmptyState
 import archx.gui.ui.components.Glyph
 import archx.gui.ui.components.PadButton
@@ -33,7 +34,6 @@ object GroupsModule : PanelModule {
     @Composable
     override fun Content(ctx: ModuleContext) {
         val sel = ctx.selection.selected
-        val verb = ctx.console.verb
         PanelFrame(title) {
             Box(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
                 SlotGrid(ctx.groups.groups.maxOfOrNull { it.slot } ?: 0) { slot ->
@@ -41,9 +41,10 @@ object GroupsModule : PanelModule {
                     RightClickMenu(entries = { groupEntries(ctx, slot) }) {
                         PoolCell(
                             slot, g?.name, { pressGroup(ctx, slot) },
+                            strong = ctx.console.source == Place(Pool.GROUP, slot),
                             lit = g != null && g.ids.isNotEmpty() && sel.containsAll(g.ids), note = g?.ids?.size?.toString(),
                             strip = g?.let { x -> x.ids.mapNotNull { ctx.lights[it] }.takeIf { it.isNotEmpty() }?.let(::tone) },
-                            armed = if (verb == Verb.RECORD || (verb != null && g != null)) Palette.Warn else null,
+                            armed = if (ctx.console.armed(Place(Pool.GROUP, slot), g != null)) Palette.Warn else null,
                         )
                     }
                 }
