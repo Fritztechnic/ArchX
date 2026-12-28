@@ -48,9 +48,12 @@ abstract class UiTest {
         for (t in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) { sendKeyEvent(KeyEvent(k, t, isCtrlPressed = ctrl, isShiftPressed = shift, isAltPressed = alt)); frame() }
     }
 
+    // Label und Co. brauchen einen Bildschirm, den es in der CI nicht gibt
+    private val source = object : java.awt.Component() {}
+
     protected fun ImageComposeScene.type(text: String) {
         for (c in text) {
-            val native = java.awt.event.KeyEvent(java.awt.Label(), java.awt.event.KeyEvent.KEY_TYPED, 0L, 0, java.awt.event.KeyEvent.VK_UNDEFINED, c)
+            val native = java.awt.event.KeyEvent(source, java.awt.event.KeyEvent.KEY_TYPED, 0L, 0, java.awt.event.KeyEvent.VK_UNDEFINED, c)
             sendKeyEvent(KeyEvent(Key.Unknown, KeyEventType.Unknown, codePoint = c.code, nativeEvent = native)); frame()
         }
     }
