@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.Density
 import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkClient
+import archx.gui.guilink.ShowAction
 import archx.gui.panel.AddRequest
 import archx.gui.panel.Channel
 import archx.gui.panel.FaderPanelModel
@@ -25,6 +26,7 @@ import archx.gui.panel.Wave
 import archx.gui.ui.Workspace
 import archx.gui.ui.WorkspaceStore
 import archx.gui.ui.modules.Modules
+import archx.gui.ui.modules.findTypes
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
@@ -225,6 +227,116 @@ class MasterEndToEndTest : UiTest() {
             desk.patch.remove(model.fixtures.map { it.patchId }); settle()
             assertEquals(0, model.fixtures.size)
             scene.shot("master_3_leer")
+        } finally { scene.close() }
+    }
+
+    /** Zwei handgeschriebene Geräte im Format der Open Fixture Library. */
+    private fun library() = File(dir, "ofl").also { ofl ->
+        File(ofl, "acme").mkdirs()
+        File(ofl, "manufacturers.json").writeText("""{"acme": {"name": "ACME Lighting"}}""")
+        fun json(name: String, modes: String) = """{"name": "$name", "meta": {"lastModifyDate": "2026-01-01"}, "availableChannels": {
+            "Dimmer": {"fineChannelAliases": ["Dimmer fine"], "capability": {"type": "Intensity"}}, "Red": {"capability": {"type": "ColorIntensity", "color": "Red"}},
+            "Pan": {"defaultValue": 128, "capability": {"type": "Pan", "angleStart": "0deg", "angleEnd": "540deg"}}}, "modes": [$modes]}"""
+        File(ofl, "acme/beam-7.json").writeText(json("Beam 7", """{"name": "4ch", "channels": ["Pan", "Dimmer", "Dimmer fine", "Red"]}, {"name": "kaputt", "channels": ["Gibt es nicht"]}"""))
+        repeat(20) { File(ofl, "acme/par-$it.json").writeText(json("Par $it", """{"name": "2ch", "channels": ["Dimmer", "Red"]}""")) }
+    }
+
+    @Test fun showsAreSwitchedAndFixturesComeFromTheLibrary() {
+        pack()
+        val (_, port) = start(
+            System.getenv("ARCHX_MASTER"), "--gui-port", "0", "--dmx-port", "${submaster()}", "--show-dir", dir.path, "--autosave-dir", File(dir, "autosave").path,
+            "--interpreter", System.getenv("ARCHX_INTERPRETER"), "--fixture-dir", library().path, "--fixture-reader", System.getenv("ARCHX_FIXTURES"), port = Regex("GUI 127\\.0\\.0\\.1:(\\d+)"),
+        )
+        val g = Rig(port)
+        fun change(action: ShowAction, name: String, saveFirst: Boolean = false): String? {
+            var answer: String? = "offen"; g.desk.change(action, name, saveFirst) { answer = it }; g.until("Antwort zu $name") { answer != "offen" }
+            if (answer == null && action != ShowAction.SAVE_AS) g.until("Show $name") { "„$name“ geöffnet" in g.said }
+            g.run(100); return answer
+        }
+        fun folder() = run { g.desk.askShows(); g.until("Liste der Shows") { g.desk.folder != null }; g.desk.folder!! }
+        // die zuletzt gespeicherte Show aus dem Ordner
+        g.until("Session") { g.desk.known }
+        assertEquals("tour" to false, folder().let { it.current to it.unsaved })
+
+        val first = g.model.fixtures.first()
+        g.gm.changeLevel(0.5f); g.prog.set(first.patchId, "Dimmer", 1f); g.run(200)
+        val slot = dmx().indexOfFirst { it == 128 }
+        assertTrue(slot >= 0)
+
+        // neue Show: das alte Licht ist aus, der Master bleibt, wo er stand
+        assertNull(change(ShowAction.NEW, "Sommerfest"))
+        assertEquals(emptyList(), g.model.fixtures); assertEquals(emptyMap(), g.prog.looks()); assertEquals(0.5f, g.gm.level)
+        assertEquals(0, dmx()[slot])
+
+        // ein Gerät aus der Bibliothek, bis auf den Kanal
+        g.until("Bibliothek") { findTypes(g.desk.patch.types, "acme beam").isNotEmpty() }
+        val beam = findTypes(g.desk.patch.types, "acme beam").single()
+        assertEquals(listOf("4ch"), beam.modes.map { it.name })
+        assertTrue(g.desk.patch.add(AddRequest(beam.id, "4ch", 1, 1, "Beam", 1, 101, 0)) is PatchResult.Ok)
+        g.until("Beam") { g.model.fixtures.size == 1 }
+        val id = g.model.fixtures.single().patchId
+        g.gm.changeLevel(1f); g.prog.set(id, "Dimmer", 1f); g.prog.set(id, "Red", 0.5f); g.run(200)
+        assertEquals(listOf(128, 255, 255, 128), dmx().slice(100..103))
+        g.cues.record(1, look((id to "Dimmer") to 1f))
+        g.groups.groups += FixtureGroup("Beams", setOf(id), 1); g.shows.save(); g.run(100)
+        assertTrue(folder().unsaved)
+
+        // kopieren, zurück zur alten Show und wieder her
+        assertNull(change(ShowAction.SAVE_AS, "Sommerfest 2"))
+        assertTrue(!folder().unsaved && g.prog.has(id, "Dimmer"))
+        assertEquals("Name gibt es", change(ShowAction.SAVE_AS, "TOUR")?.let { "Name gibt es" })
+        g.cues.record(2, look((id to "Red") to 1f)); g.run(100)
+        assertNull(change(ShowAction.OPEN, "tour", saveFirst = true))
+        assertEquals(first.name, g.model.fixtures.first().name)
+        assertEquals(0, dmx()[101]); assertEquals(emptyList(), g.groups.groups.toList())
+        assertNull(change(ShowAction.OPEN, "Sommerfest 2"))
+        assertEquals("Beam" to 2, g.model.fixtures.single().name to g.cues.lists.size)
+        assertEquals(listOf("Beams"), g.groups.groups.map { it.name })
+        assertEquals("ACME Lighting", g.desk.patch.types.first().maker, "der Typ steckt jetzt in der Show")
+        assertNull(change(ShowAction.OPEN, "Sommerfest")); assertEquals(emptyList(), g.model.fixtures, "vor dem Kopieren nie gespeichert")
+        assertEquals(setOf("tour", "Sommerfest", "Sommerfest 2"), folder().names.toSet())
+        assertEquals(emptyList(), g.said.filter { "geöffnet" !in it && "gespeichert" !in it })
+    }
+
+    @Test fun theShowDialogWorksOnTheRealMaster() {
+        pack()
+        val (_, port) = start(
+            System.getenv("ARCHX_MASTER"), "--gui-port", "0", "--dmx-port", "${submaster()}", "--show", show.path,
+            "--interpreter", System.getenv("ARCHX_INTERPRETER"), "--fixture-dir", library().path, "--fixture-reader", System.getenv("ARCHX_FIXTURES"), port = Regex("GUI 127\\.0\\.0\\.1:(\\d+)"),
+        )
+        lateinit var model: FaderPanelModel
+        lateinit var client: GuiLinkClient
+        val desk = MasterDesk { client.sendCommand(it) }
+        val scene = ImageComposeScene(1440, 900, Density(1f)) {
+            var version by remember { mutableIntStateOf(0) }
+            model = remember { FaderPanelModel { _, _, _ -> }.apply { onChanged = { version++ } } }
+            Workspace(model, version, remember { WorkspaceStore(null, Modules.all.map { it.id }.toSet(), "fixtures") }, masterFile = null, cues = cues, desk = desk, drive = frames)
+        }
+        try {
+            client = GuiLinkClient(port, desk).also { clients += it; it.start() }
+            fun settle(ms: Int = 600) = repeat(ms / 50) { Thread.sleep(50); scene.wait(50) }
+            settle(1500)
+            assertTrue(desk.known && findTypes(desk.patch.types, "beam").isNotEmpty())
+            // Änderung, dann eine neue Show: erst fragt die GUI
+            desk.patch.remove(listOf(model.fixtures.first().patchId)); settle()
+            scene.click("Testshow"); settle()
+            assertTrue(scene.has("tour") && scene.has("geöffnet") && scene.has("Es gibt Änderungen, die noch nicht in der Showdatei stehen."))
+            scene.shot("master_4_shows")
+            scene.click("Neue Show …"); settle(100); scene.type("tour"); scene.click("Anlegen"); settle(100)
+            assertTrue(scene.has("Name gibt es schon"))
+            scene.click("Name", 1); scene.type(" 2"); scene.shot("master_5_neu"); scene.click("Anlegen"); settle(100)
+            assertTrue(scene.has("Änderungen speichern?"))
+            scene.shot("master_6_fragt")
+            scene.click("Speichern und weiter"); settle(1200)
+            assertTrue(scene.has("tour 2") && model.fixtures.isEmpty())
+            scene.shot("master_7_neue_show")
+
+            // Gerät aus der Bibliothek suchen
+            scene.key(Key.F10); settle(200)
+            scene.click("Neue Fixtures"); settle(100); scene.type("acme beam"); settle(100)
+            assertTrue(scene.has("Beam 7") && !scene.has("Par 3"))
+            scene.shot("master_8_bibliothek")
+            scene.type("x"); settle(100); assertTrue(scene.has("Nichts gefunden"))
         } finally { scene.close() }
     }
 }

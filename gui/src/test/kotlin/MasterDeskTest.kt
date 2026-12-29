@@ -10,6 +10,7 @@ import archx.gui.guilink.MasterEvent
 import archx.gui.guilink.PatchData
 import archx.gui.guilink.PatchView
 import archx.gui.guilink.PlayAction
+import archx.gui.guilink.ShowAction
 import archx.gui.guilink.Target
 import archx.gui.guilink.ValueData
 import archx.gui.panel.AddRequest
@@ -24,6 +25,7 @@ import archx.gui.panel.PresetRef
 import archx.gui.panel.Wave
 import archx.gui.panel.cellId
 import archx.gui.panel.channels
+import archx.gui.ui.modules.findTypes
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -331,5 +333,77 @@ class MasterDeskTest {
         g.prog.set(1, "Red", 1f); g.gm.changeLevel(0.5f); g.tick()
         assertFalse(g.desk.known)
         assertEquals(listOf<GuiCommand>(set(1, "Red", 1f)), take())
+    }
+
+    @Test fun anotherShowReplacesEverythingWithoutAWarning() {
+        val g = gui(); g.connect()
+        g.prog.set(1, "Red", 1f)
+        g.groups.groups += FixtureGroup("Alt", setOf(1), 1)
+        g.gm.changeLevel(0.5f); g.tick(); take()
+        var result: String? = "offen"
+        g.desk.change(ShowAction.OPEN, "Tour 2", saveFirst = true) { result = it }
+        // erst kommt alles Offene, dann die Bitte
+        assertEquals(GuiCommand.ShowRequest(ShowAction.OPEN, "Tour 2", true), take().last())
+
+        // was jetzt noch passiert, könnte schon bei der neuen Show ankommen
+        g.prog.set(1, "Red", 0.3f); g.cues.record(1, look((1 to "Red") to 1f)); g.shows.save(); g.gm.changeBlackout(true); g.tick()
+        assertEquals(listOf<GuiCommand>(GuiCommand.SetMaster(0.5f, true)), take())
+
+        patch = PatchView(emptyList(), types, 1)
+        g.desk.onEvent(MasterEvent.ShowOpened(ShowAction.OPEN, "Tour 2", ""))
+        g.connect(session().copy(showName = "Tour 2"), MasterEvent.MasterState(0.5f, true, emptyList(), 100))
+        assertNull(result)
+        assertEquals("Tour 2", g.shows.name)
+        assertEquals(emptyList(), g.model.fixtures); assertEquals(emptyList(), g.groups.groups.toList()); assertEquals(emptyList(), g.cues.lists.toList())
+        assertEquals(emptyMap(), g.prog.looks())
+        assertEquals(0.5f to true, g.gm.level to g.gm.blackout); assertEquals(100, g.play.bpm)
+        assertFalse(g.history.canUndo)
+        assertEquals(listOf("„Tour 2“ geöffnet"), g.said)
+        repeat(3) { g.tick() }; g.shows.save()
+        assertEquals(emptyList(), take(), "die neue Show bleibt, wie sie ist")
+    }
+
+    @Test fun ifTheShowCannotBeOpenedWorkGoesOn() {
+        val g = gui(); g.connect()
+        g.prog.set(1, "Red", 1f); g.tick()
+        var result: String? = null
+        g.desk.change(ShowAction.OPEN, "Kaputt") { result = it }
+        g.prog.set(1, "Green", 0.4f); g.prog.release(listOf(1), listOf("Red"))
+        g.cues.record(1, look((1 to "Red") to 1f)); take()
+        g.event(MasterEvent.ShowOpened(ShowAction.OPEN, "", "the file is damaged"))
+        assertEquals("the file is damaged", result)
+        val late = take()
+        assertTrue(set(1, "Green", 0.4f) in late && GuiCommand.ReleaseValue(1, "Red") in late && late.any { it is GuiCommand.PutCueList }, "$late")
+        assertEquals(emptyList(), g.said)
+
+        g.desk.change(ShowAction.OPEN, "Weg") { result = it }
+        g.drop()
+        assertTrue("Verbindung" in result!!)
+    }
+
+    @Test fun saveAsKeepsWorkingInTheNewShow() {
+        val g = gui(); g.connect(session().copy(canSave = false))
+        g.prog.set(1, "Red", 1f); take()
+        var result: String? = "offen"
+        g.desk.change(ShowAction.SAVE_AS, "Kopie") { result = it }
+        g.event(MasterEvent.ShowOpened(ShowAction.SAVE_AS, "Kopie", ""))
+        assertNull(result)
+        assertEquals("Kopie" to true, g.shows.name to g.desk.canSave)
+        assertTrue(g.prog.has(1, "Red"))
+        assertNull(g.desk.save())
+    }
+
+    @Test fun libraryTypesCanBePatchedButTheShowsOwnComeFirst() {
+        val g = gui(); g.connect()
+        fun names() = g.desk.patch.types.map { t -> Triple(t.maker, t.name, t.modes.map { it.name }) }
+        val before = names()
+        g.event(MasterEvent.FixtureLibrary(listOf(types[0], FixtureTypeView(2_000_005, "Generic", "Par", "5ch", 5, listOf("Red")), FixtureTypeView(2_000_006, "ACME", "Beam 7", "14ch", 14, listOf("Pan", "Dimmer")))))
+        assertEquals(before, names().dropLast(1))
+        assertEquals(3, g.model.fixtures.size)
+        val beam = findTypes(g.desk.patch.types, "beam acme").single()
+        assertTrue(g.desk.patch.add(AddRequest(beam.id, "14ch", 1, 50, "Beam", 2, 1, 0)) is PatchResult.Ok)
+        assertEquals(2_000_006, take().filterIsInstance<GuiCommand.SetPatch>().single().patch.last().typeId)
+        assertEquals(g.desk.patch.types, findTypes(g.desk.patch.types, " "))
+        assertEquals(emptyList(), findTypes(g.desk.patch.types, "beam generic"))
     }
 }
