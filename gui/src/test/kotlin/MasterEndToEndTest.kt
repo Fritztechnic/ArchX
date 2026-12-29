@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
 
 /**
  * Die GUI gegen den echten Master, bis zu den Art-Net-Paketen des DMX-Submasters. Läuft nur, wenn ARCHX_MASTER,
- * ARCHX_SUBMASTER und ARCHX_INTERPRETER auf die gebauten Programme zeigen.
+ * ARCHX_SUBMASTER, ARCHX_INTERPRETER und ARCHX_FIXTURES (ofl_library) auf die gebauten Programme zeigen.
  */
 @EnabledIfEnvironmentVariable(named = "ARCHX_MASTER", matches = ".+")
 class MasterEndToEndTest : UiTest() {
