@@ -333,4 +333,20 @@ class DmxLinkClientTest {
         assertFailsWith<IllegalStateException> { c.sendFrame(1, frame(1)) }
         assertEquals(0, s.drain(200).size)
     }
+
+    // The sender thread used to die here, and no universe was ever updated again.
+    @Test
+    fun aFrameThatCannotBeSerializedDoesNotStopTheOthers() {
+        val server = track(TestServer())
+        val c = client(server.port, serializer = { u, d ->
+            if (u == 1) throw IllegalStateException("cannot serialize") else testSerializer(u, d)
+        })
+        c.start()
+        val s = track(server.accept())
+        c.sendFrame(1, frame(1))
+        c.sendFrame(2, frame(2))
+        assertEquals(listOf(2), s.drain().map { it.first })
+        c.sendFrame(2, frame(3))
+        assertEquals(3, s.drain().single().second[0].toInt())
+    }
 }

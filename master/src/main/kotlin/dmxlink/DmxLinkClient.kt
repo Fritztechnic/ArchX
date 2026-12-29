@@ -215,7 +215,9 @@ class DmxLinkClient(
     private fun writeFrames(s: Socket, frames: List<Pair<Int, ByteArray>>) {
         val payload = ByteArrayOutputStream()
         for ((universe, data) in frames) {
-            payload.write(FrameCodec.encode(serializer(universe, data)))
+            // One frame that cannot be encoded must not end the thread and darken all other universes.
+            val encoded = runCatching { FrameCodec.encode(serializer(universe, data)) }.getOrNull() ?: continue
+            payload.write(encoded)
         }
         val output = s.getOutputStream()
         output.write(payload.toByteArray())
