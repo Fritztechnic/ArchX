@@ -1,6 +1,7 @@
 // Validates fixture channel layouts, patch IDs, and DMX address assignments.
 package patchbuilding
 
+import dev.archx.schema.PatchEntry
 import dev.archx.schema.Showfile
 
 
@@ -92,6 +93,13 @@ fun validateShow(show: Showfile) {
     }
 
 
+    // Fixture types must occupy at least one channel.
+    for (fixture in fixtureTypesList) {
+        if (fixture.channelCount <= 0){
+            throw IllegalArgumentException("Invalid fixtures channelCount: ${fixture.channelCount}")
+        }
+    }
+
     // Every patch must reference a known fixture type.
     for (patch in patchList){
         if (typesById[patch.fixtureTypeId] == null){
@@ -100,21 +108,11 @@ fun validateShow(show: Showfile) {
     }
 
     // Patch IDs must be unique throughout the show.
-    for(i in 0..patchList.lastIndex) {
-        for (j in 1..patchList.lastIndex) {
-                if (patchList[j].id == patchList[i].id) {
-                    if(j == i){
-                        continue
-                    }
-                    throw IllegalArgumentException("Duplicate Patch IDs not allowed. Found at ${patchList[i].name} and ${patchList[j].name} with Ids ${patchList[i].id} and ${patchList[j].id}")
-                }
-        }
+    val patchById = HashMap<Int, PatchEntry>()
+    for (patch in patchList) {
+        val first = patchById.putIfAbsent(patch.id, patch) ?: continue
+        throw IllegalArgumentException("Duplicate Patch IDs not allowed. Found at ${first.name} and ${patch.name} with Id ${patch.id}")
     }
-
-
-
-
-
 
     // Fixture type IDs must be unique throughout the show.
     for(i in 0..fixtureTypesList.lastIndex) {
@@ -132,10 +130,13 @@ fun validateShow(show: Showfile) {
 
 
 
+    // Universe and address zero together mean unpatched; the fixture stays in the show without output.
+    val placed = patchList.filterNot { it.universe == 0 && it.address == 0 }
+
     // Universes are one-based.
-    for(i in patchList.indices) {
-        if(patchList[i].universe !in 1..MAX_SHOW_UNIVERSE) {
-            throw IllegalArgumentException("Invalid patch universe: ${patchList[i].universe} for Patch ${patchList[i].id}")
+    for(patch in placed) {
+        if(patch.universe !in 1..MAX_SHOW_UNIVERSE) {
+            throw IllegalArgumentException("Invalid patch universe: ${patch.universe} for Patch ${patch.id}")
         }
     }
 
@@ -144,7 +145,7 @@ fun validateShow(show: Showfile) {
 
 
     // DMX addresses are one-based.
-    for(patch in patchList) {
+    for(patch in placed) {
         if(patch.address <= 0) {
             throw IllegalArgumentException("Invalid patch address: ${patch.address} for Patch ${patch.id}")
         }
@@ -155,7 +156,7 @@ fun validateShow(show: Showfile) {
 
 
     // Each fixture must fit within the 512 addresses of its universe.
-    for (patch in patchList) {
+    for (patch in placed) {
         val type = typesById[patch.fixtureTypeId]
             ?: throw IllegalArgumentException("Unknown type ID ${patch.fixtureTypeId} at  Patch ${patch.id}")
         // Checked one by one: the sum of two huge numbers would overflow and look valid.
@@ -168,45 +169,16 @@ fun validateShow(show: Showfile) {
 
 
 
-    // Patches in the same universe must not overlap.
-    for (i in patchList.indices) {
-
-        val patch1 = patchList[i]
-        val type1 = typesById[patch1.fixtureTypeId]
-            ?: throw IllegalArgumentException("Unknown type ID ${patch1.fixtureTypeId} at  Patch ${patch1.id}")
-
-
-        val endAddress1 = patch1.address + type1.channelCount - 1
-        val occupiedAddress1 = patch1.address..endAddress1
-
-        for (j in patchList.indices) {
-            val patch2 = patchList[j]
-            val type2 = typesById[patch2.fixtureTypeId]
-                ?: throw IllegalArgumentException("Unknown type ID ${patch2.fixtureTypeId} at  Patch ${patch2.id}")
-
-
-            if (patch1.universe != patch2.universe) {
-                continue
+    // Patches in the same universe must not overlap. Sorted by address, only the running end matters.
+    for (patches in placed.groupBy { it.universe }.values) {
+        var last: PatchEntry? = null
+        var end = 0
+        for (patch in patches.sortedBy { it.address }) {
+            if (last != null && patch.address <= end) {
+                throw IllegalArgumentException("Addresses of Patches ${last.id} and ${patch.id} are Overlapping")
             }
-            if (i == j){
-                continue
-            }
-            val endAddress2 = patch2.address + type2.channelCount - 1
-            val occupiedAddress2 = patch2.address..endAddress2
-
-            if (occupiedAddress1.first <= occupiedAddress2.endInclusive &&
-                occupiedAddress2.first <= occupiedAddress1.endInclusive) {
-                throw IllegalArgumentException("Addresses of Patches ${patch1.id} and ${patch2.id} are Overlapping")
-            }
-        }
-    }
-
-
-    // Fixture types must occupy at least one channel.
-    for (fixture in fixtureTypesList) {
-        if (fixture.channelCount <= 0){
-            throw IllegalArgumentException("Invalid fixtures channelCount: ${fixture.channelCount}")
+            last = patch
+            end = patch.address + typesById.getValue(patch.fixtureTypeId).channelCount - 1
         }
     }
 }
-

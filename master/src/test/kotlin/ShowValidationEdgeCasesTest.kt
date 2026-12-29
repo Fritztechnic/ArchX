@@ -192,4 +192,28 @@ class ShowValidationEdgeCasesTest {
         validateShow(at(MAX_SHOW_UNIVERSE))
         assertFailsWith<IllegalArgumentException> { validateShow(at(MAX_SHOW_UNIVERSE + 1)) }
     }
+
+    // The schema defines zero for both as "unpatched"; one of them alone stays an error.
+    @Test
+    fun unpatchedFixturesMayStayInTheShow() {
+        val show = validShow()
+        validateShow(show.copy {
+            patch.clear()
+            patch += show.patchList.map { it.copy { universe = 0; address = 0 } }
+        })
+    }
+
+    @Test
+    fun largeShowsAreCheckedQuickly() {
+        val show = validShow()
+        val large = show.copy {
+            patch.clear()
+            for (n in 0 until 20_000) patch += show.patchList[0].copy { id = n + 1; universe = 1 + n / 80; address = 1 + (n % 80) * 6 }
+            nextPatchId = 20_001
+        }
+        val start = System.nanoTime()
+        validateShow(large)
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertTrue(ms < 2_000, "took $ms ms")
+    }
 }
