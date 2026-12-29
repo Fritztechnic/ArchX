@@ -1,7 +1,9 @@
 package archx.master.app
 
+import archx.guilink.proto.GuiToMaster
 import archx.master.dmxlink.DmxLinkClient
 import archx.master.dmxlink.OutputLink
+import archx.master.guilink.GuiLinkHandler
 import archx.master.guilink.GuiLinkServer
 import dev.archx.schema.FixtureType
 import dev.archx.schema.Showfile
@@ -22,6 +24,8 @@ private const val GUI_UPDATE_RATE_HZ = 30
  *   GUI <--TCP--> GuiLinkServer --> ShowHost --> GuiBridge --> ValueEngine
  *                                                    |
  *                                               OutputLink --> DmxLinkClient --TCP--> DMX-Submaster
+ *
+ * Wohin der Submaster sendet, geht an der Show vorbei: [OutputControl].
  *
  * Die erste Show kommt von außen. Mit einem [ShowStore] speichert und sichert der [ShowKeeper] sie, mit einem [ShowFolder]
  * kann die GUI andere öffnen und anlegen ([ShowHost]). Der Master liest und schreibt selbst keine Dateien.
@@ -76,19 +80,23 @@ class MasterApp(
 
         try {
 
-            localDmx = DmxLinkClient(port = config.dmxPort, host = config.dmxHost)
-            localHost = ShowHost(show, store, showName, folder, OutputLink { universe, data -> localDmx.sendFrame(universe, data) },
+            lateinit var client: DmxLinkClient
+            val output = OutputControl { client.request(it) }
+            client = DmxLinkClient(port = config.dmxPort, host = config.dmxHost, onMessage = output::onMessage, onConnection = output::onConnection)
+            localDmx = client
+            localHost = ShowHost(show, store, showName, folder, OutputLink { universe, data -> client.sendFrame(universe, data) },
                 tell = { message -> localGui?.send(message) })
 
-            localGui = GuiLinkServer(localHost, config.guiPort).apply { start() }
+            localGui = GuiLinkServer(Commands(localHost, output), config.guiPort).apply { start() }
 
             localHost.publishAll()
             localDmx.start()
 
             val running = localHost
+            val gui = localGui
             localTimers = listOf(
                 repeating("master_fades", FADE_RATE_HZ) { running.tick() },
-                repeating("master_gui_updates", GUI_UPDATE_RATE_HZ) { running.sendUpdates() },
+                repeating("master_gui_updates", GUI_UPDATE_RATE_HZ) { running.sendUpdates(); output.takeUpdate()?.let(gui::send) },
             )
 
             readLibrary?.let { read ->
@@ -156,6 +164,12 @@ class MasterApp(
         runCatching { guiToClose?.close() }
         runCatching { hostToClose?.close() }   // erst wenn keine Befehle mehr kommen
         runCatching { dmxToClose?.close() }
+    }
+
+    /** Alles geht an die Show, nur die DMX-Ausgabe gehört zu keiner. */
+    private class Commands(private val host: ShowHost, private val output: OutputControl) : GuiLinkHandler by host {
+        override fun initialMessages() = host.initialMessages() + output.state()
+        override fun onCommand(command: GuiToMaster) = if (command.hasSetOutput()) output.change(command.setOutput) else host.onCommand(command)
     }
 
     /** Ruft [action] regelmäßig in einem eigenen Daemon-Thread auf. Ein Fehler beendet nur diesen einen Durchlauf. */

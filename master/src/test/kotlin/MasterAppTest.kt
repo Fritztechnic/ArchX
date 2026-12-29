@@ -3,6 +3,8 @@ package archx.master.app
 import archx.dmxlink.DmxLink
 import archx.guilink.proto.GuiToMaster
 import archx.guilink.proto.MasterToGui
+import archx.guilink.proto.OutputSettings
+import archx.guilink.proto.OutputState
 import archx.guilink.proto.SetValue
 import archx.master.dmxlink.FrameCodec
 import org.junit.jupiter.api.AfterEach
@@ -16,6 +18,7 @@ import patchbuilding.ExampleShow
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private fun cmd(patch: Int, attr: String, value: Float): GuiToMaster =
@@ -281,5 +284,36 @@ class MasterAppTest {
         assertEquals(listOf(3), saved.poll(3, java.util.concurrent.TimeUnit.SECONDS)?.cueListsList?.map { it.id })
         val answer = generateSequence { MasterToGui.parseFrom(gui.readFrame()!!) }.first { it.hasShowSaved() }
         assertEquals("", answer.showSaved.error)
+    }
+
+    // ------------------------------------------------------------ Wohin die DMX-Ausgabe geht
+
+    @Test
+    fun theGuiChangesTheOutputThroughTheMaster() {
+        val app = newApp().also { it.start() }
+        val dmx = acceptDmx()
+        val (gui, _) = connectGui(app)
+        fun output(ok: (OutputState) -> Boolean): OutputState {
+            repeat(200) {
+                val message = MasterToGui.parseFrom(gui.readFrame()!!)
+                if (message.hasOutputState() && ok(message.outputState)) return message.outputState
+            }
+            error("kein passender Stand")
+        }
+        assertFalse(output { it.connected }.hasSettings(), "der Submaster hat noch nichts gemeldet")
+
+        val wanted = OutputSettings.newBuilder().setTargetIp("10.0.0.255").build()
+        gui.writeRaw(FrameCodec.encode(GuiToMaster.newBuilder().setSetOutput(wanted).build().toByteArray()))
+        dmx.soTimeout = 3000
+        var asked: DmxLink.DmxFrame
+        do asked = DmxLink.DmxFrame.parseFrom(dmx.readFrame()!!) while (!asked.hasSetOutput())
+        assertEquals("10.0.0.255", asked.setOutput.targetIp)
+
+        val status = DmxLink.OutputStatus.newBuilder().setSettings(asked.setOutput).build()
+        dmx.writeRaw(FrameCodec.encode(status.toByteArray()))
+        assertEquals(wanted, output { it.hasSettings() }.settings)
+
+        dmx.close()
+        assertFalse(output { !it.connected }.hasSettings())
     }
 }
