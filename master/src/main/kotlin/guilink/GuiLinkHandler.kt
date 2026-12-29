@@ -12,6 +12,9 @@ interface GuiLinkHandler {
     /** Wird direkt nach jedem Verbinden gesendet: der komplette aktuelle Stand. */
     fun initialView(): MasterToGui
 
+    /** Was direkt nach dem Verbinden gesendet wird, die Sicht zuerst. */
+    fun initialMessages(): List<MasterToGui> = listOf(initialView())
+
     /** Wird für jeden lesbaren Befehl aufgerufen (Befehle ohne gesetztes oneof kommen nicht an). */
     fun onCommand(command: GuiToMaster)
 }

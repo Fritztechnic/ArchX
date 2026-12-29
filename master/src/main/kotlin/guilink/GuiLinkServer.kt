@@ -21,7 +21,7 @@ import java.net.Socket
  *  - [start] wirft IllegalStateException bei zweitem Start oder nach [close], java.io.IOException wenn
  *    der Port nicht gebunden werden kann. Danach sind [localPort] und [localAddress] gültig.
  *  - Höchstens EINE aktive Verbindung: eine neue ersetzt die alte (die alte wird geschlossen).
- *  - Direkt nach dem Verbinden wird `handler.initialView()` gesendet (ein Rahmen), danach jeder Befehl
+ *  - Direkt nach dem Verbinden wird `handler.initialMessages()` gesendet (die Sicht zuerst), danach jeder Befehl
  *    der GUI an `handler.onCommand` (Reihenfolge bleibt).
  *  - Nicht lesbare Befehle (GuiToMaster.parseFrom wirft) und Befehle ohne gesetztes oneof werden
  *    übersprungen, die Verbindung bleibt offen. Ein Framing-Fehler schließt NUR diese Verbindung.
@@ -171,13 +171,11 @@ class GuiLinkServer(
         try {
 
             val init = try {
-                handler.initialView()
+                handler.initialMessages()
             }catch (_: Throwable){
-                null
+                emptyList()
             }
-            if (init != null) {
-                sendToSocket(socket, init)
-            }
+            for (message in init) sendToSocket(socket, message)
 
             val input = socket.getInputStream()
             while (!isClosed() && active === socket) {

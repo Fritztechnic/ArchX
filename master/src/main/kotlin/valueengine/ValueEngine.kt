@@ -44,6 +44,8 @@ class ValueEngine(val show: Showfile) {
 
 
 
+    fun patch(patchId: Int): PatchEntry? = patchesById[patchId]
+
     /**
      * Sets a source value, clamped to the normalized range 0.0..1.0.
      * Throws IllegalArgumentException when the patch, cell, or channel attribute is invalid or the value is not finite.

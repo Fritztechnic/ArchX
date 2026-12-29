@@ -15,6 +15,7 @@ option java_package = "archx.guilink.proto";
 message GuiToMaster {
   oneof msg {
     SetValue set_value = 1;
+    SetMaster set_master = 2;
   }
 }
 
@@ -27,12 +28,19 @@ message SetValue {
   uint32 cell = 4;        // optional, nur bei Pixel-Fixtures relevant
 }
 
+// Grand Master und Blackout. Nur gesetzte Felder ändern etwas.
+message SetMaster {
+  optional float grand_master = 1;   // 0.0 .. 1.0
+  optional bool blackout = 2;
+}
+
 // ---------------------------------------------------------------- Master -> GUI
 message MasterToGui {
   oneof msg {
     ShowView show_view = 1;          // kompletter Stand, direkt nach dem Verbinden
     ValueChanged value_changed = 2;  // ein Wert hat sich geändert (z. B. durch ein Pult)
     ShowViewPart show_view_part = 3; // Fortsetzung der show_view davor (große Shows)
+    MasterState master_state = 4;    // Grand Master und Blackout, nach dem Verbinden und bei Änderung
   }
 }
 
@@ -64,4 +72,9 @@ message ValueChanged {
   string attribute = 2;
   float value = 3;
   uint32 cell = 4;        // optional, nur bei Pixel-Fixtures relevant
+}
+
+message MasterState {
+  float grand_master = 1;
+  bool blackout = 2;
 }

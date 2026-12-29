@@ -1,7 +1,10 @@
 package archx.master.guilink
 
 import archx.guilink.proto.GuiToMaster
+import archx.guilink.proto.MasterState
 import archx.guilink.proto.MasterToGui
+import archx.guilink.proto.SetMaster
+import archx.guilink.proto.SetValue
 import archx.master.dmxlink.OutputLink
 import dev.archx.master.ValueEngine
 import dev.archx.schema.Attribute
@@ -31,6 +34,7 @@ class BridgeStats(
  *    unbekannte Zelle, Attribut ohne Kanal am Patch (engine wirft IllegalArgumentException), NaN/Unendlich, kein oneof gesetzt.
  *  - Werte werden auf 0..1 begrenzt; die GUI-Werte werden gemerkt (Quelle GUI), damit [initialView]
  *    sie nach jedem Verbinden wieder anzeigt (der Master ist die Wahrheit).
+ *  - SetMaster ändert Grand Master und Blackout und sendet alle Universen neu.
  *  - Andere Quellen in der Engine bleiben erhalten und werden mit HTP/LTP gemischt.
  *  - [publishAll] sendet für jedes Universum mit Ausgabe-Patches genau einen Rahmen, aufsteigend.
  *  - Thread-sicher: Der Zugriff auf Engine und gemerkte Werte läuft unter einem Lock
@@ -66,54 +70,48 @@ class GuiBridge(
         }
     }
 
+    override fun initialMessages(): List<MasterToGui> = synchronized(lock){
+        listOf(initialView(), masterState())
+    }
+
+    private fun masterState(): MasterToGui = MasterToGui.newBuilder()
+        .setMasterState(MasterState.newBuilder().setGrandMaster(engine.grandMaster).setBlackout(engine.blackout))
+        .build()
+
     override fun onCommand(command: GuiToMaster) {
-        if (command.msgCase != GuiToMaster.MsgCase.SET_VALUE){
-            synchronized(lock){
-                stats.commandsRejected++
-            }
-            return
-        }
-
-        val cmd = command.setValue
-        val rawValue = cmd.value
-
-        if(!rawValue.isFinite()){
-            synchronized(lock){stats.commandsRejected++}
-            return
-        }
-
-        val attribute = AttributeNames.attributeFromName(cmd.attribute)
-        if (attribute == null){
-            synchronized(lock){
-                stats.commandsRejected++
-            }
-            return
-        }
-
-        val clampedValue = rawValue.coerceIn(0f, 1f)
-
         synchronized(lock){
-            val patch= engine.show.patchList.find { it.id == cmd.patchId }
-            val hasValidType = patch != null  &&
-                    engine.show.fixtureTypesList.any{it.id == patch.fixtureTypeId}
-
-            if(patch == null || !isOutputPatch(patch) || !hasValidType){
-                stats.commandsRejected++
-                return
+            val applied = when (command.msgCase) {
+                GuiToMaster.MsgCase.SET_VALUE -> setValue(command.setValue)
+                GuiToMaster.MsgCase.SET_MASTER -> setMaster(command.setMaster)
+                else -> false
             }
-
-            try {
-                engine.setValue(GUI_SOURCE_ID, cmd.patchId, attribute, clampedValue, cmd.cell)
-            }catch (e: IllegalArgumentException){
-                stats.commandsRejected++
-                return
-            }
-
-            guiValues[Target(cmd.patchId, cmd.cell, attribute)] = clampedValue
-            stats.commandsApplied++
-
-            // Unter dem Lock senden: sonst könnte ein älterer Rahmen einen neueren überholen.
-            output.sendFrame(linkUniverseOf(patch.universe), engine.frame(patch.universe))
+            if (applied) stats.commandsApplied++ else stats.commandsRejected++
         }
+    }
+
+    private fun setValue(cmd: SetValue): Boolean {
+        if (!cmd.value.isFinite()) return false
+        val attribute = AttributeNames.attributeFromName(cmd.attribute) ?: return false
+        val patch = engine.patch(cmd.patchId) ?: return false
+        if (!isOutputPatch(patch)) return false
+
+        val value = cmd.value.coerceIn(0f, 1f)
+        try {
+            engine.setValue(GUI_SOURCE_ID, patch.id, attribute, value, cmd.cell)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        guiValues[Target(patch.id, cmd.cell, attribute)] = value
+        // Unter dem Lock senden: sonst könnte ein älterer Rahmen einen neueren überholen.
+        output.sendFrame(linkUniverseOf(patch.universe), engine.frame(patch.universe))
+        return true
+    }
+
+    private fun setMaster(cmd: SetMaster): Boolean {
+        if (cmd.hasGrandMaster() && !cmd.grandMaster.isFinite()) return false
+        if (cmd.hasGrandMaster()) engine.grandMaster = cmd.grandMaster
+        if (cmd.hasBlackout()) engine.blackout = cmd.blackout
+        publishAll()
+        return true
     }
 }

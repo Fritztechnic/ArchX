@@ -235,4 +235,31 @@ class GuiBridgeTest {
         assertEquals(2L, b.stats.commandsRejected)
         assertEquals(0, out.frames.size)
     }
+
+    // ------------------------------------------------------------ Grand Master und Blackout
+
+    private fun master(change: archx.guilink.proto.SetMaster.Builder.() -> Unit): GuiToMaster =
+        GuiToMaster.newBuilder().setSetMaster(archx.guilink.proto.SetMaster.newBuilder().apply(change)).build()
+
+    @Test
+    fun theGrandMasterReachesEveryUniverse() {
+        val b = bridge()
+        b.onCommand(cmd(1, "Dimmer", 1f))
+        out.frames.clear()
+        b.onCommand(master { grandMaster = 0.4f })
+        assertEquals(listOf(0, 1), out.frames.map { it.first })
+        assertEquals(102, byteAt(out.frames[0].second, 0))
+    }
+
+    @Test
+    fun onlyTheGivenMasterFieldChangesAndANewGuiSeesBoth() {
+        val b = bridge()
+        b.onCommand(master { grandMaster = 0.5f })
+        b.onCommand(master { blackout = true })
+        val state = b.initialMessages().single { it.hasMasterState() }.masterState
+        near(0.5f, state.grandMaster)
+        assertTrue(state.blackout)
+        b.onCommand(master { grandMaster = Float.NaN })
+        assertEquals(1L, b.stats.commandsRejected)
+    }
 }
