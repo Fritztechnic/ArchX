@@ -73,7 +73,8 @@ object GuiProto {
                 )
             }
 
-            MasterToGui.MsgCase.MSG_NOT_SET, null -> null
+            // Nachrichten eines neueren Masters kennt die GUI (noch) nicht.
+            else -> null
         }
     }
 }
