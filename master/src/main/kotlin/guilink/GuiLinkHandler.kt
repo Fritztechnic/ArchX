@@ -6,7 +6,7 @@ import archx.guilink.proto.MasterToGui
 /**
  * Hilfe (fertig): Schnittstelle zwischen [GuiLinkServer] (Sockets) und der Logik ([GuiBridge]).
  * Dadurch lässt sich der Server ohne Master testen und die Logik ohne Sockets.
- * Beide Methoden werden aus dem Netzwerk-Thread des Servers aufgerufen.
+ * Alle Methoden werden aus dem Netzwerk-Thread des Servers aufgerufen.
  */
 interface GuiLinkHandler {
     /** Wird direkt nach jedem Verbinden gesendet: der komplette aktuelle Stand. */
@@ -17,4 +17,7 @@ interface GuiLinkHandler {
 
     /** Wird für jeden lesbaren Befehl aufgerufen (Befehle ohne gesetztes oneof kommen nicht an). */
     fun onCommand(command: GuiToMaster)
+
+    /** Die GUI ist weg, und keine neue hat sie ersetzt. */
+    fun onDisconnected() {}
 }

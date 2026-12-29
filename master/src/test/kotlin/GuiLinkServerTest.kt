@@ -340,13 +340,18 @@ class GuiLinkServerTest {
     }
 
     @Test
-    fun aMessageThatFitsNoFrameIsRefusedAndTheConnectionStaysOpen() {
+    fun aMessageThatFitsNoFrameArrivesInFragments() {
         val server = startedServer()
         val client = connect(server)
         val huge = MasterToGui.newBuilder().setValueChanged(
             archx.guilink.proto.ValueChanged.newBuilder().setAttribute("x".repeat(FrameCodec.MAX_PAYLOAD_SIZE)),
         ).build()
-        assertFalse(server.send(huge))
-        assertFalse(client.waitForClose(200))
+        assertTrue(server.send(huge))
+        var data = com.google.protobuf.ByteString.EMPTY
+        do {
+            val part = MasterToGui.parseFrom(client.readFrame()!!).fragment
+            data = data.concat(part.data)
+        } while (!part.last)
+        assertEquals(huge, MasterToGui.parseFrom(data))
     }
 }

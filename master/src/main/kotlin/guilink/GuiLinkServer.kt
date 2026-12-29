@@ -1,10 +1,8 @@
 package archx.master.guilink
 
-import archx.guilink.proto.GuiToMaster
 import archx.guilink.proto.MasterToGui
 import archx.master.dmxlink.FrameCodec
 import archx.master.dmxlink.FrameDecoder
-import com.google.protobuf.InvalidProtocolBufferException
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -28,7 +26,8 @@ import java.net.Socket
  *  - Wirft der Handler, wird das abgefangen: die Verbindung bleibt offen.
  *  - Ein angefangener Rahmen einer abgebrochenen Verbindung wird verworfen (neuer FrameDecoder je Verbindung).
  *  - [send] schickt eine Nachricht an die aktive Verbindung; false, wenn keine besteht oder das Schreiben
- *    fehlschlägt. Eine zu große ShowView geht in mehreren Rahmen raus ([splitForLink]). Schreiben nie gleichzeitig aus zwei Threads (Rahmen dürfen sich nicht vermischen).
+ *    fehlschlägt. Eine zu große ShowView geht in mehreren Rahmen raus
+ *    ([splitForLink]), alles andere Große in Stücken ([payloadsOf], zurück mit [CommandReader]). Schreiben nie gleichzeitig aus zwei Threads (Rahmen dürfen sich nicht vermischen).
  *  - [close] ist idempotent, kehrt zügig zurück (< 1 s, auch bei blockierten Reads/accept) und schließt alles.
  */
 class GuiLinkServer(
@@ -166,6 +165,7 @@ class GuiLinkServer(
     private fun readLoop(socket: Socket) {
         // Nie unter einem Lock lesen oder den Handler aufrufen.
         val decoder = FrameDecoder()
+        val commands = CommandReader()
         val buffer = ByteArray(4096)
 
         try {
@@ -185,15 +185,7 @@ class GuiLinkServer(
                 val payloads = decoder.feed(buffer, 0, bytesRead)
 
                 for (payload in payloads) {
-                    val proto = try {
-                        GuiToMaster.parseFrom(payload)
-                    }catch (_: InvalidProtocolBufferException){
-                        continue
-                    }
-
-                    if (proto.msgCase == GuiToMaster.MsgCase.MSG_NOT_SET){
-                      continue
-                    }
+                    val proto = commands.read(payload) ?: continue
 
                     try {
                         handler.onCommand(proto)
@@ -207,20 +199,19 @@ class GuiLinkServer(
         }catch (_: IOException){
 
         }finally {
-            synchronized(lock){
-                if (active === socket){
-                    active = null
-                }
+            val gone = synchronized(lock){
+                (active === socket).also { if (it) active = null }
             }
             runCatching { socket.close() }
+            if (gone) runCatching { handler.onDisconnected() }
         }
     }
 
     private fun sendToSocket(target: Socket, message: MasterToGui): Boolean {
         val frames = try {
-            splitForLink(message).map { FrameCodec.encode(it.toByteArray()) }
+            splitForLink(message).flatMap(::payloadsOf).map(FrameCodec::encode)
         } catch (_: IllegalArgumentException) {
-            return false   // passt in keinen Rahmen
+            return false   // unvernünftig groß
         }
         return try {
             synchronized(writeLock) {
