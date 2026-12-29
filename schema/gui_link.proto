@@ -31,6 +31,8 @@ message GuiToMaster {
     SetConsoleData set_console_data = 15;
     SetPatch set_patch = 16;
     Fragment fragment = 17;
+    ShowRequest show_request = 18;
+    ListShows list_shows = 19;
   }
 }
 
@@ -172,6 +174,22 @@ message ClearValues {}
 // Speichert die Show in ihre Datei. Die Antwort ist ShowSaved.
 message SaveShow {}
 
+// Fragt nach den Shows im Ordner des Masters. Die Antwort ist ShowList.
+message ListShows {}
+
+// Wechselt die Show. Die Antwort ist ShowOpened; nach OPEN und NEW folgt darauf der ganze Stand wie nach dem Verbinden.
+// Gelingt etwas nicht, bleibt die bisherige Show unverändert offen.
+message ShowRequest {
+  enum Action {
+    OPEN = 0;
+    NEW = 1;       // leere Show
+    SAVE_AS = 2;   // die laufende Show unter neuem Namen weiterführen, die alte Datei bleibt
+  }
+  Action action = 1;
+  string name = 2;      // ohne Ordner und Endung
+  bool save_first = 3;  // die bisherige Show vorher in ihre Datei speichern
+}
+
 // Der ganze Patch, ersetzt den bisherigen. Die Antwort ist PatchResult, bei Erfolg kommt davor eine neue ShowView.
 message SetPatch {
   repeated PatchData patch = 1;
@@ -202,6 +220,8 @@ message MasterToGui {
     Session session = 7;             // alles, was die GUI zum Weiterarbeiten braucht, nach dem Verbinden
     PatchResult patch_result = 8;    // Ergebnis von SetPatch
     Fragment fragment = 9;
+    ShowList show_list = 10;         // Antwort auf ListShows
+    ShowOpened show_opened = 11;     // Ergebnis von ShowRequest
   }
 }
 
@@ -301,6 +321,19 @@ message CueInfo {
   uint32 fade_ms = 3;
   uint32 delay_ms = 4;
   optional uint32 follow_ms = 5;
+}
+
+message ShowList {
+  bool available = 1;         // false: der Master kennt keinen Ordner für Shows
+  repeated string names = 2;
+  string current = 3;
+  bool unsaved = 4;           // die laufende Show hat Änderungen, die in keiner Showdatei stehen
+}
+
+message ShowOpened {
+  string error = 1;           // leer = gelungen
+  string name = 2;            // die Show, die jetzt offen ist
+  ShowRequest.Action action = 3;
 }
 
 message ShowSaved {
