@@ -261,4 +261,24 @@ class MasterAppTest {
         val seen = generateSequence { MasterToGui.parseFrom(gui.readFrame()!!) }
         assertTrue(seen.first { it.hasValueChanged() && it.valueChanged.value == 1f }.valueChanged.attribute == "Dimmer")
     }
+
+    // ------------------------------------------------------------ Speichern
+
+    @Test
+    fun theGuiSavesTheShowWithItsNewCues() {
+        val saved = java.util.concurrent.LinkedBlockingQueue<dev.archx.schema.Showfile>()
+        val store = object : ShowStore {
+            override fun load() = ExampleShow().exampleShow()
+            override fun save(show: dev.archx.schema.Showfile) { saved += show }
+            override fun backUp(show: dev.archx.schema.Showfile) = Unit
+        }
+        val app = track(MasterApp(MasterConfig(guiPort = 0, dmxPort = dmxServer.localPort), store.load(), store)).also { it.start() }
+        val (gui, _) = connectGui(app)
+        gui.writeRaw(FrameCodec.encode(cmd(1, "Red", 1f).toByteArray()))
+        send(gui) { recordCueBuilder.setCueListId(3) }
+        send(gui) { saveShowBuilder }
+        assertEquals(listOf(3), saved.poll(3, java.util.concurrent.TimeUnit.SECONDS)?.cueListsList?.map { it.id })
+        val answer = generateSequence { MasterToGui.parseFrom(gui.readFrame()!!) }.first { it.hasShowSaved() }
+        assertEquals("", answer.showSaved.error)
+    }
 }

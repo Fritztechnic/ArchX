@@ -10,6 +10,12 @@ data class MasterConfig(
     val dmxHost: String = "127.0.0.1",
     /** TCP-Port des DMX-Submasters. */
     val dmxPort: Int = DEFAULT_DMX_PORT,
+    /** Die .archx-Datei der Show; null = eingebaute Beispielshow, die nicht gespeichert wird. */
+    val showFile: String? = null,
+    /** Ordner für automatische Sicherungen; null = keine. */
+    val autosaveDir: String? = null,
+    /** Programm, das .archx-Dateien liest und schreibt. */
+    val interpreter: String = "archx-interpreter",
 ) {
     /** Ergebnis von [parse]. */
     sealed interface Args {
@@ -24,10 +30,13 @@ data class MasterConfig(
         /** Hilfe (fertig): Text für --help und für Fehlermeldungen. */
         fun usage(): String = """
             Aufruf: master [Optionen]
-              --gui-port N    TCP-Port für die GUI, 0..65535        (Vorgabe ${GuiLinkServer.DEFAULT_GUI_PORT}, nur 127.0.0.1)
-              --dmx-host H    Rechner des DMX-Submasters            (Vorgabe 127.0.0.1)
-              --dmx-port N    TCP-Port des DMX-Submasters, 1..65535 (Vorgabe $DEFAULT_DMX_PORT)
-              --help, -h      diese Hilfe
+              --gui-port N      TCP-Port für die GUI, 0..65535        (Vorgabe ${GuiLinkServer.DEFAULT_GUI_PORT}, nur 127.0.0.1)
+              --dmx-host H      Rechner des DMX-Submasters            (Vorgabe 127.0.0.1)
+              --dmx-port N      TCP-Port des DMX-Submasters, 1..65535 (Vorgabe $DEFAULT_DMX_PORT)
+              --show DATEI      Show laden und dorthin speichern      (Vorgabe: eingebaute Beispielshow)
+              --autosave-dir O  Ordner für Sicherungen, nur mit --show (Vorgabe: keine Sicherungen)
+              --interpreter P   Programm für .archx-Dateien           (Vorgabe archx-interpreter im Suchpfad)
+              --help, -h        diese Hilfe
         """.trimIndent()
 
         /**
@@ -77,8 +86,21 @@ data class MasterConfig(
                         config = config.copy(dmxHost = host)
                         i += 2
                     }
+                    "--show", "--autosave-dir", "--interpreter" -> {
+                        val value = args.getOrNull(i + 1) ?: return Args.Invalid("$option: Wert fehlt")
+                        if (value.isBlank()) return Args.Invalid("$option: darf nicht leer sein")
+                        config = when (option) {
+                            "--show" -> config.copy(showFile = value)
+                            "--autosave-dir" -> config.copy(autosaveDir = value)
+                            else -> config.copy(interpreter = value)
+                        }
+                        i += 2
+                    }
                     else -> return Args.Invalid("Unbekanntes Argument: $option")
                 }
+            }
+            if (config.autosaveDir != null && config.showFile == null) {
+                return Args.Invalid("--autosave-dir: nur zusammen mit --show")
             }
             return Args.Run(config)
         }

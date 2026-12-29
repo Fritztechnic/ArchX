@@ -105,4 +105,15 @@ class MasterConfigTest {
         assertInvalid("'70000'", "--gui-port", "70000")
         assertInvalid("'0'", "--dmx-port", "0")
     }
+
+    @Test
+    fun showOptionsAreApplied() {
+        val c = config("--show", "tour.archx", "--autosave-dir", "backups", "--interpreter", "/opt/archx/interpreter")
+        assertEquals(listOf("tour.archx", "backups", "/opt/archx/interpreter"), listOf(c.showFile, c.autosaveDir, c.interpreter))
+        for (opt in listOf("--show", "--autosave-dir", "--interpreter")) {
+            assertInvalid(opt, opt)
+            assertInvalid(opt, opt, " ")
+        }
+        assertInvalid("--autosave-dir", "--autosave-dir", "backups")
+    }
 }

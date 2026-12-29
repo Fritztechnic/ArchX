@@ -20,6 +20,7 @@ message GuiToMaster {
     RecordCue record_cue = 4;
     DeleteCue delete_cue = 5;
     ClearValues clear_values = 6;
+    SaveShow save_show = 7;
   }
 }
 
@@ -69,6 +70,9 @@ message DeleteCue {
 // Die GUI lässt alle ihre Werte los (Programmer leeren).
 message ClearValues {}
 
+// Speichert die Show in ihre Datei. Die Antwort ist ShowSaved.
+message SaveShow {}
+
 // ---------------------------------------------------------------- Master -> GUI
 message MasterToGui {
   oneof msg {
@@ -77,6 +81,7 @@ message MasterToGui {
     ShowViewPart show_view_part = 3; // Fortsetzung der show_view davor (große Shows)
     MasterState master_state = 4;    // Grand Master und Blackout, nach dem Verbinden und bei Änderung
     PlaybackState playback_state = 5; // Stand einer Cueliste, nach dem Verbinden und bei Änderung
+    ShowSaved show_saved = 6;        // Ergebnis von SaveShow
   }
 }
 
@@ -138,4 +143,8 @@ message CueInfo {
   uint32 fade_ms = 3;
   uint32 delay_ms = 4;
   optional uint32 follow_ms = 5;
+}
+
+message ShowSaved {
+  string error = 1;   // leer = gespeichert
 }

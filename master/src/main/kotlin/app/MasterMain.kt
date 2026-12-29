@@ -1,10 +1,11 @@
 package archx.master.app
 
 import patchbuilding.ExampleShow
+import java.nio.file.Path
 import kotlin.system.exitProcess
 
 /**
- * Programm "master" (Phase 2): startet den Master mit der eingebauten Beispielshow.
+ * Programm "master": startet den Master mit der Show aus --show oder mit der eingebauten Beispielshow.
  *
  * Alle Threads darunter sind Daemon-Threads, deshalb wartet der Haupt-Thread bis Strg+C.
  */
@@ -23,20 +24,20 @@ fun main(args: Array<String>) {
         is MasterConfig.Args.Run -> args.config
     }
 
-    val show = ExampleShow().exampleShow()
-    val app = MasterApp(config, show)
+    val store = config.showFile?.let { file ->
+        InterpreterShowStore(listOf(config.interpreter), Path.of(file), config.autosaveDir?.let(Path::of))
+    }
 
-    try {
-        app.start()
+    val app = try {
+        val show = store?.load() ?: ExampleShow().exampleShow()
+        MasterApp(config, show, store).apply { start() }
     }catch(e: Exception) {
         System.err.println("Start fehlgeschlagen: ${e.message ?: e}")
         exitProcess(1)
     }
 
-  Runtime.getRuntime().addShutdownHook(Thread {app.close()})
+    Runtime.getRuntime().addShutdownHook(Thread { app.close() })
 
     println("master läuft: GUI 127.0.0.1:${app.guiPort}, DMX ${config.dmxHost}:${config.dmxPort}")
     Thread.currentThread().join()
-
-
 }

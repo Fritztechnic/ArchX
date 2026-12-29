@@ -1,5 +1,7 @@
 package archx.master.app
 
+import archx.guilink.proto.MasterToGui
+import archx.guilink.proto.ShowSaved
 import archx.master.dmxlink.DmxLinkClient
 import archx.master.dmxlink.OutputLink
 import archx.master.guilink.GuiBridge
@@ -23,8 +25,8 @@ private const val GUI_UPDATE_RATE_HZ = 20
  *                                       |
  *                                  OutputLink --> DmxLinkClient --TCP--> DMX-Submaster
  *
- * Die Show kommt von außen (Phase 2: eingebaute Beispielshow; Phase 8: der Savefile-Interpreter in Rust
- * lädt/speichert Showfiles, der Master liest selbst keine Dateien).
+ * Die Show kommt von außen. Mit einem [ShowStore] speichert und sichert der [ShowKeeper] sie; der Master liest und
+ * schreibt selbst keine Dateien.
  *
  * Regeln (MasterAppTest):
  *  - [start] richtet alles in dieser Reihenfolge ein und lässt bei einem Fehler NICHTS laufen:
@@ -40,12 +42,14 @@ private const val GUI_UPDATE_RATE_HZ = 20
 class MasterApp(
     private val config: MasterConfig,
     private val show: Showfile,
+    private val store: ShowStore? = null,
 ) : AutoCloseable {
 
     private var engine: ValueEngine? = null
     private var dmxClient: DmxLinkClient? = null
     private var bridge: GuiBridge? = null
     private var guiServer: GuiLinkServer? = null
+    @Volatile private var showKeeper: ShowKeeper? = null   // nur mit ShowStore
     private var timers: List<ScheduledExecutorService> = emptyList()
     private val lock = Any()
 
@@ -73,7 +77,8 @@ class MasterApp(
             val localEngine = ValueEngine(show).apply { load() }
 
             localDmx = DmxLinkClient(port = config.dmxPort, host = config.dmxHost)
-            val localBridge = GuiBridge(localEngine, OutputLink { universe, data -> localDmx.sendFrame(universe, data) })
+            val localBridge = GuiBridge(localEngine, OutputLink { universe, data -> localDmx.sendFrame(universe, data) },
+                requestSave = { showKeeper?.requestSave() ?: false })
 
             localGui = GuiLinkServer(localBridge, config.guiPort).apply { start() }
 
@@ -86,6 +91,10 @@ class MasterApp(
                 repeating("master_gui_updates", GUI_UPDATE_RATE_HZ) { localBridge.takeUpdates().forEach(gui::send) },
             )
 
+            val keeper = store?.let {
+                ShowKeeper(it, show = localBridge::currentShow, revision = { localBridge.showRevision }, onSaved = { error -> gui.send(showSaved(error)) })
+            }
+
             val cleanUp = synchronized(lock){
                 if (closed){
                     true
@@ -96,11 +105,13 @@ class MasterApp(
                     dmxClient = localDmx
                     guiServer = localGui
                     timers = localTimers
+                    showKeeper = keeper
                     false
                 }
             }
 
             if (cleanUp){
+                keeper?.close()
                 localTimers.forEach { it.shutdownNow() }
                 runCatching { localGui?.close() }
                 runCatching { localDmx?.close() }
@@ -141,8 +152,12 @@ class MasterApp(
 
         timersToStop.forEach { it.shutdownNow() }
         runCatching { guiToClose?.close() }
+        runCatching { showKeeper?.close() }   // erst wenn keine Befehle mehr kommen
         runCatching { dmxToClose?.close() }
     }
+
+    private fun showSaved(error: String?): MasterToGui =
+        MasterToGui.newBuilder().setShowSaved(ShowSaved.newBuilder().setError(error.orEmpty())).build()
 
     /** Ruft [action] regelmäßig in einem eigenen Daemon-Thread auf. Ein Fehler beendet nur diesen einen Durchlauf. */
     private fun repeating(name: String, rateHz: Int, action: () -> Unit): ScheduledExecutorService {

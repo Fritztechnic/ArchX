@@ -60,6 +60,7 @@ class GuiBridge(
     private val engine: ValueEngine,
     private val output: OutputLink,
     private val clock: () -> Long = System::nanoTime,
+    private val requestSave: () -> Boolean = { false },
 ) : GuiLinkHandler {
     val stats = BridgeStats()
     private val guiValues = mutableMapOf<Target, Float>()
@@ -71,7 +72,7 @@ class GuiBridge(
     private val changedLists = sortedSetOf<Int>()
 
     /** Zählt jede Änderung am Inhalt der Show (nicht an Reglern). Damit erkennt man, ob gespeichert werden muss. */
-    var showRevision = 0L
+    @Volatile var showRevision = 0L
         private set
 
     /** Zelle 0 = die gemeinsamen Kanäle des Fixtures. */
@@ -172,6 +173,7 @@ class GuiBridge(
                 GuiToMaster.MsgCase.RECORD_CUE -> recordCue(command.recordCue)
                 GuiToMaster.MsgCase.DELETE_CUE -> deleteCue(command.deleteCue)
                 GuiToMaster.MsgCase.CLEAR_VALUES -> clearValues()
+                GuiToMaster.MsgCase.SAVE_SHOW -> requestSave()
                 else -> false
             }
             if (applied) stats.commandsApplied++ else stats.commandsRejected++
