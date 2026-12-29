@@ -13,6 +13,8 @@ message Showfile {
   repeated PatchEntry patch = 3;            // Fixtures assigned to DMX universes and addresses.
   uint32 next_patch_id = 4;                 // Next internal patch ID to allocate.
   repeated CueList cue_lists = 5;           // Recorded looks, played back in order.
+  uint32 bpm = 6;                           // Tempo of all effects; zero means the default of 120.
+  bytes console_data = 7;                   // Groups, presets, and layout of the GUI. Only the GUI reads this.
 }
 
 // One fixture instance assigned to the stage.
@@ -119,6 +121,9 @@ message CueList {
   uint32 id = 1;            // Unique within the show, starting at one.
   string name = 2;
   repeated Cue cues = 3;    // Ascending by number.
+  bool loop = 4;            // The first cue follows the last one.
+  uint32 slot = 5;          // Place in the playback bar, starting at one; zero means the ID is the place.
+  uint32 color = 6;         // Marker chosen by the user; zero means none.
 }
 
 message Cue {
@@ -129,6 +134,7 @@ message Cue {
   CueTrigger trigger = 5;
   uint32 follow_ms = 6;     // Only for CUE_TRIGGER_FOLLOW: pause after the cue before has finished.
   repeated CueValue values = 7;
+  uint32 id = 8;            // Stays the same when the number changes; zero means unset.
 }
 
 // What starts a cue.
@@ -142,4 +148,24 @@ message CueValue {
   uint32 cell = 2;          // SubFixtureDef.index, or zero for the shared channels.
   Attribute attribute = 3;
   float value = 4;          // 0.0..1.0
+  Effect effect = 5;        // Movement around the value; unset means it stands still.
+  string source = 6;        // Preset the value came from, in the words of the GUI; empty means none.
+}
+
+// A periodic movement around a value, timed by the tempo of the show.
+message Effect {
+  Waveform waveform = 1;
+  float size = 2;           // From the lowest to the highest point, 0.0..1.0.
+  float beats = 3;          // Length of one cycle; greater than zero.
+  float phase = 4;          // Shift in cycles.
+}
+
+enum Waveform {
+  WAVEFORM_SINE = 0;
+  WAVEFORM_TRIANGLE = 1;
+  WAVEFORM_UP = 2;
+  WAVEFORM_DOWN = 3;
+  WAVEFORM_SQUARE = 4;
+  WAVEFORM_PULSE = 5;       // On for a fifth of the cycle.
+  WAVEFORM_RANDOM = 6;      // A new level for each cycle.
 }

@@ -21,6 +21,16 @@ message GuiToMaster {
     DeleteCue delete_cue = 5;
     ClearValues clear_values = 6;
     SaveShow save_show = 7;
+    ReleaseValue release_value = 8;
+    SetGroupMasters set_group_masters = 9;
+    Highlight highlight = 10;
+    CueListData put_cue_list = 11;
+    DeleteCueList delete_cue_list = 12;
+    SetListLevel set_list_level = 13;
+    SetTempo set_tempo = 14;
+    SetConsoleData set_console_data = 15;
+    SetPatch set_patch = 16;
+    Fragment fragment = 17;
   }
 }
 
@@ -31,6 +41,62 @@ message SetValue {
   string attribute = 2;   // z. B. "Rot", "Dimmer"
   float value = 3;
   uint32 cell = 4;        // optional, nur bei Pixel-Fixtures relevant
+  bool override = 5;      // der Wert gilt vor allen Cuelisten, auch wenn er niedriger ist (Programmer)
+  Effect effect = 6;      // Bewegung um den Wert
+  string source = 7;      // Preset, aus dem der Wert stammt; der Master merkt es sich nur
+}
+
+// Ein Regler der GUI wird losgelassen. Was dann gilt, kommt als ValueChanged zurück.
+message ReleaseValue {
+  uint32 patch_id = 1;
+  string attribute = 2;
+  uint32 cell = 3;
+}
+
+// Wie Effect in showfile.proto. wave: 0 Sinus, 1 Dreieck, 2 Anstieg, 3 Abfall, 4 An/Aus, 5 Puls, 6 Zufall.
+message Effect {
+  uint32 wave = 1;
+  float size = 2;
+  float beats = 3;
+  float phase = 4;
+}
+
+// Ein ganzes Fixture (cell 0) oder eine seiner Zellen.
+message TargetRef {
+  uint32 patch_id = 1;
+  uint32 cell = 2;
+}
+
+// Alle Gruppen-Master auf einmal, ersetzt den Stand davor. Mehrere auf einem Fixture multiplizieren sich.
+message SetGroupMasters {
+  repeated GroupMaster groups = 1;
+}
+
+message GroupMaster {
+  string name = 1;
+  float level = 2;                 // 0.0 .. 1.0
+  bool flash = 3;                  // volles Licht, solange gedrückt; endet auch mit der Verbindung
+  repeated TargetRef targets = 4;
+}
+
+// Zeigt genau diese Fixtures hell und weiß, eine leere Liste schaltet aus. Endet auch mit der Verbindung.
+message Highlight {
+  repeated TargetRef targets = 1;
+}
+
+message SetTempo {
+  uint32 bpm = 1;                  // 20 .. 300
+}
+
+// Was nur die GUI versteht (Gruppen, Presets, Bühnenplan ...). Der Master speichert es mit der Show.
+message SetConsoleData {
+  bytes data = 1;
+}
+
+// Nachrichten über 65 536 Bytes gehen in Stücken. Aneinandergehängt ergeben sie wieder eine ganze Nachricht.
+message Fragment {
+  bytes data = 1;
+  bool last = 2;
 }
 
 // Grand Master und Blackout. Nur gesetzte Felder ändern etwas.
@@ -46,10 +112,43 @@ message PlaybackCommand {
     BACK = 1;      // Cue davor
     GOTO = 2;      // springt zu cue_number
     RELEASE = 3;   // gibt alle Werte frei, die Liste beginnt wieder oben
+    PAUSE = 4;     // hält den Übergang an; GO oder RESUME lässt ihn weiterlaufen
+    RESUME = 5;
   }
   uint32 cue_list_id = 1;
   Action action = 2;
   uint32 cue_number = 3;
+  uint32 fade_ms = 4;   // nur RELEASE: so lange blendet die Liste aus
+}
+
+// Pegel einer Cueliste, skaliert ihre Dimmer.
+message SetListLevel {
+  uint32 cue_list_id = 1;
+  float level = 2;
+}
+
+// Eine ganze Cueliste. An den Master geschickt ersetzt sie die mit derselben Id oder kommt neu dazu.
+message CueListData {
+  uint32 id = 1;
+  string name = 2;
+  repeated CueData cues = 3;    // aufsteigend nach Nummer
+  bool loop = 4;
+  uint32 slot = 5;
+  uint32 color = 6;
+}
+
+message CueData {
+  uint32 id = 1;                  // bleibt gleich, wenn sich die Nummer ändert
+  uint32 number = 2;
+  string name = 3;
+  uint32 fade_ms = 4;
+  uint32 delay_ms = 5;
+  optional uint32 follow_ms = 6;
+  repeated SetValue values = 7;   // override bleibt ungenutzt
+}
+
+message DeleteCueList {
+  uint32 cue_list_id = 1;
 }
 
 // Speichert alle Werte, die die GUI gerade hält. Eine vorhandene Nummer wird ersetzt, eine fehlende Liste angelegt.
@@ -73,6 +172,24 @@ message ClearValues {}
 // Speichert die Show in ihre Datei. Die Antwort ist ShowSaved.
 message SaveShow {}
 
+// Der ganze Patch, ersetzt den bisherigen. Die Antwort ist PatchResult, bei Erfolg kommt davor eine neue ShowView.
+message SetPatch {
+  repeated PatchData patch = 1;
+}
+
+// Ein Fixture im Patch. universe und address 0 = nicht gepatcht.
+message PatchData {
+  uint32 id = 1;
+  uint32 number = 2;
+  string name = 3;
+  uint32 type_id = 4;
+  uint32 universe = 5;
+  uint32 address = 6;
+  bool virtual_dimmer = 7;
+  bool invert_pan = 8;
+  bool invert_tilt = 9;
+}
+
 // ---------------------------------------------------------------- Master -> GUI
 message MasterToGui {
   oneof msg {
@@ -82,6 +199,9 @@ message MasterToGui {
     MasterState master_state = 4;    // Grand Master und Blackout, nach dem Verbinden und bei Änderung
     PlaybackState playback_state = 5; // Stand einer Cueliste, nach dem Verbinden und bei Änderung
     ShowSaved show_saved = 6;        // Ergebnis von SaveShow
+    Session session = 7;             // alles, was die GUI zum Weiterarbeiten braucht, nach dem Verbinden
+    PatchResult patch_result = 8;    // Ergebnis von SetPatch
+    Fragment fragment = 9;
   }
 }
 
@@ -102,6 +222,7 @@ message FixtureView {
   uint32 address = 4;
   repeated AttributeView attributes = 5;
   repeated CellView cells = 6;   // nur bei Pixel-Fixtures
+  uint32 channel_count = 7;      // belegte DMX-Kanäle
 }
 
 // Eine einzeln steuerbare Zelle; index gehört in das cell-Feld der Befehle.
@@ -126,6 +247,37 @@ message ValueChanged {
 message MasterState {
   float grand_master = 1;
   bool blackout = 2;
+  repeated GroupMaster groups = 3;
+  uint32 bpm = 4;
+}
+
+message Session {
+  string show_name = 1;
+  bool can_save = 2;                  // false: der Master läuft ohne Showdatei
+  bytes console_data = 3;
+  repeated CueListData cue_lists = 4;
+  repeated SetValue programmer = 5;   // Werte, die der Master noch für die GUI hält
+  PatchView patch = 6;
+}
+
+message PatchView {
+  repeated PatchData patch = 1;
+  repeated FixtureTypeView types = 2; // aus der Show und aus der eingebauten Bibliothek
+  uint32 next_id = 3;                 // erste freie Id, vergebene werden nie wiederverwendet
+}
+
+message FixtureTypeView {
+  uint32 id = 1;
+  string manufacturer = 2;
+  string name = 3;
+  string mode = 4;
+  uint32 channel_count = 5;
+  repeated string attributes = 6;
+}
+
+message PatchResult {
+  string error = 1;     // leer = übernommen
+  PatchView patch = 2;  // der Patch, der jetzt gilt
 }
 
 message PlaybackState {
@@ -135,6 +287,12 @@ message PlaybackState {
   uint32 current = 4;   // Nummer des aktiven Cues, 0 = die Liste läuft nicht
   uint32 next = 5;      // Nummer des nächsten Cues, 0 = keiner mehr
   bool running = 6;     // ein Übergang läuft gerade
+  uint32 elapsed_ms = 7;  // so lange läuft der Übergang schon, Delay eingerechnet
+  uint32 delay_ms = 8;
+  uint32 fade_ms = 9;
+  bool paused = 10;
+  float level = 11;
+  bool releasing = 12;    // die Liste blendet aus
 }
 
 message CueInfo {
