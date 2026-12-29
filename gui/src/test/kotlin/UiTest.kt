@@ -24,6 +24,7 @@ import archx.gui.panel.ControlHub
 import archx.gui.panel.CueStore
 import archx.gui.panel.MacroStore
 import archx.gui.ui.DemoShow
+import archx.gui.ui.Settings
 import archx.gui.ui.Workspace
 import archx.gui.ui.WorkspaceStore
 import archx.gui.ui.modules.Modules
@@ -92,13 +93,15 @@ abstract class UiTest {
 
     protected var control = ControlHub()
 
-    protected fun scene(view: Int = 0, showDir: File? = null, macros: MacroStore = MacroStore(), test: ImageComposeScene.() -> Unit) {
+    protected var settings = Settings()
+
+    protected fun scene(view: Int = 0, showDir: File? = null, macros: MacroStore = MacroStore(), width: Int = 1440, height: Int = 900, test: ImageComposeScene.() -> Unit) {
         val store = WorkspaceStore(null, Modules.all.map { it.id }.toSet(), "fixtures")
-        val scene = ImageComposeScene(1440, 900, Density(1f)) {
+        val scene = ImageComposeScene(width, height, Density(1f)) {
             var version by remember { mutableIntStateOf(0) }
             val d = remember { DemoShow.create { version++ }.also { demo = it } }
             Workspace(d.model, version, store, d.patch, masterFile = null, startView = view, groups = remember { DemoShow.groups(d.model) },
-                cues = cues, showDir = showDir, macros = macros, control = control, drive = frames)
+                cues = cues, showDir = showDir, macros = macros, control = control, settings = settings, drive = frames)
         }
         try { scene.frame(35); scene.test() } finally { scene.close() }
     }

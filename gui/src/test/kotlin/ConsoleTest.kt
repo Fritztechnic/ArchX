@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -31,8 +33,8 @@ class ConsoleTest : UiTest() {
         assertEquals(0.5f, value(1), "Klick auf den Griff darf den Wert nicht ändern")
         type("37"); key(Key.Enter)
         assertEquals(0.37f, value(1))
-        key(Key.F10); frame(10)
-        assertTrue(has("DMX-Belegung"), "F5 öffnet den Patch nicht")
+        key(Key.F4); frame(10)
+        assertTrue(nodes().any { label(it) == "Programmer" && it.config.getOrNull(SemanticsProperties.Selected) == true }, "F4 öffnet den Programmer nicht")
     }
 
     @Test fun grabbedCapMovesWithoutJump() = faderScene { cap, travel ->
@@ -163,7 +165,8 @@ class ConsoleTest : UiTest() {
         assertEquals(listOf(0, 25), dimmers(4, 5))
     }
 
-    @Test fun patchTableEditsAddsAndUndoes() = scene(9) {
+    @Test fun patchTableEditsAddsAndUndoes() = scene {
+        click("Menü"); click("Patch"); frame(10)
         val name = at("LED Par 1")
         click(name); type("Front"); key(Key.Enter)
         assertEquals("Front", demo.model.fixtures.first { it.patchId == 5 }.name)

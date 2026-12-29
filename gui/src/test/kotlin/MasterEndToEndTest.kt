@@ -317,6 +317,12 @@ class MasterEndToEndTest : UiTest() {
             fun settle(ms: Int = 600) = repeat(ms / 50) { Thread.sleep(50); scene.wait(50) }
             settle(1500)
             assertTrue(desk.known && findTypes(desk.patch.types, "beam").isNotEmpty())
+            // nach dem Speichern sagt die offene Seite von selbst, dass alles gesichert ist
+            desk.patch.rename(listOf(model.fixtures.first().patchId), "Vorne"); settle()
+            scene.click("Testshow"); settle()
+            assertTrue(scene.has("Es gibt Änderungen, die noch nicht in der Showdatei stehen."))
+            scene.click("Speichern"); settle(1000); assertTrue(scene.has("Alles gespeichert."))
+            scene.click("Menü"); settle(100)
             // Änderung, dann eine neue Show: erst fragt die GUI
             desk.patch.remove(listOf(model.fixtures.first().patchId)); settle()
             scene.click("Testshow"); settle()
@@ -332,7 +338,7 @@ class MasterEndToEndTest : UiTest() {
             scene.shot("master_7_neue_show")
 
             // Gerät aus der Bibliothek suchen
-            scene.key(Key.F10); settle(200)
+            scene.click("Menü"); scene.click("Patch"); settle(200)
             scene.click("Neue Fixtures"); settle(100); scene.type("acme beam"); settle(100)
             assertTrue(scene.has("Beam 7") && !scene.has("Par 3"))
             scene.shot("master_8_bibliothek")
