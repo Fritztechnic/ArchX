@@ -23,6 +23,9 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
             }
             if (existing != null) return existing.id
         }
+        // Types without a library key are the same when everything except the ID matches.
+        val same = fixtureTypesList.find { it.copy { id = type.id } == type }
+        if (same != null) return same.id
         val newId = typeIdCounter++
         fixtureTypesList += type.copy { id = newId }   // Copy the fixture type with its newly allocated ID.
         return newId
