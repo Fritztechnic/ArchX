@@ -9,6 +9,7 @@ import dev.archx.schema.Precedence
 import dev.archx.schema.Showfile
 import dev.archx.schema.SubFixtureDef
 import dev.archx.schema.channelDef
+import dev.archx.schema.copy
 import dev.archx.schema.fixtureType
 import dev.archx.schema.patchEntry
 import dev.archx.schema.showfile
@@ -446,5 +447,23 @@ class ValueEngineTest {
             assertFailsWith<IllegalArgumentException> { engine.setValue(2, 1, Attribute.ATTRIBUTE_INTENSITY, bad) }
         }
         assertEquals(128, engine.frame(1).at(1))
+    }
+
+    /** One patch at universe 1, address 1 with [type] and optional changes. */
+    private fun single(type: FixtureType, change: dev.archx.schema.PatchEntryKt.Dsl.() -> Unit = {}): ValueEngine =
+        ValueEngine(showfile {
+            name = "Single"
+            fixtureTypes += type
+            patch += patchOf(1, type.id, 1, 1).copy(change)
+            nextPatchId = 2
+        }).also { it.load() }
+
+    // A lamp whose colors default to full must still be dark while its virtual dimmer is at zero.
+    @Test
+    fun virtualDimmerAlsoScalesDefaultColors() {
+        val engine = single(typeOf(1, 1, listOf(channel(1, Attribute.ATTRIBUTE_RED, defaultVal = 200)))) { virtualDimmer = true }
+        assertEquals(0, engine.frame(1).at(1))
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.5f)
+        assertEquals(100, engine.frame(1).at(1))
     }
 }

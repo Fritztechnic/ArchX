@@ -146,34 +146,16 @@ class ValueEngine(val show: Showfile) {
         // 2. Resolve the active normalized value from all sources.
         val activeFloat = resolveValue(patch.id, cell, channel.attribute, effectivePrecedence)
 
-        // 3. Apply the virtual dimmer to color channels when enabled.
-        val isColorChannel = channel.attribute in setOf(
-            Attribute.ATTRIBUTE_RED,
-            Attribute.ATTRIBUTE_GREEN,
-            Attribute.ATTRIBUTE_BLUE,
-            Attribute.ATTRIBUTE_WHITE,
-            Attribute.ATTRIBUTE_AMBER,
-            Attribute.ATTRIBUTE_UV,
-            Attribute.ATTRIBUTE_CYAN,
-            Attribute.ATTRIBUTE_MAGENTA,
-            Attribute.ATTRIBUTE_YELLOW
-        )
-
         val is16Bit = channel.fineOffset > 0
         val maxRawValue = if (is16Bit) 65535 else 255
 
-        // 4. Convert the final value to an 8-bit or 16-bit integer.
-        val rawValue: Int = if (activeFloat != null) {
-            val scaledFloat = if (patch.virtualDimmer && isColorChannel) {
-                activeFloat * vDimmerFactor
-            } else {
-                activeFloat
-            }
-            Math.round(scaledFloat * maxRawValue).coerceIn(0, maxRawValue)
-        } else {
-            // No active value is set; use the schema default value.
-            channel.defaultValue.coerceIn(0, maxRawValue)
-        }
+        // 3. Without an active value the channel rests at its default from the fixture type.
+        var level = activeFloat ?: (channel.defaultValue.coerceIn(0, maxRawValue).toFloat() / maxRawValue)
+
+        // 4. Apply the virtual dimmer to color channels when enabled.
+        if (patch.virtualDimmer && channel.attribute in COLOR_ATTRIBUTES) level *= vDimmerFactor
+
+        val rawValue = Math.round(level * maxRawValue).coerceIn(0, maxRawValue)
 
         // 5. Write bytes into the 512-byte frame; DMX addresses and channel offsets are one-based.
         val coarseIndex = (patch.address - 1) + (channel.offset - 1)
@@ -207,6 +189,18 @@ class ValueEngine(val show: Showfile) {
     }
 
 }
+
+private val COLOR_ATTRIBUTES = setOf(
+    Attribute.ATTRIBUTE_RED,
+    Attribute.ATTRIBUTE_GREEN,
+    Attribute.ATTRIBUTE_BLUE,
+    Attribute.ATTRIBUTE_WHITE,
+    Attribute.ATTRIBUTE_AMBER,
+    Attribute.ATTRIBUTE_UV,
+    Attribute.ATTRIBUTE_CYAN,
+    Attribute.ATTRIBUTE_MAGENTA,
+    Attribute.ATTRIBUTE_YELLOW,
+)
 
 private data class TargetKey(
     val patchId: Int,
