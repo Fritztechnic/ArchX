@@ -159,9 +159,12 @@ class ValueEngine(val show: Showfile) {
             if (channel.attribute in SUBTRACTIVE_COLORS) level = 1f - (1f - level) * vDimmerFactor
         }
 
+        // 5. Mirror the movement for fixtures that hang the other way round.
+        if (isInverted(patch, cell, channel.attribute)) level = 1f - level
+
         val rawValue = Math.round(level * maxRawValue).coerceIn(0, maxRawValue)
 
-        // 5. Write bytes into the 512-byte frame; DMX addresses and channel offsets are one-based.
+        // 6. Write bytes into the 512-byte frame; DMX addresses and channel offsets are one-based.
         val coarseIndex = (patch.address - 1) + (channel.offset - 1)
         if (coarseIndex in 0..511) {
             if (is16Bit) {
@@ -173,6 +176,16 @@ class ValueEngine(val show: Showfile) {
             } else {
                 dmxFrame[coarseIndex] = (rawValue and 0xFF).toByte()
             }
+        }
+    }
+
+    /** An entry for a cell replaces the settings of the patch for that cell. */
+    private fun isInverted(patch: PatchEntry, cell: Int, attribute: Attribute): Boolean {
+        val override = if (cell == 0) null else patch.subFixturesList.find { it.index == cell }
+        return when (attribute) {
+            Attribute.ATTRIBUTE_PAN -> override?.invertPan ?: patch.invertPan
+            Attribute.ATTRIBUTE_TILT -> override?.invertTilt ?: patch.invertTilt
+            else -> false
         }
     }
 

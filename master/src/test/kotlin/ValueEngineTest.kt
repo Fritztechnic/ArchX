@@ -14,6 +14,7 @@ import dev.archx.schema.fixtureType
 import dev.archx.schema.patchEntry
 import dev.archx.schema.showfile
 import dev.archx.schema.subFixtureDef
+import dev.archx.schema.subFixtureSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -480,5 +481,34 @@ class ValueEngineTest {
         assertEquals(listOf(255, 0, 0), (1..3).map { engine.frame(1).at(it) })
         engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.6f)
         assertEquals(listOf(255, 102, 102), (1..3).map { engine.frame(1).at(it) })
+    }
+
+    @Test
+    fun invertedPanIsMirroredWithoutTouchingTilt() {
+        val head = typeOf(1, 3, listOf(
+            channel(1, Attribute.ATTRIBUTE_PAN, fine = 2), channel(3, Attribute.ATTRIBUTE_TILT, defaultVal = 50),
+        ))
+        val engine = single(head) { invertPan = true }
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_PAN, 0.25f)
+        assertEquals(49151, engine.frame(1).at(1) * 256 + engine.frame(1).at(2))
+        assertEquals(50, engine.frame(1).at(3))
+    }
+
+    @Test
+    fun invertedTiltMirrorsTheDefaultToo() {
+        val engine = single(typeOf(1, 1, listOf(channel(1, Attribute.ATTRIBUTE_TILT, defaultVal = 50)))) { invertTilt = true }
+        assertEquals(205, engine.frame(1).at(1))
+    }
+
+    @Test
+    fun cellSettingsReplaceTheInversionOfThePatch() {
+        val twin = typeOf(1, 2, emptyList(), listOf(
+            cell(1, channel(1, Attribute.ATTRIBUTE_TILT)), cell(2, channel(2, Attribute.ATTRIBUTE_TILT)),
+        ))
+        val engine = single(twin) {
+            invertTilt = true
+            subFixtures += subFixtureSettings { index = 2 }
+        }
+        assertEquals(listOf(255, 0), (1..2).map { engine.frame(1).at(it) })
     }
 }
