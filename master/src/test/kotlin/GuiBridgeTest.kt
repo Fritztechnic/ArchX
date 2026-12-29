@@ -186,4 +186,26 @@ class GuiBridgeTest {
         near(1f, view[1].attributesList.first { it.name == "Blue" }.value)
         near(1f, view[2].attributesList.first { it.name == "Dimmer" }.value)
     }
+
+    /** Bleibt der erste Rahmen unterwegs hängen, darf der zweite ihn nicht überholen: sonst steht am Ende der alte Stand. */
+    @Test
+    fun framesLeaveInTheOrderOfTheCommands() {
+        val sent = CopyOnWriteArrayList<ByteArray>()
+        val firstIsSending = java.util.concurrent.CountDownLatch(1)
+        val slow = OutputLink { _, data ->
+            if (firstIsSending.count > 0) {
+                firstIsSending.countDown()
+                Thread.sleep(150)
+            }
+            sent += data
+        }
+        val b = GuiBridge(ValueEngine(S.show(S.PatchSpec("A", S.rgb, 1, 1))), slow)
+        val first = Thread { b.onCommand(cmd(1, "Red", 1f)) }.apply { start() }
+        assertTrue(firstIsSending.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        val second = Thread { b.onCommand(cmd(1, "Green", 1f)) }.apply { start() }
+        first.join(2000)
+        second.join(2000)
+        assertEquals(2, sent.size)
+        assertEquals(255, byteAt(sent.last(), 1))
+    }
 }

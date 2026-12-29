@@ -34,7 +34,8 @@ class BridgeStats(
  *  - Andere Quellen in der Engine bleiben erhalten und werden mit HTP/LTP gemischt.
  *  - [publishAll] sendet für jedes Universum mit Ausgabe-Patches genau einen Rahmen, aufsteigend.
  *  - Thread-sicher: Der Zugriff auf Engine und gemerkte Werte läuft unter einem Lock
- *    (die Engine selbst ist nicht thread-sicher). [output] darf nicht blockieren.
+ *    (die Engine selbst ist nicht thread-sicher). Auch gesendet wird darunter, damit die Rahmen in der
+ *    Reihenfolge der Befehle ankommen; [output] darf deshalb nicht blockieren.
  */
 class GuiBridge(
     private val engine: ValueEngine,
@@ -49,19 +50,13 @@ class GuiBridge(
 
     /** Schickt nach dem Laden einer Show den Stand aller Universen einmal an die Ausgabe (Standardwerte!). */
     fun publishAll() {
-        val framesToSend: List<Pair<Int, ByteArray>> = synchronized(lock){
+        synchronized(lock){
             engine.show.patchList
                 .filter { patch -> isOutputPatch(patch) }
                 .map { patch -> patch.universe }
                 .distinct()
                 .sorted()
-                .map { showUniverse ->
-                    linkUniverseOf(showUniverse) to engine.frame(showUniverse)
-                }
-        }
-
-        for ((linkUniverse, frame) in framesToSend) {
-            output.sendFrame(linkUniverse, frame)
+                .forEach { universe -> output.sendFrame(linkUniverseOf(universe), engine.frame(universe)) }
         }
     }
 
@@ -104,31 +99,28 @@ class GuiBridge(
 
         val clampedValue = rawValue.coerceIn(0f, 1f)
 
-        val frameToSend: Pair<Int, ByteArray>? = synchronized(lock){
+        synchronized(lock){
             val patch= engine.show.patchList.find { it.id == cmd.patchId }
             val hasValidType = patch != null  &&
                     engine.show.fixtureTypesList.any{it.id == patch.fixtureTypeId}
 
             if(patch == null || !isOutputPatch(patch) || !hasValidType){
                 stats.commandsRejected++
-                return@synchronized null
+                return
             }
 
             try {
                 engine.setValue(GUI_SOURCE_ID, cmd.patchId, attribute, clampedValue)
             }catch (e: IllegalArgumentException){
                 stats.commandsRejected++
-                return@synchronized null
+                return
             }
 
             guiValues[cmd.patchId to attribute] = clampedValue
             stats.commandsApplied++
 
-            linkUniverseOf(patch.universe) to engine.frame(patch.universe)
-        }
-
-        if (frameToSend != null){
-            output.sendFrame(frameToSend.first, frameToSend.second)
+            // Unter dem Lock senden: sonst könnte ein älterer Rahmen einen neueren überholen.
+            output.sendFrame(linkUniverseOf(patch.universe), engine.frame(patch.universe))
         }
     }
 }
