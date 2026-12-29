@@ -21,6 +21,8 @@ const USAGE: &str = "Usage:
 For the master (raw Protobuf bytes on standard input and output):
   archx-interpreter load <show.archx> [<autosave-dir>]          print the show; falls back to the newest readable backup
   archx-interpreter save <show.archx>                           save the show from standard input
+  archx-interpreter create <show.archx>                         the same, but never replace an existing file
+  archx-interpreter list <dir>                                  print the names of all shows, last saved first
   archx-interpreter autosave <show.archx> <autosave-dir> <keep> back up the show from standard input if it has changed";
 
 fn main() -> ExitCode {
@@ -44,6 +46,8 @@ fn run(args: &[String]) -> Result<(), String> {
             load(Path::new(&args[2]), args.get(3).map(Path::new), &mut std::io::stdout().lock())
         }
         Some("save") if args.len() == 3 => save(&mut std::io::stdin().lock(), Path::new(&args[2])),
+        Some("create") if args.len() == 3 => create(&mut std::io::stdin().lock(), Path::new(&args[2])),
+        Some("list") if args.len() == 3 => list(Path::new(&args[2]), &mut std::io::stdout().lock()),
         Some("autosave") if args.len() == 5 => {
             let keep = args[4].parse().map_err(|_| format!("{} is not a number of backups", args[4]))?;
             back_up(&mut std::io::stdin().lock(), Path::new(&args[2]), Path::new(&args[3]), keep)
@@ -104,6 +108,45 @@ fn load(path: &Path, autosave_dir: Option<&Path>, output: &mut impl Write) -> Re
 fn save(input: &mut impl Read, path: &Path) -> Result<(), String> {
     container::save_show(path, &read_show(input)?)
         .map_err(|e| format!("{} cannot be saved: {e}", path.display()))
+}
+
+// Save a show under a new name. The folder is created if necessary.
+fn create(input: &mut impl Read, path: &Path) -> Result<(), String> {
+    let show = read_show(input)?;
+    if path.exists() {
+        return Err(format!("{} already exists", path.display()));
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("{} cannot be created: {e}", dir.display()))?;
+    }
+    container::save_show(path, &show)
+        .map_err(|e| format!("{} cannot be saved: {e}", path.display()))
+}
+
+// Print the names of the shows in a folder, one per line without the extension. A missing folder holds no shows.
+fn list(dir: &Path, output: &mut impl Write) -> Result<(), String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("{} cannot be read: {e}", dir.display())),
+    };
+    let mut shows: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|e| e == "archx") && path.is_file())
+        .filter_map(|path| {
+            let name = path.file_stem()?.to_str()?.to_owned();
+            let saved = path.metadata().and_then(|m| m.modified()).ok();
+            // A line break would make two names out of one.
+            (!name.contains(['\n', '\r'])).then_some((std::cmp::Reverse(saved), name))
+        })
+        .collect();
+    shows.sort();
+    shows
+        .iter()
+        .try_for_each(|(_, name)| writeln!(output, "{name}"))
+        .and_then(|()| output.flush())
+        .map_err(|e| format!("The names cannot be passed on: {e}"))
 }
 
 fn back_up(input: &mut impl Read, path: &Path, autosave_dir: &Path, keep: usize) -> Result<(), String> {
@@ -184,6 +227,38 @@ mod tests {
         assert_eq!(intensity.attribute(), Attribute::Intensity);
         assert_eq!(intensity.highlight_value, 255);
         assert_eq!(intensity.precedence(), Precedence::Htp);
+    }
+
+    #[test]
+    fn create_makes_the_folder_but_never_replaces_a_show() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("shows/tour.archx");
+        let bytes = fs::read(GOLDEN_BIN).unwrap();
+
+        create(&mut bytes.as_slice(), &path).unwrap();
+        assert_eq!(container::load_show(&path).unwrap().name, "Testshow");
+
+        let other = Showfile { name: "Other".into(), ..Default::default() }.encode_to_vec();
+        assert!(create(&mut other.as_slice(), &path).unwrap_err().contains("already exists"));
+        assert_eq!(container::load_show(&path).unwrap().name, "Testshow");
+    }
+
+    #[test]
+    fn list_prints_the_last_saved_show_first() {
+        let dir = tempdir().unwrap();
+        for (age, name) in ["a.archx", "Zweite Show.archx", "a.archx.tmp", "notes.txt"].iter().enumerate() {
+            let file = fs::File::create(dir.path().join(name)).unwrap();
+            file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(age as u64)).unwrap();
+        }
+        fs::create_dir(dir.path().join("folder.archx")).unwrap();
+
+        let mut names = Vec::new();
+        list(dir.path(), &mut names).unwrap();
+        assert_eq!(String::from_utf8(names).unwrap(), "Zweite Show\na\n");
+
+        let mut none = Vec::new();
+        list(&dir.path().join("missing"), &mut none).unwrap();
+        assert!(none.is_empty());
     }
 
     // Packing and unpacking yields the same show again.
