@@ -12,4 +12,36 @@ message DmxFrame {
   uint32 universe = 1;
   // Exactly 512 bytes. The submaster rejects other lengths.
   bytes data = 2;
+  // If set, this message carries no frame but changes where the submaster sends its frames.
+  // The answer is an OutputStatus. An older submaster skips the message because data is empty.
+  OutputSettings set_output = 3;
+}
+
+// Where and how DMX leaves the computer.
+message OutputSettings {
+  enum Protocol {
+    ART_NET = 0;
+    SACN = 1;
+  }
+  Protocol protocol = 1;
+  // IPv4 unicast or broadcast address. Empty with SACN: each universe goes to its multicast group.
+  string target_ip = 2;
+  // SACN multicast only: address of the network card, empty = the system decides.
+  string interface_ip = 3;
+  // SACN only: 0..200, the highest source wins.
+  uint32 priority = 4;
+}
+
+// Submaster -> Master, in the same framing: after connecting, after each set_output, and when something changes.
+message OutputStatus {
+  OutputSettings settings = 1;      // what applies now
+  string error = 2;                 // empty = the last change worked
+  bool failing = 3;                 // the system currently refuses to send packets
+  repeated NetworkCard cards = 4;
+}
+
+message NetworkCard {
+  string name = 1;
+  string address = 2;
+  string broadcast = 3;             // reaches every device in this network
 }
