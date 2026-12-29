@@ -2,6 +2,7 @@
 
 #include "ofl_importer.h"
 
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <stdexcept>
@@ -157,14 +158,62 @@ namespace archx {
             unsigned fine_offset = 0;
         };
 
+        constexpr int kMaxBytes = 6; // far more than any fixture has, and safe to shift
+
+        // Number of bytes in which the file states the DMX values of a channel.
+        int ValueBytes(const nlohmann::json &info) {
+            int bytes = 1 + static_cast<int>(info.value("fineChannelAliases", nlohmann::json::array()).size());
+            const std::string resolution = info.value("dmxValueResolution", "");
+            if (!resolution.empty()) bytes = std::stoi(resolution) / 8; // "8bit", "16bit", ...
+            if (bytes < 1 || bytes > kMaxBytes) throw std::runtime_error("Unsupported DMX value resolution");
+            return bytes;
+        }
+
+        int64_t MaxValue(int bytes) {
+            return (int64_t{1} << (8 * bytes)) - 1;
+        }
+
+        // Reads a DMX value ("50%" or a number) in the resolution of the file.
+        int64_t DmxValue(const nlohmann::json &value, int bytes) {
+            const int64_t max = MaxValue(bytes);
+            int64_t result = 0;
+            if (value.is_string()) {
+                const std::string text = value.get<std::string>();
+                size_t used = 0;
+                const double percent = std::stod(text, &used);
+                if (text.substr(used) != "%") throw std::runtime_error("Invalid DMX value: " + text);
+                if (!(percent >= 0 && percent <= 100)) throw std::runtime_error("DMX value out of range: " + text);
+                result = std::llround(percent / 100 * static_cast<double>(max));
+            } else {
+                result = value.get<int64_t>();
+            }
+            if (result < 0 || result > max) throw std::runtime_error("DMX value out of range: " + value.dump());
+            return result;
+        }
+
+        // Converts between resolutions. Full stays full: 255 becomes 65535, not 65280.
+        unsigned Rescale(int64_t value, int from_bytes, int to_bytes) {
+            while (from_bytes > to_bytes) {
+                value >>= 8;
+                --from_bytes;
+            }
+            if (from_bytes < to_bytes) value = value * 257; // only 1 -> 2
+            return static_cast<unsigned>(value);
+        }
+
         void FillChannel(const nlohmann::json &fixture, const Placed &placed, ChannelDef *channel) {
             const nlohmann::json &info = *placed.source.info;
             channel->set_offset(placed.offset);
             channel->set_fine_offset(placed.fine_offset);
             channel->set_name(placed.name);
             channel->set_attribute(ChannelAttribute(fixture, placed.source.channel, info));
-            if (info.contains("highlightValue") && info.at("highlightValue").is_number()) {
-                channel->set_highlight_value(info.at("highlightValue").get<unsigned>());
+
+            const int from = ValueBytes(info), to = placed.fine_offset > 0 ? 2 : 1;
+            if (info.contains("defaultValue")) {
+                channel->set_default_value(Rescale(DmxValue(info.at("defaultValue"), from), from, to));
+            }
+            if (info.contains("highlightValue")) {
+                channel->set_highlight_value(Rescale(DmxValue(info.at("highlightValue"), from), from, to));
             }
             if (info.contains("precedence")) {
                 const std::string precedence = info.at("precedence").get<std::string>();
@@ -237,6 +286,9 @@ namespace archx {
         } catch (const nlohmann::json::exception &e) {
             // Broken JSON as well as missing or mistyped fields.
             throw std::runtime_error(std::string("Invalid fixture file: ") + e.what());
+        } catch (const std::logic_error &e) {
+            // Numbers inside of texts that std::stoi or std::stod cannot read.
+            throw std::runtime_error(std::string("Invalid number in fixture file: ") + e.what());
         }
     }
 } // namespace archx

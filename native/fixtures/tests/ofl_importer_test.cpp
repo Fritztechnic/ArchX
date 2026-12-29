@@ -269,6 +269,25 @@ static void test_fine_channels_may_come_first_and_a_third_byte_is_only_counted()
     CHECK_EQ(type.channels(0).fine_offset(), 2u);
 }
 
+static void test_default_and_highlight_values_use_the_resolution_of_the_mode() {
+    const auto pan = [](const std::string &values, bool with_fine) {
+        std::string json = Replaced(kMover, "\"fineChannelAliases\": [\"Pan fine\"],", "\"fineChannelAliases\": [\"Pan fine\"], " + values + ",");
+        if (!with_fine) json = Replaced(json, "\"Pan\", \"Pan fine\"", "\"Pan\", null");
+        return ImportOflMode(json, "Test", "5-channel").channels(0);
+    };
+    // Without a stated resolution, values use all bytes the channel can have.
+    CHECK_EQ(pan("\"defaultValue\": 32768", true).default_value(), 32768u);
+    CHECK_EQ(pan("\"defaultValue\": 32768", false).default_value(), 128u);
+    CHECK_EQ(pan("\"defaultValue\": 255, \"dmxValueResolution\": \"8bit\"", true).default_value(), 65535u);
+    CHECK_EQ(pan("\"defaultValue\": \"50%\"", true).default_value(), 32768u);
+    CHECK_EQ(pan("\"highlightValue\": \"100%\"", false).highlight_value(), 255u);
+
+    for (const std::string bad: {"65536", "-1", "\"101%\"", "\"half\"", "\"50\"", "\"nan%\""}) {
+        CHECK(ImportThrows(Replaced(kMover, "\"fineChannelAliases\": [\"Pan fine\"],",
+                                    "\"fineChannelAliases\": [\"Pan fine\"], \"defaultValue\": " + bad + ","), "5-channel"));
+    }
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
@@ -280,6 +299,7 @@ int main() {
         test_wheels_are_recognized_by_their_slots();
         test_the_widest_function_names_a_combined_channel();
         test_fine_channels_may_come_first_and_a_third_byte_is_only_counted();
+        test_default_and_highlight_values_use_the_resolution_of_the_mode();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";
