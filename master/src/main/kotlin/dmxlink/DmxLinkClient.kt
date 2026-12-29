@@ -3,6 +3,7 @@
 package archx.master.dmxlink
 
 import archx.master.dmxlink.DmxFrameProto.MAX_UNIVERSE
+import archx.master.dmxlink.DmxFrameProto.UNIVERSE_SIZE
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -77,8 +78,8 @@ class DmxLinkClient(
             "universe must be in 0..$MAX_UNIVERSE, but was $universe"
         }
 
-        require(data.size == 512){
-            "data size must be in 512 range [${512 - data.size}]"
+        require(data.size == UNIVERSE_SIZE){
+            "data must contain exactly $UNIVERSE_SIZE bytes, but contained ${data.size}"
         }
 
         synchronized(lock) {
@@ -117,6 +118,7 @@ class DmxLinkClient(
                     socket = s
                 }
                 try {
+                    s.tcpNoDelay = true   // A frame must not wait for the next one (Nagle).
                     s.connect(InetSocketAddress(host, port), 5000)
                     if (isClosed()) break
                     connected = true

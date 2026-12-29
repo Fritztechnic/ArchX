@@ -131,6 +131,8 @@ class GuiLinkServer(
                 break
             }
 
+            runCatching { client.tcpNoDelay = true }   // Einzelne Werte sofort senden, nicht sammeln (Nagle).
+
             val previousSocket: Socket?
             synchronized(lock){
                 if (closed){
