@@ -110,11 +110,9 @@ class GuiBridge(
     /** Rechnet laufende Übergänge weiter und sendet die betroffenen Universen. Mehrmals pro Sekunde aufrufen. */
     fun tick() {
         synchronized(lock){
-            for ((listId, targets) in deck.tick(clock())) {
-                changedLists += listId
-                targets.mapTo(changedTargets) { Target(it.patchId, it.cell, it.attribute) }
-                publish(targets.map { it.patchId })
-            }
+            val targets = deck.tick(clock())
+            targets.mapTo(changedTargets) { Target(it.patchId, it.cell, it.attribute) }
+            publish(targets.map { it.patchId })
         }
     }
 

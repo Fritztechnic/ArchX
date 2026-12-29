@@ -13,10 +13,14 @@ const val FIRST_PLAYBACK_SOURCE = 1000
 /** Cue numbers count in thousandths, see showfile.proto. */
 const val WHOLE_CUE = 1000
 
+/** Time a deleted list takes to go out. */
+private const val FADE_OUT_MS = 1000
+
 /** Not thread-safe, like [Playback]. */
 class PlaybackDeck(lists: List<CueList>, private val engine: ValueEngine) {
     private var nextSource = FIRST_PLAYBACK_SOURCE
     private val playbacks = sortedMapOf<Int, Playback>()
+    private val leaving = mutableListOf<Playback>()     // Deleted while playing; they still fade out.
 
     init {
         lists.forEach(::add)
@@ -29,8 +33,29 @@ class PlaybackDeck(lists: List<CueList>, private val engine: ValueEngine) {
 
     operator fun get(listId: Int): Playback? = playbacks[listId]
 
-    fun tick(now: Long): Map<Int, Set<CueTarget>> =
-        playbacks.mapValues { (_, playback) -> playback.tick(now) }.filterValues { it.isNotEmpty() }
+    /** Moves everything on and returns the targets whose value changed. */
+    fun tick(now: Long, beat: Double = 0.0): Set<CueTarget> {
+        val changed = (playbacks.values + leaving).flatMapTo(HashSet()) { it.tick(now, beat) }
+        leaving.removeIf { !it.isRunning }
+        return changed
+    }
+
+    /** Adds a list or replaces the one with the same ID, which keeps playing. Returns the targets this changed. */
+    fun put(list: CueList): Set<CueTarget> {
+        val playback = playbacks[list.id] ?: return emptySet<CueTarget>().also { add(list) }
+        return playback.update(list)
+    }
+
+    /** Deletes a list. When it plays, it fades out first. Returns null when there is no such list. */
+    fun remove(listId: Int, now: Long): Set<CueTarget>? {
+        val playback = playbacks.remove(listId) ?: return null
+        val released = playback.release(FADE_OUT_MS, now)
+        if (playback.isRunning) leaving += playback
+        return released
+    }
+
+    /** To be called after the patch changed. */
+    fun retainTargets() = (playbacks.values + leaving).forEach { it.retainTargets() }
 
     /**
      * Stores [cue] in a list, replacing the one with the same number, and creates the list when it is missing.
