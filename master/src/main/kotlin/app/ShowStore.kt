@@ -3,10 +3,6 @@ package archx.master.app
 import dev.archx.schema.Showfile
 import java.io.IOException
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
 
 /** Wo die Show liegt. Alle Aufrufe dürfen dauern und werfen [IOException], wenn sie nicht gelingen. */
 interface ShowStore {
@@ -44,26 +40,11 @@ class InterpreterShowStore(
         run(listOf("autosave", file.toString(), dir.toString(), backupsToKeep.toString()), show.toByteArray())
     }
 
-    private fun run(args: List<String>, input: ByteArray): ByteArray {
-        val process = ProcessBuilder(command + args).start()
-        try {
-            // Alle drei Leitungen gleichzeitig bedienen: sonst warten beide Seiten auf einen vollen Puffer.
-            val output = CompletableFuture.supplyAsync { process.inputStream.readBytes() }
-            val errors = CompletableFuture.supplyAsync { process.errorStream.readBytes().decodeToString().trim() }
-            val written = CompletableFuture.runAsync { process.outputStream.use { it.write(input) } }
+    private fun run(args: List<String>, input: ByteArray): ByteArray = interpret(command, args, input, timeoutMs)
+}
 
-            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) throw IOException("${command.first()} antwortet nicht")
-            val remarks = errors.get(timeoutMs, TimeUnit.MILLISECONDS)
-            if (process.exitValue() != 0) throw IOException(remarks.ifEmpty { "${command.first()}: Fehler ${process.exitValue()}" })
-            written.get(timeoutMs, TimeUnit.MILLISECONDS)
-            if (remarks.isNotEmpty()) System.err.println(remarks)
-            return output.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (e: ExecutionException) {
-            throw IOException("Verbindung zu ${command.first()} abgebrochen", e)
-        } catch (e: TimeoutException) {
-            throw IOException("${command.first()} antwortet nicht", e)
-        } finally {
-            process.destroyForcibly()
-        }
-    }
+private fun interpret(command: List<String>, args: List<String>, input: ByteArray, timeoutMs: Long): ByteArray {
+    val result = runProgram(command + args, input, timeoutMs)
+    if (result.remarks.isNotEmpty()) System.err.println(result.remarks)
+    return result.output
 }
