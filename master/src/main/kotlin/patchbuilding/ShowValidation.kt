@@ -57,6 +57,8 @@ fun validateShow(show: Showfile) {
 
         val seenCells = mutableSetOf<Int>()
         for (cell in fixture.subFixturesList){
+            // Index zero stands for the shared channels.
+            require(cell.index >= 1) { "Cell index ${cell.index} of ${cell.name}, ${fixture.name} must be at least 1" }
             // Cell indexes must be unique within a fixture type.
             if (seenCells.contains(cell.index)){
                 throw IllegalArgumentException("Duplicate cell Indexes are not allowed. Found at ${cell.name} with Value ${cell.index}")

@@ -162,4 +162,11 @@ class ShowValidationEdgeCasesTest {
         val error = assertFailsWith<IllegalArgumentException> { validateShow(withCell(cellIndex = 1, channelOffset = 9)) }
         assertTrue(error.message.orEmpty().contains("Cell red"), "message was: ${error.message}")
     }
+
+    // Cell 0 addresses the shared channels, so a real cell with that index could not be told apart.
+    @Test
+    fun cellIndexZeroIsRejected() {
+        validateShow(withCell(cellIndex = 1, channelOffset = 7))
+        assertFailsWith<IllegalArgumentException> { validateShow(withCell(cellIndex = 0, channelOffset = 7)) }
+    }
 }
