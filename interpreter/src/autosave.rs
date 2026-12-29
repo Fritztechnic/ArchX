@@ -1,8 +1,7 @@
 // Automatic backups with rotation, see docs/adr/0007-autosave.md.
 //
 // Backup file name: "<Show name>-<6-digit number>.archx", for example "Testshow-000042.archx".
-// The number always increases. Note: the show name should later be sanitized for file names
-// (slashes and other forbidden characters).
+// The number always increases. Characters that file names cannot contain are replaced, see `file_stem`.
 
 #![allow(dead_code)] // main() does not use this module yet
 
@@ -11,11 +10,25 @@ use crate::container::{load_show, save_show, ContainerError};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// The show name as it appears in file names. Without this, "Tour 24/25" would end up in a folder that does not exist
+/// and "../x" outside of the autosave folder.
+fn file_stem(show_name: &str) -> String {
+    let stem: String = show_name
+        .chars()
+        .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
+        .collect();
+    if stem.trim().is_empty() { "Show".to_string() } else { stem }
+}
+
 /// Read the numeric suffix from a backup file name like "Testshow-000042.archx".
 /// Returns `None` when the file name does not belong to this show.
 fn autosave_number(file_name: &str, show_name: &str) -> Option<u64> {
     let rest = file_name.strip_prefix(show_name)?.strip_prefix('-')?;
     let digits = rest.strip_suffix(".archx")?;
+    // parse() alone would also take "+5", and a shorter number was not written by this program.
+    if digits.len() < 6 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
     digits.parse().ok()
 }
 
@@ -25,6 +38,7 @@ fn numbered_autosaves(dir: &Path, show_name: &str) -> Result<Vec<(u64, PathBuf)>
     if !dir.exists() {
         return Ok(Vec::new());
     }
+    let show_name = &file_stem(show_name);
     let mut found: Vec<(u64, PathBuf)> = Vec::new();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
@@ -47,9 +61,11 @@ pub fn list_autosaves(dir: &Path, show_name: &str) -> Result<Vec<PathBuf>, Conta
 /// Returns the path to the new file.
 pub fn write_autosave(dir: &Path, show_name: &str, show: &Showfile) -> Result<PathBuf, ContainerError> {
     fs::create_dir_all(dir)?;
-    let next = numbered_autosaves(dir, show_name)?.first().map(|(n, _)| n + 1).unwrap_or(1);
-    let show_name = format!("{show_name}-{next:06}.archx");
-    let path = dir.join(show_name);
+    let newest = numbered_autosaves(dir, show_name)?.first().map_or(0, |(n, _)| *n);
+    let next = newest
+        .checked_add(1)
+        .ok_or_else(|| std::io::Error::other("the backup numbers are used up"))?;
+    let path = dir.join(format!("{}-{next:06}.archx", file_stem(show_name)));
     save_show(&path, show)?;
     Ok(path)
 }
@@ -160,6 +176,26 @@ mod tests {
 
         assert_eq!(list_autosaves(dir.path(), "Testshow").unwrap().len(), 1);
         assert_eq!(list_autosaves(dir.path(), "Test").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn names_with_forbidden_characters_stay_in_the_folder() {
+        let dir = tempdir().unwrap();
+        for name in ["Tour 24/25", "../raus", ""] {
+            let path = write_autosave(dir.path(), name, &show_named(name)).unwrap();
+
+            assert_eq!(path.parent(), Some(dir.path()));
+            assert_eq!(list_autosaves(dir.path(), name).unwrap(), vec![path]);
+        }
+    }
+
+    #[test]
+    fn similar_file_names_are_not_backups() {
+        assert_eq!(autosave_number("Test-000042.archx", "Test"), Some(42));
+        assert_eq!(autosave_number("Test-1000000.archx", "Test"), Some(1_000_000));
+        for other in ["Test-+00005.archx", "Test-5.archx", "Test-000005.archx.tmp", "Test-a00005.archx"] {
+            assert_eq!(autosave_number(other, "Test"), None, "{other}");
+        }
     }
 
     // ----- Rotation -----
