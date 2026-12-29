@@ -35,9 +35,6 @@ static int failures = 0;
         }                                                                            \
     } while (0)
 
-// The stretch goals (fine channels, unused channels) can be enabled when you are ready for them.
-constexpr bool kRunStretchTests = false;
-
 // ---------- Sample data ----------
 
 // A simple fixture: intensity, RGB, macro, strobe.
@@ -160,7 +157,7 @@ static void test_unknown_mode_throws() {
     CHECK(thrown);
 }
 
-// Stretch goal 1: fine channels are not separate entries; their position becomes the fine_offset of the main channel.
+// Fine channels are not separate entries; their position becomes the fine_offset of the main channel.
 static void test_pan_tilt_with_fine_channels() {
     FixtureType type = ImportOflMode(kMover, "Test", "5-channel");
 
@@ -181,7 +178,7 @@ static void test_pan_tilt_with_fine_channels() {
     CHECK_EQ(type.channels(2).fine_offset(), 0u);
 }
 
-// Stretch goal 2: an unused channel counts toward channel_count and positions, but it does not get an entry.
+// An unused channel counts toward channel_count and positions, but it does not get an entry.
 static void test_unused_channel_counts_but_is_not_listed() {
     FixtureType type = ImportOflMode(kUnused, "Test", "3-channel");
 
@@ -262,19 +259,27 @@ static void test_the_widest_function_names_a_combined_channel() {
     CHECK_EQ(ImportOflMode(kSpot, "Test", "all").channels(6).attribute(), ATTRIBUTE_INTENSITY);
 }
 
+static void test_fine_channels_may_come_first_and_a_third_byte_is_only_counted() {
+    std::string json = Replaced(kMover, "[\"Pan fine\"]", "[\"Pan fine\", \"Pan ultra\"]");
+    json = Replaced(json, "\"Pan\", \"Pan fine\", \"Tilt\"", "\"Pan ultra\", \"Pan fine\", \"Pan\", \"Tilt\"");
+    const FixtureType type = ImportOflMode(json, "Test", "5-channel");
+    CHECK_EQ(type.channel_count(), 6u);
+    CHECK_EQ(type.channels_size(), 3);
+    CHECK_EQ(type.channels(0).offset(), 3u);
+    CHECK_EQ(type.channels(0).fine_offset(), 2u);
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
         test_mini_tri_par_channels();
         test_unknown_mode_throws();
-
-        if (kRunStretchTests) {
-            test_pan_tilt_with_fine_channels();
-            test_unused_channel_counts_but_is_not_listed();
-        }
+        test_pan_tilt_with_fine_channels();
+        test_unused_channel_counts_but_is_not_listed();
         test_invalid_files_throw_runtime_errors();
         test_wheels_are_recognized_by_their_slots();
         test_the_widest_function_names_a_combined_channel();
+        test_fine_channels_may_come_first_and_a_third_byte_is_only_counted();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";

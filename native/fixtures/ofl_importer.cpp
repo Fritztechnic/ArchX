@@ -6,6 +6,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -130,6 +131,48 @@ namespace archx {
             return best;
         }
 
+        // Where a channel name of a mode leads: to a channel description, and there to the coarse value (0),
+        // the first fine channel (1), and so on.
+        struct Source {
+            const nlohmann::json *info = nullptr;
+            std::string channel; // name of the coarse channel
+            size_t fine = 0;
+        };
+
+        using Sources = std::map<std::string, Source>;
+
+        void AddSources(Sources &sources, const std::string &name, const nlohmann::json &info) {
+            sources.insert_or_assign(name, Source{&info, name, 0});
+            size_t fine = 0;
+            for (const auto &alias: info.value("fineChannelAliases", nlohmann::json::array())) {
+                sources.insert_or_assign(alias.get<std::string>(), Source{&info, name, ++fine});
+            }
+        }
+
+        // One channel of a mode together with its DMX positions.
+        struct Placed {
+            Source source;
+            std::string name;
+            unsigned offset = 0;
+            unsigned fine_offset = 0;
+        };
+
+        void FillChannel(const nlohmann::json &fixture, const Placed &placed, ChannelDef *channel) {
+            const nlohmann::json &info = *placed.source.info;
+            channel->set_offset(placed.offset);
+            channel->set_fine_offset(placed.fine_offset);
+            channel->set_name(placed.name);
+            channel->set_attribute(ChannelAttribute(fixture, placed.source.channel, info));
+            if (info.contains("highlightValue") && info.at("highlightValue").is_number()) {
+                channel->set_highlight_value(info.at("highlightValue").get<unsigned>());
+            }
+            if (info.contains("precedence")) {
+                const std::string precedence = info.at("precedence").get<std::string>();
+                if (precedence == "HTP") channel->set_precedence(PRECEDENCE_HTP);
+                if (precedence == "LTP") channel->set_precedence(PRECEDENCE_LTP);
+            }
+        }
+
     FixtureType ConvertMode(const nlohmann::json &fixture,
                             const std::string &manufacturer_name,
                             const std::string &mode_name) {
@@ -146,34 +189,33 @@ namespace archx {
         }
 
 
-        const nlohmann::json &available = fixture.at("availableChannels");
-        FixtureType type;
-        unsigned pos = 0;
+        Sources sources;
+        for (const auto &[name, info]: fixture.at("availableChannels").items()) AddSources(sources, name, info);
 
+        std::vector<Placed> placed;
+        std::vector<std::pair<std::string, unsigned>> fine_positions; // coarse channel name -> DMX position
+        unsigned pos = 0;
         for (const auto &entry: mode->at("channels")) {
             pos++;
             if (entry.is_null()) continue;
             if (entry.is_object()) throw std::runtime_error("Matrix-Channels are not supported yet");
 
-            const std::string channel_name = entry.get<std::string>();
-
-            const nlohmann::json &info = available.at(channel_name); // description of this channel
-
-            ChannelDef *channel = type.add_channels();
-            channel->set_offset(pos);
-            channel->set_name(channel_name);
-
-            channel->set_attribute(ChannelAttribute(fixture, channel_name, info));
-
-            if (info.contains("highlightValue") && info.at("highlightValue").is_number()) {
-                channel->set_highlight_value(info.at("highlightValue").get<unsigned>());
-            }
-            if (info.contains("precedence")) {
-                const std::string precedence = info.at("precedence").get<std::string>();
-                if (precedence == "HTP") channel->set_precedence(PRECEDENCE_HTP);
-                if (precedence == "LTP") channel->set_precedence(PRECEDENCE_LTP);
+            const std::string name = entry.get<std::string>();
+            const auto source = sources.find(name);
+            if (source == sources.end()) throw std::runtime_error("Unknown channel: " + name);
+            if (source->second.fine == 0) placed.push_back({source->second, name, pos, 0});
+            // The show format has 16 bits per channel. A third byte keeps its place but is not controlled.
+            if (source->second.fine == 1) fine_positions.emplace_back(source->second.channel, pos);
+        }
+        // Fine channels need not follow their main channel, so they are joined once all positions are known.
+        for (const auto &[channel, position]: fine_positions) {
+            for (Placed &p: placed) {
+                if (p.source.channel == channel) p.fine_offset = position;
             }
         }
+
+        FixtureType type;
+        for (const Placed &p: placed) FillChannel(fixture, p, type.add_channels());
 
         type.set_name(fixture.at("name").get<std::string>());
         type.set_manufacturer(manufacturer_name);
