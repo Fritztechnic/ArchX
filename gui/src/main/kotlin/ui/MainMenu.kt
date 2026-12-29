@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.guilink.MasterEvent
 import archx.gui.panel.DMX_SIZE
 import archx.gui.panel.patchConflicts
 import archx.gui.panel.slot
@@ -54,6 +55,7 @@ import archx.gui.ui.theme.Palette
 enum class MenuPage(val label: String, val glyph: Glyph) {
     SHOW("Show", Glyph.Folder),
     PATCH("Patch", Glyph.Plug),
+    OUTPUT("DMX-Ausgabe", Glyph.Bolt),
     CONTROL("MIDI und OSC", Glyph.Fader),
     VIEWS("Ansichten", Glyph.Layout),
     SETTINGS("Einstellungen", Glyph.Gear),
@@ -65,7 +67,7 @@ enum class MenuPage(val label: String, val glyph: Glyph) {
 @Composable
 fun MainMenu(page: MenuPage, onPage: (MenuPage) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable (MenuPage) -> Unit) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val rail = if (maxWidth < 900.dp) 164.dp else 212.dp
+        val rail = if (maxWidth < 900.dp) 176.dp else 212.dp
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.width(rail).fillMaxHeight().card().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -120,26 +122,34 @@ fun SettingsPage(s: Settings) = MenuSheet(MenuPage.SETTINGS.label, "Gelten auf d
 
 private val OnOff = listOf(true to "An", false to "Aus")
 
+@Composable
+internal fun <T> Setting(name: String, note: String, options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit) =
+    SettingRow(name, note) { Segmented(options, value, onChange, Modifier.semantics { contentDescription = name }) }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Setting(name: String, note: String, options: List<Pair<T, String>>, value: T, onChange: (T) -> Unit) {
+internal fun SettingRow(name: String, note: String, control: @Composable () -> Unit) {
     // in schmalen Fenstern rutscht die Auswahl unter den Text
     FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.widthIn(min = 230.dp).weight(1f)) {
             Text(name, color = Palette.TextHi, fontSize = 14.sp)
             Text(note, color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        Segmented(options, value, onChange, Modifier.semantics { contentDescription = name })
+        control()
     }
 }
 
 /** Was gerade verbunden ist und wie voll die Universes sind. Nur zum Ansehen. */
 @Composable
-fun StatusPage(ctx: ModuleContext, demo: Boolean) = MenuSheet(MenuPage.STATUS.label) {
+fun StatusPage(ctx: ModuleContext, demo: Boolean, output: MasterEvent.OutputState? = null) = MenuSheet(MenuPage.STATUS.label) {
     val fixtures = ctx.fixtures
     val clashes = patchConflicts(fixtures).size
     SheetTitle("Verbindung")
     Fact("Master", if (demo) "Demo, ohne Master" else if (ctx.connected) "Verbunden" else "Getrennt", if (demo) Palette.TextMid else if (ctx.connected) Palette.Ok else Palette.Danger)
+    output?.let { o ->
+        val fine = o.connected && !o.failing
+        Fact("DMX-Ausgabe", if (!o.connected) "Läuft nicht" else if (o.failing) "Das Netzwerk nimmt nichts an" else o.settings?.let(::outputTitle) ?: "Verbunden", if (fine) Palette.Ok else Palette.Danger)
+    }
     Fact("MIDI-Eingang", ctx.control.midiName ?: "Aus")
     Fact("OSC", ctx.control.oscPort?.let { p -> "Port $p, " + (ctx.control.oscPeer?.let { "auch von $it" } ?: "nur dieser Rechner") } ?: "Aus")
     SheetTitle("DMX")

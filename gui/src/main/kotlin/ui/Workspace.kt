@@ -328,10 +328,11 @@ fun Workspace(
                             when (p) {
                                 MenuPage.SHOW -> if (desk == null) LocalShowPage(shows) { menu = null } else MasterShowPage(shows, desk) { menu = null }
                                 MenuPage.PATCH -> PatchModule.Content(ctx)
+                                MenuPage.OUTPUT -> OutputPage(desk)
                                 MenuPage.CONTROL -> ControlModule.Content(ctx)
                                 MenuPage.VIEWS -> ViewsPage(own, onOpen = { open(builtin.size + it) }, onNew = { dialog = ViewDialog.New }, onMove = ::move, onDelete = ::delete, menu = ::ownMenu)
                                 MenuPage.SETTINGS -> SettingsPage(settings)
-                                MenuPage.STATUS -> StatusPage(ctx, demo = desk == null)
+                                MenuPage.STATUS -> StatusPage(ctx, demo = desk == null, desk?.output)
                                 MenuPage.KEYS -> KeysPage()
                             }
                         }
