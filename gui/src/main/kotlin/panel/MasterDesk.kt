@@ -104,6 +104,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
             is MasterEvent.ShowSaved -> {
                 if (e.error.isNotEmpty()) p.say("Show nicht gespeichert: ${e.error}", true) else if (saving) p.say("„${p.shows.name}“ gespeichert", false)
                 saving = false
+                if (folder != null) askShows(again = true)
             }
             is MasterEvent.ShowList -> folder = e
             is MasterEvent.ShowOpened -> opened(p, e)
@@ -274,9 +275,9 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         return null
     }
 
-    /** Fragt nach den Shows des Masters, die Antwort steht danach in [folder]. Ein älterer Master antwortet nicht. */
-    fun askShows() {
-        folder = null
+    /** Fragt nach den Shows des Masters, die Antwort steht danach in [folder]. Ein älterer Master antwortet nicht. Mit [again] bleibt die alte Antwort bis zur neuen stehen. */
+    fun askShows(again: Boolean = false) {
+        if (!again) folder = null
         val p = parts ?: return
         p.shows.save()
         sync(p)

@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,9 @@ import archx.gui.ui.components.focusRing
 import archx.gui.ui.components.hoverFill
 import archx.gui.ui.theme.InnerShape
 import archx.gui.ui.theme.Palette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 /** Shows öffnen, neu anfangen und unter anderem Namen weiterführen. Gesichert wird von selbst. */
 @Composable
@@ -50,13 +54,13 @@ fun LocalShowPage(shows: ShowStore, onClose: () -> Unit) {
     }
     MenuSheet(MenuPage.SHOW.label) {
         ShowHead(shows.name, "Gruppen, Presets und Cuelists werden laufend gesichert. Der Patch gehört nicht dazu.")
+        error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WideButton("Speichern unter …", { naming = true }, Modifier.weight(1f), primary = true)
             WideButton("Neue Show …", { naming = false }, Modifier.weight(1f))
         }
         SheetTitle("Öffnen")
         Names((shows.names() + shows.name).distinct(), shows.name) { n -> if (n == shows.name) onClose() else { error = shows.open(n); if (error == null) onClose() } }
-        error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }
 
@@ -68,13 +72,17 @@ fun MasterShowPage(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
     /** Würde ungespeicherte Änderungen verwerfen, also erst fragen. */
     var asking by remember { mutableStateOf<Pair<ShowAction, String>?>(null) }
     val local = remember { shows.names() }
-    LaunchedEffect(Unit) { desk.askShows() }
+    LaunchedEffect(Unit) {
+        desk.askShows()
+        // die Seite kann lange offen stehen, vor dem Wechseln muss „ungespeichert“ stimmen
+        snapshotFlow { shows.encoded() }.drop(1).collectLatest { delay(300); desk.askShows(again = true) }
+    }
     val folder = desk.folder
 
     fun change(action: ShowAction, name: String, saveFirst: Boolean = false) = desk.change(action, name, saveFirst) { problem ->
         naming = null; asking = null; error = problem
         // nach dem Speichern bleibt die Seite, mit einer anderen Show geht es zurück ans Pult
-        if (problem == null && action != ShowAction.SAVE_AS) onClose()
+        if (problem == null) { if (action == ShowAction.SAVE_AS) desk.askShows(again = true) else onClose() }
     }
     fun leaveFor(action: ShowAction, name: String) { if (folder?.unsaved == true) { naming = null; asking = action to name } else change(action, name) }
 
@@ -113,6 +121,7 @@ fun MasterShowPage(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
                 else -> "In die Showdatei kommt sie mit Speichern (Strg+S)."
             },
         )
+        error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(bottom = 12.dp)) }
         if (desk.canSave || folder?.available != true) WideButton("Speichern", { error = desk.save() }, primary = true)
         if (folder?.available == true) {
             if (desk.canSave) Spacer(Modifier.height(8.dp))
@@ -129,7 +138,6 @@ fun MasterShowPage(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
             SheetTitle("Aus der GUI übernehmen", "Ersetzt Cuelists, Gruppen und Presets, der Patch bleibt. Strg+Z nimmt es zurück.")
             Names(local, null) { n -> error = shows.bring(n); if (error == null) onClose() }
         }
-        error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }
 
