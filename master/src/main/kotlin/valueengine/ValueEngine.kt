@@ -153,7 +153,11 @@ class ValueEngine(val show: Showfile) {
         var level = activeFloat ?: (channel.defaultValue.coerceIn(0, maxRawValue).toFloat() / maxRawValue)
 
         // 4. Apply the virtual dimmer to color channels when enabled.
-        if (patch.virtualDimmer && channel.attribute in COLOR_ATTRIBUTES) level *= vDimmerFactor
+        if (patch.virtualDimmer) {
+            if (channel.attribute in ADDITIVE_COLORS) level *= vDimmerFactor
+            // Cyan, magenta, and yellow take light away: dark means all of them fully in.
+            if (channel.attribute in SUBTRACTIVE_COLORS) level = 1f - (1f - level) * vDimmerFactor
+        }
 
         val rawValue = Math.round(level * maxRawValue).coerceIn(0, maxRawValue)
 
@@ -190,13 +194,16 @@ class ValueEngine(val show: Showfile) {
 
 }
 
-private val COLOR_ATTRIBUTES = setOf(
+private val ADDITIVE_COLORS = setOf(
     Attribute.ATTRIBUTE_RED,
     Attribute.ATTRIBUTE_GREEN,
     Attribute.ATTRIBUTE_BLUE,
     Attribute.ATTRIBUTE_WHITE,
     Attribute.ATTRIBUTE_AMBER,
     Attribute.ATTRIBUTE_UV,
+)
+
+private val SUBTRACTIVE_COLORS = setOf(
     Attribute.ATTRIBUTE_CYAN,
     Attribute.ATTRIBUTE_MAGENTA,
     Attribute.ATTRIBUTE_YELLOW,

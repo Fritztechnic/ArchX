@@ -466,4 +466,19 @@ class ValueEngineTest {
         engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.5f)
         assertEquals(100, engine.frame(1).at(1))
     }
+
+    // Zero on cyan, magenta, and yellow is white light, so scaling them down would brighten the lamp.
+    @Test
+    fun virtualDimmerDarkensSubtractiveColors() {
+        val cmy = typeOf(1, 3, listOf(
+            channel(1, Attribute.ATTRIBUTE_CYAN), channel(2, Attribute.ATTRIBUTE_MAGENTA), channel(3, Attribute.ATTRIBUTE_YELLOW),
+        ))
+        val engine = single(cmy) { virtualDimmer = true }
+        assertEquals(listOf(255, 255, 255), (1..3).map { engine.frame(1).at(it) })
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 1f)
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_CYAN, 1f)
+        assertEquals(listOf(255, 0, 0), (1..3).map { engine.frame(1).at(it) })
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.6f)
+        assertEquals(listOf(255, 102, 102), (1..3).map { engine.frame(1).at(it) })
+    }
 }
