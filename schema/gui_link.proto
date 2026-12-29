@@ -222,6 +222,7 @@ message MasterToGui {
     Fragment fragment = 9;
     ShowList show_list = 10;         // Antwort auf ListShows
     ShowOpened show_opened = 11;     // Ergebnis von ShowRequest
+    FixtureLibrary fixture_library = 12;
   }
 }
 
@@ -334,6 +335,12 @@ message ShowOpened {
   string error = 1;           // leer = gelungen
   string name = 2;            // die Show, die jetzt offen ist
   ShowRequest.Action action = 3;
+}
+
+// Gerätetypen, die der Master zusätzlich zu denen aus PatchView kennt. Kommt nach dem Verbinden und sobald sie gelesen sind.
+// Ein Fixture darf sie im Patch wie jeden anderen Typ benutzen, der Typ wandert dann in die Show.
+message FixtureLibrary {
+  repeated FixtureTypeView types = 1;
 }
 
 message ShowSaved {
