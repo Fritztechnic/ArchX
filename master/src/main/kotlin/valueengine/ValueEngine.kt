@@ -2,6 +2,7 @@
 package dev.archx.master
 
 import patchbuilding.ShowBuilder
+import patchbuilding.validateShow
 import dev.archx.schema.Attribute
 import dev.archx.schema.ChannelDef
 import dev.archx.schema.PatchEntry
@@ -13,10 +14,12 @@ import dev.archx.schema.Showfile
  * Values range from 0.0 to 1.0; targets are identified by patch, cell, and attribute.
  * Cell 0 refers to shared fixture channels; positive cells use SubFixtureDef.index.
  */
-class ValueEngine(val show: Showfile) {
-    private val typesById = show.fixtureTypesList.associateBy { it.id }
-    private val patchesById = show.patchList.associateBy { it.id }
-    private val patchesByUniverse = show.patchList.filter { it.address in 1..512 }.groupBy { it.universe }
+class ValueEngine(show: Showfile) {
+    var show: Showfile = show
+        private set
+    private var typesById = show.fixtureTypesList.associateBy { it.id }
+    private var patchesById = show.patchList.associateBy { it.id }
+    private var patchesByUniverse = byUniverse(show)
     private var updateCounter = 0L
 
     /** Scales the light of every fixture, 0.0..1.0; position, gobo, and other attributes stay as they are. */
@@ -28,6 +31,15 @@ class ValueEngine(val show: Showfile) {
 
     /** Takes all light away without touching any value, so releasing it restores the look. */
     var blackout = false
+
+    /** Scales single fixtures or cells on top of the grand master, 0.0..1.0. Missing ones count as one. */
+    var levels: Map<FixtureRef, Float> = emptyMap()
+
+    /** Shown at full light, past their own dimmer and [levels]. Grand master and blackout still apply. */
+    var flashed: Set<FixtureRef> = emptySet()
+
+    /** Shown bright and white to find them on stage, without touching any value. */
+    var highlighted: Set<FixtureRef> = emptySet()
 
     private val masterFactor: Float get() = if (blackout) 0f else grandMaster
     private val activeValues = mutableMapOf<TargetKey, MutableMap<Int, SourceEntry>>()
@@ -44,6 +56,18 @@ class ValueEngine(val show: Showfile) {
 
 
 
+    /** Continues with an edited show. Values stay where the target still exists; an invalid show changes nothing. */
+    fun replaceShow(changed: Showfile) {
+        validateShow(changed)
+        show = changed
+        typesById = changed.fixtureTypesList.associateBy { it.id }
+        patchesById = changed.patchList.associateBy { it.id }
+        patchesByUniverse = byUniverse(changed)
+        activeValues.keys.removeIf { !hasTarget(it.patchId, it.attribute, it.cell) }
+    }
+
+    private fun byUniverse(show: Showfile) = show.patchList.filter { it.address in 1..512 }.groupBy { it.universe }
+
     fun patch(patchId: Int): PatchEntry? = patchesById[patchId]
 
     /**
@@ -51,10 +75,12 @@ class ValueEngine(val show: Showfile) {
      * Throws IllegalArgumentException when the patch, cell, or channel attribute is invalid or the value is not finite.
      * With [keepOrder], a source that already holds the target only changes its value and does not become the latest
      * one again. A running fade uses this: whoever touches the target during the fade keeps it (LTP).
+     * With [override], the value counts before all sources without it, even when it is lower (programmer).
      * Virtual-dimmer intensity is allowed even when the fixture has no physical dimmer channel.
      */
     fun setValue(
         source: Int, patchId: Int, attribute: Attribute, value: Float, cell: Int = 0, keepOrder: Boolean = false,
+        override: Boolean = false,
     ) {
         // NaN passes coerceIn unchanged and would then win every HTP comparison.
         require(value.isFinite()) { "Value for patch $patchId must be a finite number but was $value" }
@@ -87,7 +113,8 @@ class ValueEngine(val show: Showfile) {
         val sourcesForTarget = activeValues.getOrPut(key) { mutableMapOf() }
         sourcesForTarget[source] = SourceEntry(
             value = clampedValue,
-            order = sourcesForTarget[source]?.order?.takeIf { keepOrder } ?: ++updateCounter
+            order = sourcesForTarget[source]?.order?.takeIf { keepOrder } ?: ++updateCounter,
+            override = override,
         )
     }
 
@@ -95,11 +122,14 @@ class ValueEngine(val show: Showfile) {
     fun hasTarget(patchId: Int, attribute: Attribute, cell: Int = 0): Boolean = channelOf(patchId, attribute, cell) != null ||
             (cell == 0 && attribute == Attribute.ATTRIBUTE_INTENSITY && patchesById[patchId]?.virtualDimmer == true)
 
-    /** The value all sources add up to, before masters and inversion; null when no source holds the target. */
-    fun value(patchId: Int, attribute: Attribute, cell: Int = 0): Float? {
+    /**
+     * The value all sources add up to, before masters and inversion; null when no source holds the target.
+     * [without] leaves one source out, which tells what comes up when it lets go.
+     */
+    fun value(patchId: Int, attribute: Attribute, cell: Int = 0, without: Int? = null): Float? {
         val channel = channelOf(patchId, attribute, cell)
         val precedence = if (channel == null) Precedence.PRECEDENCE_HTP else precedenceOf(channel)
-        return resolveValue(patchId, cell, attribute, precedence)
+        return resolveValue(patchId, cell, attribute, precedence, without)
     }
 
     /** Where a target rests when no source holds it: the default of its channel, or zero for a virtual dimmer. */
@@ -137,32 +167,45 @@ class ValueEngine(val show: Showfile) {
             val fixtureType = typesById[patch.fixtureTypeId] ?: continue
 
             // Resolve the virtual-dimmer factor: 1.0 when inactive, or 0.0 when active without a value.
-            val vDimmerFactor = if (patch.virtualDimmer) {
-                resolveValue(
-                    patchId = patch.id,
-                    cell = 0,
-                    attribute = Attribute.ATTRIBUTE_INTENSITY,
-                    precedence = Precedence.PRECEDENCE_HTP
-                ) ?: 0.0f
-            } else {
-                1.0f
+            val whole = FixtureRef(patch.id)
+            // A lit cell needs the dimmer it shares with the others.
+            val cells = fixtureType.subFixturesList.map { FixtureRef(patch.id, it.index) }
+            val lit = whole in highlighted || cells.any { it in highlighted }
+            val full = lit || whole in flashed || cells.any { it in flashed }
+            val vDimmerFactor = when {
+                !patch.virtualDimmer || full -> 1f
+                else -> resolveValue(patch.id, 0, Attribute.ATTRIBUTE_INTENSITY, Precedence.PRECEDENCE_HTP) ?: 0f
             }
+            val sharedFactor = if (full) masterFactor else masterFactor * (levels[whole] ?: 1f)
 
             // Fixtures without a dimmer are darkened through their colors, the others through the dimmer alone.
             val sharedDimmer = fixtureType.channelsList.any { it.attribute == Attribute.ATTRIBUTE_INTENSITY }
 
             // 1. Process channels shared by the fixture (cell = 0).
             for (channel in fixtureType.channelsList) {
-                val colorFactor = vDimmerFactor * if (sharedDimmer) 1f else masterFactor
-                writeChannelToFrame(dmxFrame, patch, channel, cell = 0, colorFactor = colorFactor)
+                writeChannelToFrame(
+                    dmxFrame, patch, channel, cell = 0,
+                    dimmerFactor = sharedFactor,
+                    colorFactor = vDimmerFactor * if (sharedDimmer) 1f else sharedFactor,
+                    lit = lit, full = full,
+                )
             }
 
             // 2. Process channels belonging to each cell (cell = subFixture.index).
             for (subFixture in fixtureType.subFixturesList) {
-                val hasDimmer = sharedDimmer || subFixture.channelsList.any { it.attribute == Attribute.ATTRIBUTE_INTENSITY }
-                val colorFactor = vDimmerFactor * if (hasDimmer) 1f else masterFactor
+                val ownDimmer = subFixture.channelsList.any { it.attribute == Attribute.ATTRIBUTE_INTENSITY }
+                val cell = FixtureRef(patch.id, subFixture.index)
+                val cellLit = whole in highlighted || cell in highlighted
+                val cellFull = cellLit || whole in flashed || cell in flashed
+                // The master works once: through the shared dimmer, else the dimmer of the cell, else its colors.
+                val factor = (if (sharedDimmer) 1f else sharedFactor) * if (cellFull) 1f else levels[cell] ?: 1f
                 for (channel in subFixture.channelsList) {
-                    writeChannelToFrame(dmxFrame, patch, channel, cell = subFixture.index, colorFactor = colorFactor)
+                    writeChannelToFrame(
+                        dmxFrame, patch, channel, cell = subFixture.index,
+                        dimmerFactor = factor,
+                        colorFactor = vDimmerFactor * if (ownDimmer) 1f else factor,
+                        lit = cellLit, full = cellFull,
+                    )
                 }
             }
         }
@@ -177,7 +220,10 @@ class ValueEngine(val show: Showfile) {
         patch: PatchEntry,
         channel: ChannelDef,
         cell: Int,
-        colorFactor: Float
+        dimmerFactor: Float,
+        colorFactor: Float,
+        lit: Boolean,
+        full: Boolean,
     ) {
         // 1. Select precedence.
         val effectivePrecedence = precedenceOf(channel)
@@ -191,9 +237,12 @@ class ValueEngine(val show: Showfile) {
         // 3. Without an active value the channel rests at its default from the fixture type.
         var level = activeFloat ?: (channel.defaultValue.coerceIn(0, maxRawValue).toFloat() / maxRawValue)
 
+        if (full && channel.attribute == Attribute.ATTRIBUTE_INTENSITY) level = 1f
+        if (lit) highlightOf(channel)?.let { level = it.coerceIn(0, maxRawValue).toFloat() / maxRawValue }
+
         // 4. Apply the masters: directly on dimmers, through the colors where there is no dimmer.
         when (channel.attribute) {
-            Attribute.ATTRIBUTE_INTENSITY -> level *= masterFactor
+            Attribute.ATTRIBUTE_INTENSITY -> level *= dimmerFactor
             in ADDITIVE_COLORS -> level *= colorFactor
             // Cyan, magenta, and yellow take light away: dark means all of them fully in.
             in SUBTRACTIVE_COLORS -> level = 1f - (1f - level) * colorFactor
@@ -220,6 +269,14 @@ class ValueEngine(val show: Showfile) {
         }
     }
 
+    /** Raw value that makes a fixture easy to find; null leaves the channel alone. The profile knows best. */
+    private fun highlightOf(channel: ChannelDef): Int? = when {
+        channel.highlightValue > 0 -> channel.highlightValue
+        channel.attribute in WHITE_LIGHT -> 65535
+        channel.attribute in SUBTRACTIVE_COLORS -> 0
+        else -> null
+    }
+
     /** An entry for a cell replaces the settings of the patch for that cell. */
     private fun isInverted(patch: PatchEntry, cell: Int, attribute: Attribute): Boolean {
         val override = if (cell == 0) null else patch.subFixturesList.find { it.index == cell }
@@ -241,16 +298,23 @@ class ValueEngine(val show: Showfile) {
         patchId: Int,
         cell: Int,
         attribute: Attribute,
-        precedence: Precedence
+        precedence: Precedence,
+        without: Int? = null,
     ): Float? {
-        val sources = activeValues[TargetKey(patchId, cell, attribute)]
-        if (sources.isNullOrEmpty()) return null
-
-        return if (precedence == Precedence.PRECEDENCE_HTP) {
-            sources.values.maxOf { it.value }
-        } else {
-            sources.values.maxBy { it.order }.value
+        val sources = activeValues[TargetKey(patchId, cell, attribute)] ?: return null
+        var best: SourceEntry? = null
+        for ((source, entry) in sources) {
+            if (source == without) continue
+            val old = best
+            val wins = when {
+                old == null -> true
+                entry.override != old.override -> entry.override
+                entry.override || precedence != Precedence.PRECEDENCE_HTP -> entry.order > old.order
+                else -> entry.value > old.value
+            }
+            if (wins) best = entry
         }
+        return best?.value
     }
 
 }
@@ -264,11 +328,22 @@ private val ADDITIVE_COLORS = setOf(
     Attribute.ATTRIBUTE_UV,
 )
 
+private val WHITE_LIGHT = setOf(
+    Attribute.ATTRIBUTE_INTENSITY,
+    Attribute.ATTRIBUTE_RED,
+    Attribute.ATTRIBUTE_GREEN,
+    Attribute.ATTRIBUTE_BLUE,
+    Attribute.ATTRIBUTE_WHITE,
+)
+
 private val SUBTRACTIVE_COLORS = setOf(
     Attribute.ATTRIBUTE_CYAN,
     Attribute.ATTRIBUTE_MAGENTA,
     Attribute.ATTRIBUTE_YELLOW,
 )
+
+/** A whole fixture, or one of its cells. */
+data class FixtureRef(val patchId: Int, val cell: Int = 0)
 
 private data class TargetKey(
     val patchId: Int,
@@ -278,7 +353,8 @@ private data class TargetKey(
 
 private data class SourceEntry(
     val value: Float,
-    val order: Long
+    val order: Long,
+    val override: Boolean,
 )
 
 
