@@ -35,44 +35,62 @@ namespace archx {
 
     void DmxOutput::Start() {
         if (!running_) {
-            // Check here: an exception in the send thread would end the whole program.
-            in_addr target{};
-            const bool multicast = config_.protocol == DmxProtocol::kSacn && config_.target_ip.empty();
-            if (!multicast && inet_pton(AF_INET, config_.target_ip.c_str(), &target) != 1) {
-                throw std::runtime_error("Invalid target IP address: " + config_.target_ip);
-            }
-            if (!std::isfinite(config_.frames_per_second) || config_.frames_per_second <= 0) {
-                throw std::runtime_error("The frame rate must be greater than zero");
-            }
-            if (config_.priority > kMaxSacnPriority) {
-                throw std::runtime_error("The sACN priority must be at most 200");
-            }
-            in_addr interface{};
-            if (!config_.interface_ip.empty() && inet_pton(AF_INET, config_.interface_ip.c_str(), &interface) != 1) {
-                throw std::runtime_error("Invalid interface address: " + config_.interface_ip);
-            }
-
-            socket_ = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-            if (socket_ == -1) {
-                throw std::runtime_error("Could not create socket");
-            }
-
-            int broadcast = 1;
-            if (setsockopt(socket_, SOL_SOCKET, SO_BROADCAST,
-                           reinterpret_cast<const char *>(&broadcast), sizeof(broadcast)) == -1) {
-                close(socket_);
-                socket_ = -1;
-                throw std::runtime_error("Could not set socket to broadcast");
-            }
-            if (!config_.interface_ip.empty() &&
-                setsockopt(socket_, IPPROTO_IP, IP_MULTICAST_IF, &interface, sizeof(interface)) == -1) {
-                close(socket_);
-                socket_ = -1;
-                throw std::runtime_error("No network card has the address " + config_.interface_ip);
-            }
-            running_ = true;
-            thread_ = std::thread(&DmxOutput::Run, this);
+            Launch(OpenSocket(config_));
         }
+    }
+
+    void DmxOutput::Configure(DmxOutputConfig config) {
+        if (!running_) {
+            config_ = std::move(config);
+            return;
+        }
+        const int next = OpenSocket(config);
+        Stop();
+        config_ = std::move(config);
+        Launch(next);
+    }
+
+    void DmxOutput::Launch(int socket) {
+        socket_ = socket;
+        running_ = true;
+        thread_ = std::thread(&DmxOutput::Run, this);
+    }
+
+    int DmxOutput::OpenSocket(const DmxOutputConfig &config) {
+        // Check here: an exception in the send thread would end the whole program.
+        in_addr target{};
+        const bool multicast = config.protocol == DmxProtocol::kSacn && config.target_ip.empty();
+        if (!multicast && inet_pton(AF_INET, config.target_ip.c_str(), &target) != 1) {
+            throw std::runtime_error("Invalid target IP address: " + config.target_ip);
+        }
+        if (!std::isfinite(config.frames_per_second) || config.frames_per_second <= 0) {
+            throw std::runtime_error("The frame rate must be greater than zero");
+        }
+        if (config.priority > kMaxSacnPriority) {
+            throw std::runtime_error("The sACN priority must be at most 200");
+        }
+        in_addr interface{};
+        if (!config.interface_ip.empty() && inet_pton(AF_INET, config.interface_ip.c_str(), &interface) != 1) {
+            throw std::runtime_error("Invalid interface address: " + config.interface_ip);
+        }
+
+        const int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        if (fd == -1) {
+            throw std::runtime_error("Could not create socket");
+        }
+
+        int broadcast = 1;
+        if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST,
+                       reinterpret_cast<const char *>(&broadcast), sizeof(broadcast)) == -1) {
+            close(fd);
+            throw std::runtime_error("Could not set socket to broadcast");
+        }
+        if (!config.interface_ip.empty() &&
+            setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &interface, sizeof(interface)) == -1) {
+            close(fd);
+            throw std::runtime_error("No network card has the address " + config.interface_ip);
+        }
+        return fd;
     }
 
     void DmxOutput::Stop() {

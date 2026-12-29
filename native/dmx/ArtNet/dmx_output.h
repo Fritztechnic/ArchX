@@ -55,6 +55,11 @@ namespace archx {
         // With sACN, receivers are told that the stream ends, so they need not wait for their timeout.
         void Stop();
 
+        // Changes where and how frames are sent; the frames themselves are kept. While running, the new
+        // configuration is checked first: if it is invalid, std::runtime_error is thrown and sending
+        // continues as before. Call it only from the thread that also starts and stops.
+        void Configure(DmxOutputConfig config);
+
         // Number of packets sent across all universes.
         uint64_t PacketsSent() const;
 
@@ -62,6 +67,11 @@ namespace archx {
         uint64_t SendErrors() const;
 
     private:
+        // Checks the configuration and opens a socket for it. Throws std::runtime_error.
+        static int OpenSocket(const DmxOutputConfig &config);
+
+        void Launch(int socket); // Starts the send thread, which must not be running.
+
         void Run(); // Send-thread loop.
 
         void Send(uint16_t universe, uint8_t sequence, const std::vector<uint8_t> &data, bool last);

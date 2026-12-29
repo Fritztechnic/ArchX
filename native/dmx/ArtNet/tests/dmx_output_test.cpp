@@ -385,6 +385,38 @@ static void test_invalid_sacn_settings_are_rejected() {
     CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
 }
 
+static void test_the_output_moves_while_running() {
+    Receiver first, second;
+    DmxOutput out(ConfigFor(first));
+    out.SetFrame(1, Ramp512());
+    out.Start();
+    CHECK(first.Receive().has_value());
+
+    DmxOutputConfig next = ConfigFor(second);
+    next.protocol = DmxProtocol::kSacn;
+    out.Configure(next);
+    const auto moved = second.ReceiveSacn();
+    CHECK(moved && moved->universe == 1 && moved->data == Ramp512()); // the frame was kept
+    for (int waiting = 0; waiting < 100 && first.Receive(); ++waiting) {} // what had already arrived
+    CHECK(!first.Receive());
+
+    next.target_ip = "nowhere";
+    CHECK_THROWS_RUNTIME(out.Configure(next));
+    const uint64_t before = out.PacketsSent();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(out.PacketsSent() > before); // a refused change does not interrupt the light
+}
+
+static void test_configure_before_start_applies_at_start() {
+    Receiver rx;
+    DmxOutput out;
+    out.Configure(ConfigFor(rx));
+    CHECK_EQ(out.PacketsSent(), uint64_t{0});
+    out.SetFrame(1, Ramp512());
+    out.Start();
+    CHECK(rx.Receive().has_value());
+}
+
 int main() {
     RUN(test_invalid_frames_are_rejected);
     RUN(test_start_rejects_an_invalid_configuration);
@@ -399,6 +431,8 @@ int main() {
     RUN(test_sacn_is_sent_and_ends_with_termination);
     RUN(test_sacn_uses_the_multicast_group_of_each_universe);
     RUN(test_invalid_sacn_settings_are_rejected);
+    RUN(test_the_output_moves_while_running);
+    RUN(test_configure_before_start_applies_at_start);
     RUN(test_rate_is_about_44_hz);
 
     if (failures == 0) {
