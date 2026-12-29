@@ -23,7 +23,7 @@ pub enum ContainerError {
     Io(std::io::Error),
     /// The file does not begin with "ARCHX".
     BadMagic,
-    /// The file comes from a newer format version.
+    /// The file comes from a newer format version, or its version is zero, which never existed.
     UnsupportedVersion(u32),
     /// The file is shorter than the header indicates (or shorter than the header itself).
     Truncated,
@@ -98,11 +98,12 @@ pub fn load_show(path: &Path) -> Result<Showfile, ContainerError> {
     }
 
     let version = u32::from_le_bytes(bytes[5..9].try_into().unwrap());
-    if version > FORMAT_VERSION {
+    if version == 0 || version > FORMAT_VERSION {
         return Err(ContainerError::UnsupportedVersion(version));
     }
 
-    let payload_len = u64::from_le_bytes(bytes[9..17].try_into().unwrap()) as usize;
+    let payload_len = usize::try_from(u64::from_le_bytes(bytes[9..17].try_into().unwrap()))
+        .map_err(|_| ContainerError::Truncated)?;
     let end = HEADER_LEN
         .checked_add(payload_len)
         .ok_or(ContainerError::Truncated)?;
@@ -262,6 +263,19 @@ mod tests {
             Err(ContainerError::UnsupportedVersion(v)) => assert_eq!(v, newer),
             other => panic!("expected UnsupportedVersion, got: {:?}", other),
         }
+    }
+
+    #[test]
+    fn version_zero_is_rejected() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("test.archx");
+        save_show(&path, &sample_show()).unwrap();
+
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[5..9].fill(0);
+        fs::write(&path, bytes).unwrap();
+
+        assert!(matches!(load_show(&path), Err(ContainerError::UnsupportedVersion(0))));
     }
 
     #[test]
