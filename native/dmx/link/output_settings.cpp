@@ -19,8 +19,17 @@ namespace archx::dmx::link {
 namespace {
 
 bool IsIpv4(const std::string& address) {
+  // inet_pton hört beim ersten Nullbyte auf und sähe nicht, was dahinter noch steht.
+  if (address.size() >= INET_ADDRSTRLEN || address.find('\0') != std::string::npos) {
+    return false;
+  }
   in_addr parsed{};
   return inet_pton(AF_INET, address.c_str(), &parsed) == 1;
+}
+
+std::string NotAnAddress(const std::string& text) {
+  // Beliebig Langes von der Leitung gehört nicht in die Meldung, sie muss selbst wieder in einen Rahmen passen.
+  return text.size() < 40 ? "„" + text + "“ ist keine IPv4-Adresse" : "Das ist keine IPv4-Adresse";
 }
 
 std::string TextOf(const sockaddr* address) {
@@ -33,10 +42,10 @@ std::string TextOf(const sockaddr* address) {
 
 std::string CheckOutput(const OutputSettings& s) {
   if (s.target_ip.empty() ? s.protocol != archx::DmxProtocol::kSacn : !IsIpv4(s.target_ip)) {
-    return s.target_ip.empty() ? "Art-Net braucht eine Zieladresse" : "„" + s.target_ip + "“ ist keine IPv4-Adresse";
+    return s.target_ip.empty() ? "Art-Net braucht eine Zieladresse" : NotAnAddress(s.target_ip);
   }
   if (!s.interface_ip.empty() && !IsIpv4(s.interface_ip)) {
-    return "„" + s.interface_ip + "“ ist keine IPv4-Adresse";
+    return NotAnAddress(s.interface_ip);
   }
   if (s.priority > archx::kMaxSacnPriority) {
     return "Die sACN-Priorität geht nur bis 200";

@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <cerrno>
 #include <cstdint>
+#include <exception>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -114,7 +115,12 @@ bool LinkServer::sendStatus(int client) {
   if (!status_) {
     return true;
   }
-  const std::vector<std::uint8_t> message = encodeFrame(status_());
+  std::vector<std::uint8_t> message;
+  try {
+    message = encodeFrame(status_());
+  } catch (const std::exception&) {
+    return true;  // Too large to send. An exception must not leave the network thread: it would end the whole program.
+  }
   // A status is far smaller than the send buffer. If it does not fit, the client has stopped reading, and waiting
   // for it would hold up the light.
   const ssize_t sent = send(client, message.data(), message.size(), MSG_DONTWAIT | MSG_NOSIGNAL);

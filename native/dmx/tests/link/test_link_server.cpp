@@ -305,6 +305,24 @@ TEST(clients_receive_the_status_after_connecting_and_when_it_changes) {
   CHECK(next.waitForClose());
 }
 
+TEST(a_status_that_cannot_be_sent_does_not_end_the_program) {
+  FakeSink sink;
+  std::atomic<int> size{100000};
+  LinkServer server(sink, testParse, [&]() -> Bytes {
+    if (size == 0) throw std::runtime_error("no status");
+    return Bytes(static_cast<std::size_t>(size.load()), 1);
+  });
+  CHECK(server.start(0));
+  TcpClient c;
+  CHECK(c.connect(server.port()));
+  CHECK(c.sendAll(wireMessage(0, 7)));
+  CHECK(waitFor([&] { return sink.count() == 1; }));
+  size = 0;
+  server.notify();
+  CHECK(c.sendAll(wireMessage(0, 8)));
+  CHECK(waitFor([&] { return sink.count() == 2; }));
+}
+
 TEST(a_client_that_never_reads_does_not_hold_up_the_server) {
   FakeSink sink;
   LinkServer server(sink, testParse, [] { return Bytes(60000, 1); });

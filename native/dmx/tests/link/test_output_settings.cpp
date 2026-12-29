@@ -33,6 +33,15 @@ TEST(only_usable_settings_pass) {
   CHECK(!CheckOutput({archx::DmxProtocol::kSacn, "", "", 201}).empty());
 }
 
+TEST(hostile_addresses_are_refused_with_a_short_message) {
+  for (const std::string& ip : {std::string("127.0.0.1\0x", 11), std::string(1, '\0'), std::string(60000, '1')}) {
+    const std::string target = CheckOutput({archx::DmxProtocol::kArtNet, ip, "", 100});
+    const std::string card = CheckOutput({archx::DmxProtocol::kSacn, "", ip, 100});
+    CHECK(!target.empty() && target.size() < 200);
+    CHECK(!card.empty() && card.size() < 200);
+  }
+}
+
 TEST(settings_survive_in_a_file_and_the_folder_is_created) {
   TempDir dir;
   const std::string file = dir.path / "config" / "output.txt";

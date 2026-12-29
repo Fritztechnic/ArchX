@@ -283,6 +283,8 @@ TEST(the_master_moves_the_output_and_hears_about_it) {
   const auto refused = statusWhere(c, [](const auto& s) { return !s.error().empty(); });
   CHECK(refused.has_value());
   CHECK_EQ(refused->settings().target_ip(), std::string("127.0.0.1"));
+  CHECK(c.sendAll(changeTo(artnet(std::string(60000, '1')))));  // die Meldung dazu muss noch in einen Rahmen passen
+  CHECK(statusWhere(c, [](const auto& s) { return !s.error().empty(); }).has_value());
   rx.flush();
   CHECK(rx.next(500).has_value());                // die Lampen bleiben an
 }
