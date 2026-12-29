@@ -349,4 +349,40 @@ class DmxLinkClientTest {
         c.sendFrame(2, frame(3))
         assertEquals(3, s.drain().single().second[0].toInt())
     }
+
+    @Test
+    fun requestsGoOutOnceAndMessagesComeBack() {
+        val server = track(TestServer())
+        val messages = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val links = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        val client = track(DmxLinkClient(server.port, serializer = testSerializer, reconnectDelayMs = 20, onMessage = { messages += String(it); error("a listener must not end the reader") }, onConnection = { links += it }))
+        assertFalse(client.request("early".toByteArray()), "nobody is connected yet")
+        client.start()
+        val first = track(server.accept())
+        assertTrue(awaitTrue { client.isConnected })
+        assertFalse(client.request(ByteArray(70_000)), "does not fit into a frame")
+        assertTrue(client.request("one".toByteArray()))
+        client.sendFrame(0, frame(1))
+        assertEquals("one", String(first.readFrame()!!))
+        assertEquals(0, decode(first.readFrame()!!).first)
+        first.getOutputStream().write(FrameCodec.encode("a".toByteArray()) + FrameCodec.encode("b".toByteArray()))
+        assertTrue(awaitTrue { messages.toList() == listOf("a", "b") }, "$messages")
+
+        first.close()
+        val second = track(server.accept())
+        assertTrue(awaitTrue { links.toList() == listOf(true, false, true) }, "$links")
+        assertEquals(listOf(0), second.drain().map { it.first }, "only frames are repeated")
+    }
+
+    @Test
+    fun nonsenseFromTheSubmasterDoesNotStopTheFrames() {
+        val server = track(TestServer())
+        val client = track(DmxLinkClient(server.port, serializer = testSerializer, reconnectDelayMs = 20)).also { it.start() }
+        val peer = track(server.accept())
+        peer.getOutputStream().write(ByteArray(64))   // length 0 is a framing error
+        client.sendFrame(4, frame(9))
+        assertEquals(4, decode(peer.readFrame()!!).first)
+        client.sendFrame(5, frame(9))
+        assertEquals(5, decode(peer.readFrame()!!).first)
+    }
 }

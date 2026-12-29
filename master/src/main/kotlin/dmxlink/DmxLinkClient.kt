@@ -25,6 +25,8 @@ import kotlin.concurrent.thread
  * restored after a submaster restart. [close] is idempotent and closes the
  * socket promptly, including while connecting or waiting.
  *
+ * The submaster answers with messages of its own, in the same framing ([onMessage]).
+ *
  * Wire format: [FrameCodec.encode] applied to `serializer(universe, data)`.
  *
  * @param serializer injectable so tests can run without Protobuf.
@@ -34,11 +36,16 @@ class DmxLinkClient(
     private val host: String = "127.0.0.1",
     private val serializer: (universe: Int, data: ByteArray) -> ByteArray = DmxFrameProto::serialize,
     private val reconnectDelayMs: Long = 500,
+    /** A message from the submaster. Runs on the reader thread. */
+    private val onMessage: (ByteArray) -> Unit = {},
+    /** [isConnected] has changed. A lost connection is reported before the next one is made. */
+    private val onConnection: (Boolean) -> Unit = {},
 ) : AutoCloseable {
 
     private val lock = Object()
     private val latest = TreeMap<Int, ByteArray>()   // Latest copied frame per universe.
     private val dirty = TreeSet<Int>()               // Universes changed since the last send.
+    private val requests = ArrayDeque<ByteArray>()   // Encoded. Go out before the frames, and only on the current connection.
     private var started = false
     private var closed = false
     @Volatile private var connected = false
@@ -92,6 +99,20 @@ class DmxLinkClient(
 
     }
 
+    /**
+     * Sends a message that is not a frame, once and in order. Unlike frames it is not kept for later.
+     *
+     * @return false if the submaster is not connected or the message does not fit into a frame.
+     */
+    fun request(payload: ByteArray): Boolean = synchronized(lock) {
+        // Encode here: an exception in the sender thread would darken all universes.
+        val frame = runCatching { FrameCodec.encode(payload) }.getOrNull()
+        if (frame == null || closed || !connected) return false
+        requests += frame
+        lock.notifyAll()
+        true
+    }
+
     override fun close() {
         synchronized(lock) {
             if (closed) {
@@ -121,7 +142,8 @@ class DmxLinkClient(
                     s.tcpNoDelay = true   // A frame must not wait for the next one (Nagle).
                     s.connect(InetSocketAddress(host, port), 5000)
                     if (isClosed()) break
-                    connected = true
+                    synchronized(lock) { connected = true }
+                    report(true)
 
                     val peerGone = AtomicBoolean(false)
                     watchForPeerClose(s, peerGone)
@@ -130,23 +152,28 @@ class DmxLinkClient(
 
                     while (true) {
                         val stop = synchronized(lock) {
-                            while (!closed && !peerGone.get() && dirty.isEmpty()) {
+                            while (!closed && !peerGone.get() && dirty.isEmpty() && requests.isEmpty()) {
                                 lock.wait()
                             }
                             closed || peerGone.get()
                         }
                         if (stop) break
+                        sendRequests(s)
                         sendDirtyFrames(s)
                     }
                 } catch (_: IOException) {
                     // Connection or write failed, or close() closed the socket.
                 }catch (_: InterruptedException){}
                 finally {
-                    connected = false
+                    val lost = synchronized(lock) {
+                        requests.clear()
+                        connected.also { connected = false }
+                    }
                     runCatching { s.close() }
                     synchronized(lock){
                         if (socket === s) socket = null
                     }
+                    if (lost) report(false)
                 }
                 waitReconnectDelay()
             }
@@ -155,14 +182,23 @@ class DmxLinkClient(
         }
     }
 
+    private fun report(isUp: Boolean) {
+        runCatching { onConnection(isUp) }
+    }
+
     private fun isClosed(): Boolean = synchronized(lock) { closed }
 
     private fun watchForPeerClose(s: Socket, peerGone: AtomicBoolean) {
         thread(isDaemon = true, name = "dmx-link-reader") {
             try {
                 val input = s.getInputStream()
-                while (input.read() != -1) {
-                    // The submaster does not send responses; ignore any received bytes.
+                val decoder = FrameDecoder()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val size = input.read(buffer)
+                    if (size == -1) break
+                    // After a framing error nothing readable follows. The light matters more, so keep the connection.
+                    if (!decoder.failed) decoder.feed(buffer, 0, size).forEach { runCatching { onMessage(it) } }
                 }
             } catch (_: IOException) {
                 // The socket was closed locally or by the peer.
@@ -181,6 +217,14 @@ class DmxLinkClient(
                 lock.wait(remainingMs)
             }
         }
+    }
+
+    private fun sendRequests(s: Socket) {
+        val waiting = synchronized(lock) { requests.toList().also { requests.clear() } }
+        if (waiting.isEmpty()) return
+        val output = s.getOutputStream()
+        waiting.forEach(output::write)
+        output.flush()
     }
 
     private fun sendAllLatest(s: Socket) {
