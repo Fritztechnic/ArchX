@@ -3,7 +3,9 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <thread>
+#include <vector>
 
 #include "dmx/include/link/dmx_frame_proto.h"
 #include "dmx/include/link/frame_sink.h"
@@ -18,9 +20,15 @@ namespace archx::dmx::link {
 // preserve the sink's latest output; framing errors close only that connection,
 // while invalid payload contents do not. stop() returns promptly even when the
 // network thread is waiting for input.
+//
+// With a status source, the server also answers: each client receives the
+// current status after connecting and after every notify().
 class LinkServer {
  public:
-  explicit LinkServer(FrameSink& sink, PayloadParser parser = parseDmxFrame);
+  // Returns the payload of the status message. Called on the network thread.
+  using StatusSource = std::function<std::vector<std::uint8_t>()>;
+
+  explicit LinkServer(FrameSink& sink, PayloadParser parser = parseDmxFrame, StatusSource status = nullptr);
   ~LinkServer();  // Calls stop().
   LinkServer(const LinkServer&) = delete;
   LinkServer& operator=(const LinkServer&) = delete;
@@ -35,20 +43,25 @@ class LinkServer {
   // Number of accepted connections.
   std::uint64_t connectionsAccepted() const { return accepted_.load(); }
 
+  // The status has changed. Call it from the sink or from the thread that starts and stops the server.
+  void notify();
+
   // Idempotent; safe before start() and from the destructor. Does not throw.
   void stop();
 
  private:
   void run();  // Accepts and reads clients, forwarding bytes to LinkSession.
+  bool sendStatus(int client);  // False if the client does not take it.
 
   FrameSink& sink_;
   PayloadParser parser_;
+  StatusSource status_;
   std::atomic<std::uint64_t> accepted_{0};
   std::uint16_t port_ = 0;
   std::atomic<bool> running_{false};
   std::thread thread_;
   // poll() watches the wake pipe, listening socket, and active client.
-  // stop() writes to the pipe to wake the network thread.
+  // stop() and notify() write to the pipe to wake the network thread.
   UniqueFd listenFd_;
   UniqueFd wakeRead_;
   UniqueFd wakeWrite_;

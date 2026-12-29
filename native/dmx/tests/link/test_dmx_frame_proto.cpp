@@ -88,4 +88,15 @@ TEST(serialize_parse_roundtrip) {
   CHECK_EQ(out->data, in.data);
 }
 
+TEST(an_output_change_survives_the_wire) {
+  DmxFrame change;
+  change.output = OutputSettings{archx::DmxProtocol::kSacn, "", "10.0.0.5", 120};
+  const Bytes wire = serializeDmxFrame(change);
+  const auto parsed = parseDmxFrame(wire.data(), wire.size());
+  CHECK(parsed.has_value() && parsed->output == change.output);
+  CHECK(parsed->data.empty());  // an older submaster skips it for this reason
+  const Bytes frame = serializeDmxFrame({3, Bytes(512, 1), {}});
+  CHECK(!parseDmxFrame(frame.data(), frame.size())->output.has_value());
+}
+
 ARCHX_TEST_MAIN()

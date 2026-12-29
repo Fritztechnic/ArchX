@@ -253,6 +253,14 @@ class FakeSink : public archx::dmx::link::FrameSink {
     std::lock_guard<std::mutex> l(m_);
     entries_.push_back({u, d});
   }
+  void setOutput(const archx::dmx::link::OutputSettings& s) override {
+    std::lock_guard<std::mutex> l(m_);
+    outputs_.push_back(s);
+  }
+  std::vector<archx::dmx::link::OutputSettings> outputs() const {
+    std::lock_guard<std::mutex> l(m_);
+    return outputs_;
+  }
   std::size_t count() const {
     std::lock_guard<std::mutex> l(m_);
     return entries_.size();
@@ -271,6 +279,7 @@ class FakeSink : public archx::dmx::link::FrameSink {
  private:
   mutable std::mutex m_;
   std::vector<Entry> entries_;
+  std::vector<archx::dmx::link::OutputSettings> outputs_;
 };
 inline bool allBytesEqual(const archx::dmx::link::UniverseData& d, std::uint8_t v) {
   return std::all_of(d.begin(), d.end(), [v](std::uint8_t b) { return b == v; });
@@ -305,6 +314,23 @@ class TcpClient {
       std::this_thread::sleep_for(std::chrono::microseconds(delayUs));
     }
     return true;
+  }
+  // Returns the payload of the next message, or nullopt after timeoutMs or when the connection ends.
+  std::optional<Bytes> nextMessage(int timeoutMs = 2000) {
+    auto exactly = [&](std::size_t size) -> std::optional<Bytes> {
+      Bytes out(size);
+      for (std::size_t have = 0; have < size;) {
+        pollfd p{fd_, POLLIN, 0};
+        if (::poll(&p, 1, timeoutMs) <= 0) return std::nullopt;
+        ssize_t n = ::recv(fd_, out.data() + have, size - have, 0);
+        if (n <= 0) return std::nullopt;
+        have += static_cast<std::size_t>(n);
+      }
+      return out;
+    };
+    auto header = exactly(4);
+    if (!header) return std::nullopt;
+    return exactly((*header)[0] | ((*header)[1] << 8) | ((*header)[2] << 16) | (static_cast<std::size_t>((*header)[3]) << 24));
   }
   // Returns true once the peer has closed the connection (EOF or reset).
   bool waitForClose(int timeoutMs = 2000) {

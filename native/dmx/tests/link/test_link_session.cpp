@@ -161,4 +161,17 @@ TEST(uses_the_injected_parser_once_per_frame_with_exact_payload) {
   CHECK_EQ(seen[1], p2);
 }
 
+TEST(an_output_change_goes_to_the_sink_in_order_and_is_no_frame) {
+  FakeSink sink;
+  LinkSession session(sink);
+  DmxFrame change;
+  change.output = OutputSettings{archx::DmxProtocol::kArtNet, "10.0.0.255", "", 0};
+  const Bytes bytes = concat({wireMessage(0, 1), framed(serializeDmxFrame(change)), wireMessage(1, 2)});
+  CHECK(session.onBytes(bytes.data(), bytes.size()));
+  CHECK_EQ(sink.count(), std::size_t{2});
+  CHECK(sink.outputs() == std::vector<OutputSettings>{*change.output});
+  CHECK_EQ(session.stats().outputChanges, std::uint64_t{1});
+  CHECK_EQ(session.stats().framesInvalid, std::uint64_t{0});
+}
+
 ARCHX_TEST_MAIN()

@@ -14,6 +14,7 @@ struct LinkStats {
   std::uint64_t framesApplied = 0;    // Forwarded to the sink.
   std::uint64_t framesMalformed = 0;  // Payload could not be parsed as DmxFrame.
   std::uint64_t framesInvalid = 0;    // Parsed, but universe or data size is invalid.
+  std::uint64_t outputChanges = 0;    // Requests to change the output, forwarded to the sink.
   std::uint64_t framingErrors = 0;    // Stream protocol errors, counted once each.
 };
 

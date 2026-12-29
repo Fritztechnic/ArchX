@@ -34,6 +34,10 @@ std::optional<DmxFrame> parseDmxFrame(const std::uint8_t* payload, std::size_t s
 
   const std::string& bytes = msg.data();
   frame.data.assign(bytes.begin(), bytes.end());
+  if (msg.has_set_output())
+  {
+    frame.output = FromProto(msg.set_output());
+  }
 
   return frame;
 }
@@ -43,6 +47,10 @@ std::vector<std::uint8_t> serializeDmxFrame(const DmxFrame& frame) {
 
   msg.set_universe(frame.universe);
   msg.set_data(std::string(frame.data.begin(), frame.data.end()));
+  if (frame.output)
+  {
+    ToProto(*frame.output, *msg.mutable_set_output());
+  }
 
   const std::size_t size = msg.ByteSizeLong();
   if (size > static_cast<std::size_t>(std::numeric_limits<int>::max()))

@@ -29,14 +29,6 @@ std::string TextOf(const sockaddr* address) {
   return text;
 }
 
-void ToProto(const OutputSettings& settings, archx::dmxlink::OutputSettings& message) {
-  message.set_protocol(settings.protocol == archx::DmxProtocol::kSacn ? archx::dmxlink::OutputSettings::SACN
-                                                                      : archx::dmxlink::OutputSettings::ART_NET);
-  message.set_target_ip(settings.target_ip);
-  message.set_interface_ip(settings.interface_ip);
-  message.set_priority(settings.priority);
-}
-
 }  // namespace
 
 std::string CheckOutput(const OutputSettings& s) {
@@ -75,6 +67,14 @@ std::vector<NetworkCard> NetworkCards() {
 OutputSettings FromProto(const archx::dmxlink::OutputSettings& message) {
   return {message.protocol() == archx::dmxlink::OutputSettings::SACN ? archx::DmxProtocol::kSacn : archx::DmxProtocol::kArtNet,
           message.target_ip(), message.interface_ip(), message.priority()};
+}
+
+void ToProto(const OutputSettings& settings, archx::dmxlink::OutputSettings& message) {
+  message.set_protocol(settings.protocol == archx::DmxProtocol::kSacn ? archx::dmxlink::OutputSettings::SACN
+                                                                      : archx::dmxlink::OutputSettings::ART_NET);
+  message.set_target_ip(settings.target_ip);
+  message.set_interface_ip(settings.interface_ip);
+  message.set_priority(settings.priority);
 }
 
 std::vector<std::uint8_t> SerializeStatus(const OutputStatus& status) {

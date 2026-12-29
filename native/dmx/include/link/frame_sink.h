@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "dmx/include/link/output_settings.h"
+
 namespace archx::dmx::link {
 
 inline constexpr std::size_t kUniverseSize = 512;
@@ -21,6 +23,8 @@ class FrameSink {
  public:
   virtual ~FrameSink() = default;
   virtual void setFrame(std::uint16_t universe, const UniverseData& data) = 0;
+  // The master wants the output to go somewhere else. Same thread as setFrame(); must not throw.
+  virtual void setOutput(const OutputSettings&) {}
 };
 
 }  // namespace archx::dmx::link

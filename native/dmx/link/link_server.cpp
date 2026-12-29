@@ -20,8 +20,8 @@ namespace {
 constexpr int kAcceptRetryMs = 50;
 }  // namespace
 
-LinkServer::LinkServer(FrameSink& sink, PayloadParser parser)
-    : sink_(sink), parser_(std::move(parser)) {}
+LinkServer::LinkServer(FrameSink& sink, PayloadParser parser, StatusSource status)
+    : sink_(sink), parser_(std::move(parser)), status_(std::move(status)) {}
 
 LinkServer::~LinkServer() { stop(); }
 
@@ -103,6 +103,24 @@ void LinkServer::stop() {
   }
 }
 
+void LinkServer::notify() {
+  if (running_.load() && status_) {
+    const std::uint8_t byte = 1;
+    (void)write(wakeWrite_.get(), &byte, 1);
+  }
+}
+
+bool LinkServer::sendStatus(int client) {
+  if (!status_) {
+    return true;
+  }
+  const std::vector<std::uint8_t> message = encodeFrame(status_());
+  // A status is far smaller than the send buffer. If it does not fit, the client has stopped reading, and waiting
+  // for it would hold up the light.
+  const ssize_t sent = send(client, message.data(), message.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+  return sent == static_cast<ssize_t>(message.size());
+}
+
 void LinkServer::run() {
   LinkSession session(sink_, parser_);
   UniqueFd clientFd;
@@ -125,7 +143,15 @@ void LinkServer::run() {
       break;
     }
     if (fds[0].revents & POLLIN) {
-      break;
+      std::uint8_t woken[64];
+      (void)read(wakeRead_.get(), woken, sizeof(woken));
+      if (!running_.load()) {
+        break;
+      }
+      if (clientFd.get() >= 0 && !sendStatus(clientFd.get())) {
+        clientFd.reset();
+      }
+      continue;
     }
 
     if (fds[1].revents & POLLIN) {
@@ -134,6 +160,9 @@ void LinkServer::run() {
         clientFd.reset(fd);
         session.reset();
         ++accepted_;
+        if (!sendStatus(fd)) {
+          clientFd.reset();
+        }
         continue;
       }
       if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {

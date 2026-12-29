@@ -7,6 +7,8 @@
 #include <optional>
 #include <vector>
 
+#include "dmx/include/link/output_settings.h"
+
 namespace archx::dmx::link {
 
 // In-memory representation of archx.dmxlink.DmxFrame (schema/dmx_link.proto),
@@ -15,6 +17,7 @@ namespace archx::dmx::link {
 struct DmxFrame {
   std::uint32_t universe = 0;
   std::vector<std::uint8_t> data;
+  std::optional<OutputSettings> output;  // Set: the message changes the output and carries no frame.
 };
 
 using PayloadParser =

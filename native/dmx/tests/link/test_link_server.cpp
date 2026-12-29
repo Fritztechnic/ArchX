@@ -282,4 +282,42 @@ TEST(running_out_of_file_descriptors_neither_spins_nor_disturbs_the_current_clie
   ::close(waiting);
 }
 
+TEST(clients_receive_the_status_after_connecting_and_when_it_changes) {
+  FakeSink sink;
+  std::atomic<std::uint8_t> state{1};
+  LinkServer server(sink, testParse, [&] { return Bytes{state.load()}; });
+  server.notify();  // before start: harmless
+  CHECK(server.start(0));
+  server.notify();  // without a client: harmless
+  TcpClient c;
+  CHECK(c.connect(server.port()));
+  CHECK(c.nextMessage() == Bytes{1});
+  state = 2;
+  server.notify();
+  CHECK(c.nextMessage() == Bytes{2});
+  CHECK(c.sendAll(wireMessage(0, 7)));  // still reads as before
+  CHECK(waitFor([&] { return sink.count() == 1; }));
+  TcpClient next;
+  CHECK(next.connect(server.port()));
+  CHECK(next.nextMessage() == Bytes{2});
+  server.stop();
+  server.notify();
+  CHECK(next.waitForClose());
+}
+
+TEST(a_client_that_never_reads_does_not_hold_up_the_server) {
+  FakeSink sink;
+  LinkServer server(sink, testParse, [] { return Bytes(60000, 1); });
+  CHECK(server.start(0));
+  TcpClient deaf;
+  CHECK(deaf.connect(server.port()));
+  for (int i = 0; i < 300; ++i) {
+    server.notify();
+    sleepMs(1);
+  }
+  TcpClient c;
+  CHECK(c.connect(server.port()));
+  CHECK(c.nextMessage().has_value());
+}
+
 ARCHX_TEST_MAIN()

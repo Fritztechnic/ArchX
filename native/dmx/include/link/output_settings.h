@@ -46,6 +46,7 @@ std::string CheckOutput(const OutputSettings& settings);
 std::vector<NetworkCard> NetworkCards();
 
 OutputSettings FromProto(const archx::dmxlink::OutputSettings& message);
+void ToProto(const OutputSettings& settings, archx::dmxlink::OutputSettings& message);
 
 // Inhalt einer Nachricht OutputStatus (schema/dmx_link.proto), ohne Rahmen.
 std::vector<std::uint8_t> SerializeStatus(const OutputStatus& status);

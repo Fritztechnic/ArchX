@@ -39,6 +39,12 @@ void LinkSession::handlePayload(const std::vector<std::uint8_t>& payload) {
     return;
   }
 
+  if (frame->output.has_value()) {
+    sink_.setOutput(*frame->output);
+    ++stats_.outputChanges;
+    return;
+  }
+
   if (frame->universe > kMaxUniverse || frame->data.size() != kUniverseSize) {
     ++stats_.framesInvalid;
     return;
