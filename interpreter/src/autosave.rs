@@ -85,30 +85,31 @@ pub fn prune_autosaves(dir: &Path, show_name: &str, keep: usize) -> Result<(), C
     Ok(())
 }
 
-/// Load the main file. If that fails, use the newest readable autosave.
+/// Load the main file. If it is missing or damaged, use the newest readable autosave.
 /// If no readable files are available, return the original main-file error.
-pub fn load_with_fallback(main_path: &Path, autosave_dir: &Path, show_name: &str) -> Result<Showfile, ContainerError> {
-    let main_show = main_path;
-    let fallback_list = numbered_autosaves(autosave_dir, show_name)?;
-
-    match load_show(main_show) {
-        Ok(main_show) => Ok(main_show),
-        Err(original_error) => {
-            for backup_tuple in &fallback_list {
-                let backup_path = &backup_tuple.1;
-
-                if let Ok(backup_show) = load_show(backup_path) {
-                    return Ok(backup_show);
-                }
-            }
-
-            if fallback_list.is_empty() {
-                Err(original_error)
-            } else {
-                Err(ContainerError::Corrupt("All Showfiles and Autosaves are Corrupted".parse().unwrap()))
-            }
+///
+/// A file from a newer program version is intact. Falling back to an old backup would hide that,
+/// and saving it afterwards would destroy the newer show.
+pub fn load_with_fallback(main_path: &Path, autosave_dir: &Path, show_name: &str) -> Result<Loaded, ContainerError> {
+    let error = match load_show(main_path) {
+        Ok(show) => return Ok(Loaded { show, backup: None }),
+        Err(e @ ContainerError::UnsupportedVersion(_)) => return Err(e),
+        Err(e) => e,
+    };
+    let backups = list_autosaves(autosave_dir, show_name).unwrap_or_default();
+    for path in backups {
+        if let Ok(show) = load_show(&path) {
+            return Ok(Loaded { show, backup: Some((path, error)) });
         }
     }
+    Err(error)
+}
+
+/// A loaded show and, if it came from a backup, which one and what was wrong with the main file.
+#[derive(Debug)]
+pub struct Loaded {
+    pub show: Showfile,
+    pub backup: Option<(PathBuf, ContainerError)>,
 }
 
 #[cfg(test)]
@@ -254,7 +255,7 @@ mod tests {
 
         let show = load_with_fallback(&main, &autosaves, "Testshow").unwrap();
 
-        assert_eq!(show.name, "Haupt");
+        assert_eq!(show.show.name, "Haupt");
     }
 
     #[test]
@@ -268,7 +269,7 @@ mod tests {
 
         let show = load_with_fallback(&main, &autosaves, "Testshow").unwrap();
 
-        assert_eq!(show.name, "neu");
+        assert_eq!(show.show.name, "neu");
     }
 
     #[test]
@@ -280,7 +281,7 @@ mod tests {
 
         let show = load_with_fallback(&main, &autosaves, "Testshow").unwrap();
 
-        assert_eq!(show.name, "Sicherung");
+        assert_eq!(show.show.name, "Sicherung");
     }
 
     #[test]
@@ -298,7 +299,7 @@ mod tests {
 
         let show = load_with_fallback(&main, &autosaves, "Testshow").unwrap();
 
-        assert_eq!(show.name, "alt");
+        assert_eq!(show.show.name, "alt");
     }
 
     #[test]
@@ -311,5 +312,44 @@ mod tests {
         let result = load_with_fallback(&main, &autosaves, "Testshow");
 
         assert!(matches!(result, Err(ContainerError::Truncated)));
+    }
+
+    // This used to report "all backups are corrupt" instead of what is wrong with the show itself.
+    #[test]
+    fn unreadable_backups_do_not_hide_the_error_of_the_main_file() {
+        let dir = tempdir().unwrap();
+        let main = dir.path().join("missing.archx");
+        let backup = write_autosave(dir.path(), "Testshow", &show_named("x")).unwrap();
+        fs::write(&backup, b"kaputt").unwrap();
+
+        let result = load_with_fallback(&main, dir.path(), "Testshow");
+
+        assert!(matches!(result, Err(ContainerError::Io(_))));
+    }
+
+    #[test]
+    fn an_unreadable_backup_folder_does_not_block_a_healthy_show() {
+        let dir = tempdir().unwrap();
+        let main = dir.path().join("Testshow.archx");
+        let not_a_folder = dir.path().join("autosave");
+        save_show(&main, &show_named("Haupt")).unwrap();
+        fs::write(&not_a_folder, b"").unwrap();
+
+        assert_eq!(load_with_fallback(&main, &not_a_folder, "Testshow").unwrap().show.name, "Haupt");
+    }
+
+    #[test]
+    fn a_show_from_a_newer_version_is_not_replaced_by_a_backup() {
+        let dir = tempdir().unwrap();
+        let main = dir.path().join("Testshow.archx");
+        save_show(&main, &show_named("neu")).unwrap();
+        let mut bytes = fs::read(&main).unwrap();
+        bytes[5] = 99;
+        fs::write(&main, bytes).unwrap();
+        write_autosave(dir.path(), "Testshow", &show_named("alt")).unwrap();
+
+        let result = load_with_fallback(&main, dir.path(), "Testshow");
+
+        assert!(matches!(result, Err(ContainerError::UnsupportedVersion(99))));
     }
 }
