@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -59,6 +60,21 @@ static int failures = 0;
         if (!thrown) {                                                               \
             std::cerr << "ERROR " << __FILE__ << ":" << __LINE__                    \
                       << ": expected std::invalid_argument at " #expr "\n";         \
+            ++failures;                                                              \
+        }                                                                            \
+    } while (0)
+
+#define CHECK_THROWS_RUNTIME(expr)                                                   \
+    do {                                                                             \
+        bool thrown = false;                                                         \
+        try {                                                                        \
+            (void)(expr);                                                            \
+        } catch (const std::runtime_error &) {                                     \
+            thrown = true;                                                           \
+        }                                                                            \
+        if (!thrown) {                                                               \
+            std::cerr << "ERROR " << __FILE__ << ":" << __LINE__                    \
+                      << ": expected std::runtime_error at " #expr "\n";         \
             ++failures;                                                              \
         }                                                                            \
     } while (0)
@@ -276,8 +292,23 @@ static void test_invalid_frames_are_rejected() {
     CHECK_THROWS_INVALID(out.SetFrame(1, std::vector<uint8_t>(513, 0))); // Frame is too large.
 }
 
+// These used to throw inside the send thread, which ends the program.
+static void test_start_rejects_an_invalid_configuration() {
+    for (const char *ip: {"999.1.1.1", "", "example.org"}) {
+        DmxOutputConfig config;
+        config.target_ip = ip;
+        CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
+    }
+    for (double fps: {0.0, -5.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        DmxOutputConfig config;
+        config.frames_per_second = fps;
+        CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
+    }
+}
+
 int main() {
     RUN(test_invalid_frames_are_rejected);
+    RUN(test_start_rejects_an_invalid_configuration);
     RUN(test_stop_and_destructor_without_start_are_harmless);
     RUN(test_nothing_is_sent_without_a_frame);
     RUN(test_frame_is_sent_repeatedly);

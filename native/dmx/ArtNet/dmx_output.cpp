@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -34,7 +35,16 @@ namespace archx {
 
     void DmxOutput::Start() {
         if (!running_) {
-            socket_ = socket(AF_INET, SOCK_DGRAM, 0);
+            // Check here: an exception in the send thread would end the whole program.
+            in_addr target{};
+            if (inet_pton(AF_INET, config_.target_ip.c_str(), &target) != 1) {
+                throw std::runtime_error("Invalid target IP address: " + config_.target_ip);
+            }
+            if (!std::isfinite(config_.frames_per_second) || config_.frames_per_second <= 0) {
+                throw std::runtime_error("The frame rate must be greater than zero");
+            }
+
+            socket_ = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
             if (socket_ == -1) {
                 throw std::runtime_error("Could not create socket");
             }
@@ -72,9 +82,7 @@ namespace archx {
         addr.sin_family = AF_INET;
         addr.sin_port = htons(config_.port);
 
-        if (inet_pton(AF_INET, config_.target_ip.c_str(), &addr.sin_addr) != 1) {
-            throw std::runtime_error("Invalid target IP address");
-        }
+        inet_pton(AF_INET, config_.target_ip.c_str(), &addr.sin_addr); // checked in Start()
 
         const auto tick = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / config_.frames_per_second));

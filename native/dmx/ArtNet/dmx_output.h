@@ -37,7 +37,8 @@ namespace archx {
         // Data has 1 to 512 values. Throws std::invalid_argument for invalid arguments.
         void SetFrame(uint16_t universe, const std::vector<uint8_t> &data);
 
-        // Starts the send thread. Throws std::runtime_error if the socket cannot be created.
+        // Starts the send thread. Throws std::runtime_error if the configuration is invalid or the
+        // socket cannot be created; nothing is running then.
         void Start();
 
         // Stops the loop and waits for the thread. Multiple calls are harmless.
