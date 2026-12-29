@@ -1,6 +1,7 @@
 // Validates fixture channel layouts, patch IDs, and DMX address assignments.
 package patchbuilding
 
+import dev.archx.schema.CueList
 import dev.archx.schema.PatchEntry
 import dev.archx.schema.Showfile
 
@@ -179,6 +180,26 @@ fun validateShow(show: Showfile) {
             }
             last = patch
             end = patch.address + typesById.getValue(patch.fixtureTypeId).channelCount - 1
+        }
+    }
+
+    validateCueLists(show.cueListsList)
+}
+
+/** Cues may name fixtures that no longer exist: removing one must not make the whole show unloadable. */
+private fun validateCueLists(lists: List<CueList>) {
+    require(lists.all { it.id >= 1 }) { "Cue list IDs must be at least 1" }
+    require(lists.distinctBy { it.id }.size == lists.size) { "Cue list IDs must be unique" }
+    for (list in lists) {
+        for ((before, cue) in list.cuesList.zipWithNext()) {
+            require(before.number < cue.number) {
+                "Cues of list ${list.id} must ascend, but ${cue.number} follows ${before.number}"
+            }
+        }
+        for (cue in list.cuesList) {
+            require(cue.number >= 1) { "Cue numbers of list ${list.id} must be at least 1" }
+            require(cue.fadeMs >= 0 && cue.delayMs >= 0 && cue.followMs >= 0) { "Times of cue ${cue.number} are out of range" }
+            require(cue.valuesList.all { it.value in 0f..1f }) { "Values of cue ${cue.number} must be within 0..1" }
         }
     }
 }

@@ -125,6 +125,7 @@ mod tests {
                 ..Default::default()
             }],
             next_patch_id: 2,
+            ..Default::default()
         }
     }
 

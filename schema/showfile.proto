@@ -12,6 +12,7 @@ message Showfile {
   repeated FixtureType fixture_types = 2;   // Fixture definitions copied from the source library.
   repeated PatchEntry patch = 3;            // Fixtures assigned to DMX universes and addresses.
   uint32 next_patch_id = 4;                 // Next internal patch ID to allocate.
+  repeated CueList cue_lists = 5;           // Recorded looks, played back in order.
 }
 
 // One fixture instance assigned to the stage.
@@ -111,4 +112,34 @@ enum Precedence {
   PRECEDENCE_UNSPECIFIED = 0;  // Defaults to HTP for intensity and LTP for other attributes.
   PRECEDENCE_HTP = 1;          // Highest Takes Precedence: the highest value wins.
   PRECEDENCE_LTP = 2;          // Latest Takes Precedence: the most recently set value wins.
+}
+
+// A sequence of cues. Values track: a cue stores only what changes, the rest carries over from the cues before it.
+message CueList {
+  uint32 id = 1;            // Unique within the show, starting at one.
+  string name = 2;
+  repeated Cue cues = 3;    // Ascending by number.
+}
+
+message Cue {
+  uint32 number = 1;        // In thousandths, so that cues fit in between: 1500 is cue 1.5.
+  string name = 2;
+  uint32 fade_ms = 3;       // Time to reach the values.
+  uint32 delay_ms = 4;      // Wait before the fade starts.
+  CueTrigger trigger = 5;
+  uint32 follow_ms = 6;     // Only for CUE_TRIGGER_FOLLOW: pause after the cue before has finished.
+  repeated CueValue values = 7;
+}
+
+// What starts a cue.
+enum CueTrigger {
+  CUE_TRIGGER_GO = 0;       // The operator.
+  CUE_TRIGGER_FOLLOW = 1;   // The end of the cue before it.
+}
+
+message CueValue {
+  uint32 patch_id = 1;      // References a PatchEntry.id; values of removed fixtures are skipped.
+  uint32 cell = 2;          // SubFixtureDef.index, or zero for the shared channels.
+  Attribute attribute = 3;
+  float value = 4;          // 0.0..1.0
 }
