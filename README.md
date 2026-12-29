@@ -18,13 +18,15 @@ The repository contains a working chain from the GUI to the lamps: the Kotlin Ma
   - combines the values of several sources per channel (HTP/LTP), with 16-bit channels, virtual dimmers, inverted pan/tilt, pixel cells, grand master, and blackout;
   - records and plays cue lists with tracking, fades, delays, and automatic follow-ups;
   - talks to the GUI ([`schema/gui_link.proto`](schema/gui_link.proto)) and to the DMX submaster ([`schema/dmx_link.proto`](schema/dmx_link.proto)) over loopback TCP;
-  - loads, saves, and automatically backs up its show through the interpreter.
+  - loads, saves, and automatically backs up its show through the interpreter;
+  - opens, creates, and copies shows from its show folder while the output keeps running;
+  - offers the fixtures of a local Open Fixture Library folder for the patch.
 - Rust save-file tooling in [`interpreter/`](interpreter/) with:
   - `pack`, `unpack`, and `info` for working with `.archx` files by hand;
-  - `load`, `save`, and `autosave` for the Master, including recovery from the newest readable backup.
+  - `load`, `save`, `create`, `list`, and `autosave` for the Master, including recovery from the newest readable backup.
 - Native C++20 components in [`native/`](native/) for:
   - `dmx_submaster`, which receives universes from the Master and repeats them as Art-Net or sACN (E1.31);
-  - importing Open Fixture Library modes, including 16-bit, switching, and pixel channels;
+  - importing Open Fixture Library modes, including 16-bit, switching, and pixel channels, one by one or as a whole folder (`ofl_library`);
   - Art-Net command-line tools and a benchmark for the link between Master and submaster.
 - A modular Compose Desktop GUI in [`gui/`](gui/).
 - An architecture decision record for process links and output in [`docs/adr/0008-verbindungen-und-ausgabe.md`](docs/adr/0008-verbindungen-und-ausgabe.md).
@@ -34,9 +36,8 @@ The repository contains a working chain from the GUI to the lamps: the Kotlin Ma
 
 The following are architectural goals or remain under implementation:
 
-- GUI controls for cue lists, grand master, and saving. The Master already supports the messages.
-- Editing the patch while the Master is running, and a program that adds imported OFL fixtures to a show.
-- Groups, palettes, and effects in the Master.
+- Timecode and schedules in the Master. Macros with a time of day only run while the GUI is open.
+- Downloading fixture libraries. The files have to be placed in the library folder by hand, see [ADR 0004](docs/adr/0004-fremde-inhalte.md).
 - USB console discovery, console drivers, and bidirectional console feedback.
 - RDM support, pixel mapping, and DyLOS-compatible value generation.
 - Extension loading and the planned importer/exporter, fixture-library, hardware, and UI extension ecosystem.
@@ -103,7 +104,14 @@ The Art-Net monitor and sender are development tools and are currently intended 
 
 ### Running the whole chain
 
-Build the three parts first (`./gradlew installDist` in `master/`, `cargo build --release` in `interpreter/`, and the native build above). Then start the submaster and the Master, each in its own terminal:
+```bash
+tools/archx.sh                             # Art-Net to this computer only
+tools/archx.sh --target-ip 192.168.1.50    # Art-Net to a node
+```
+
+The script (Linux, WSL, macOS with Bash 4.3 or newer) builds what has changed and starts the submaster, the Master, and the GUI. Closing the GUI stops the others. Shows are stored in `~/.local/share/archx/shows`; the Master opens the one saved last. Fixture files of the [Open Fixture Library](https://open-fixture-library.org) placed in `~/.local/share/archx/libraries/ofl/<manufacturer>/` appear in the GUI when adding fixtures. ArchX does not download them. `tools/archx.sh --help` lists all options.
+
+To start the parts by hand, build them first (`./gradlew installDist` in `master/`, `cargo build --release` in `interpreter/`, and the native build above). Then start the submaster and the Master, each in its own terminal:
 
 ```bash
 ./build/dmx_submaster --target-ip 127.0.0.1
@@ -111,7 +119,7 @@ Build the three parts first (`./gradlew installDist` in `master/`, `cargo build 
     --interpreter ./interpreter/target/release/archx-interpreter
 ```
 
-The show file must exist; `pack` from above creates one. Without `--show`, the Master uses a built-in example show that is not saved. `dmx_submaster --protocol sacn` sends sACN to the multicast group of each universe instead of Art-Net. Both programs explain their options with `--help`.
+The show file must exist; `pack` from above creates one. The GUI can open the other shows of its folder. With `--show-dir` instead of `--show`, the Master opens the show saved last in that folder. Without either, it uses a built-in example show that is not saved. `--fixture-dir` names a folder of OFL fixtures and `--fixture-reader` the `ofl_library` program from the native build. `dmx_submaster --protocol sacn` sends sACN to the multicast group of each universe instead of Art-Net. Both programs explain their options with `--help`.
 
 ### CI
 

@@ -5,6 +5,7 @@ Compose Desktop. Alles ist in kleine Bausteine geteilt, damit man das Aussehen s
 ## Starten
 
 ```
+tools/archx.sh                    # aus dem Hauptordner: baut und startet alles, auch Master und DMX-Ausgabe
 cd gui
 ./gradlew run --args="46100"      # mit Master (oder tools/fake_master.py, der nur einzelne Werte kennt)
 ./gradlew run --args="--demo"     # lokale Demo-Show, kein Master nötig
@@ -30,7 +31,7 @@ cd gui
 - Rückgängig (`panel/History.kt`): Strg+Z und Strg+Y über Gruppen, Presets, Cuelists, Makros, Bühne, Morph-Ecken, MIDI-Zuordnung und Programmer, bis zu 100 Schritte. Neue Funktionen müssen sich nicht anmelden: der Verlauf vergleicht den Stand. Meldungen mit Rückgängig laufen über `undoable()` in `modules/Actions.kt`. Mit Master gehen auch diese Schritte an ihn. Nicht dabei sind laufende Cues, Master und Tempo. Der Patch hat einen eigenen Verlauf, der in der Patch-Ansicht gilt. Eine andere Show beginnt mit leerem Verlauf
 - Kopieren und Verschieben (`panel/Transfer.kt`): Taste vorwählen, Quelle antippen, Ziel antippen, oder per Rechtsklick. Kopieren überschreibt ein belegtes Ziel, Verschieben tauscht. Verweise auf Presets ziehen mit. MIDI und OSC meinen weiter den Platz, und Makros behalten ihre Nummern, darauf weist die Meldung hin. Cues gehen in der Tabelle mit Strg+C, Strg+X und Strg+V, auch in eine andere Cuelist; "Ganzes Bild kopieren" nimmt mit, was aus den Cues davor weiterläuft
 - Playback-Leiste: umschaltbar zwischen Cuelists (Master, Go, Zurück, Stopp) und Gruppen (Master, Flash), Platz für Platz dieselben wie in den Pools. Mehrere Gruppen-Master auf einer Fixture multiplizieren sich, Flash geht am Gruppen-Master vorbei. Leertaste ist Go für die gewählte Liste
-- Shows (`panel/ShowStore.kt`): Gruppen, Presets, Cuelists, Makros, Bühnenplan, Morph-Ecken, MIDI-Zuordnung und BPM. Mit Master liegt alles bei ihm: Änderungen gehen sofort hin, in die .archx-Datei schreibt er sie mit Strg+S oder "Speichern" im Show-Dialog. Dort lassen sich auch früher in der GUI gebaute Shows übernehmen. In der Demo wird laufend gesichert unter `~/.config/archx/gui-shows-demo/`. Textformat mit Versionsnummer, eine neuere oder fremde Datei wird nie überschrieben. Der Patch gehört nicht zum Text der GUI, Fixtures werden über die Patch-Id gefunden
+- Shows (`panel/ShowStore.kt`): Gruppen, Presets, Cuelists, Makros, Bühnenplan, Morph-Ecken, MIDI-Zuordnung und BPM. Mit Master liegt alles bei ihm: Änderungen gehen sofort hin, in die .archx-Datei schreibt er sie mit Strg+S oder "Speichern" im Show-Dialog. Dort lassen sich andere Shows aus dem Ordner des Masters öffnen, neue anlegen und die laufende unter neuem Namen weiterführen. Hat sie ungespeicherte Änderungen, fragt der Dialog vorher. Auch früher in der GUI gebaute Shows lassen sich übernehmen. In der Demo wird laufend gesichert unter `~/.config/archx/gui-shows-demo/`. Textformat mit Versionsnummer, eine neuere oder fremde Datei wird nie überschrieben. Der Patch gehört nicht zum Text der GUI, Fixtures werden über die Patch-Id gefunden
 - Befehlszeile (`panel/CommandParser.kt`): `1 thru 10 - 8`, `group 2`, `@ 50`, `@ + 10`, `@ 0 thru 100`, `.` (alles im Programmer), `. 0` (alle), `/` (umkehren). Dazu `go 2`, `release`, `cue 3`, `record cue 2.5`, `copy cue 1 @ 5`, `move group 2 @ 7` (auch `list` und `macro`), `undo`, `redo`, `macro 1`, `grand 80`, `bpm 128`, `blackout`, `blind`, `tap` und `clear`. Ziffern landen von überall dort
 - Tabellen (`components/DataGrid.kt`): Zellen aufziehen, Pfeiltasten, lostippen, Enter setzt alle gewählten Zeilen, Entf gibt frei. Neue Tabellen beschreiben nur ihre Spalten (`GridCol`)
 - Werte: Griff oder Regler ziehen, mit Shift fein. Klick auf die Zahl öffnet die genaue Eingabe (`VerticalFader`, `ValueText`)
@@ -41,7 +42,7 @@ cd gui
 - `ui/LayoutHost.kt` – zeichnet die Aufteilung. Umgebaut wird nur im Bearbeitungsmodus (Menü der Ansicht, "Felder bearbeiten"): Inhalt wählen, teilen, entfernen, ziehen. Mitte tauscht, an den Rändern wird geteilt (`ui/Dock.kt`). "Fertig" übernimmt, "Verwerfen" oder Esc nicht
 - Aktionen laufen über Rechtsklick (`components/ContextMenu.kt`, gemeinsame Auswahl-Einträge in `modules/Actions.kt`); Fixtures lassen sich so auf die Fader-Fläche legen (`panel/FaderBank.kt`)
 - Schnellzugriff (`MasterModule`): frei belegbares Kachel-Board (Grand Master, Blackout, Voll, Alles 0, Auswahl, Gruppen-Master, Tap, Uhr, Status), Rechtsklick oder Plus zum Anpassen, gespeichert in `~/.config/archx/gui-master.txt`. Grand Master, Gruppen und Blackout rechnet der Master, bei Fixtures ohne Dimmer über die Farben; `GrandMaster.out()` rechnet das nur für die Anzeige nach. In der Demo skaliert die GUI selbst, und nur Dimmer
-- Patch: Tabelle mit Direktbearbeitung, rechts Typ-Filter und Aktionen für die Auswahl, Dialog für neue Fixtures mit Bibliothek und Belegung (`modules/AddFixturesDialog.kt`), Undo (Strg+Z) und DMX-Belegung. `PatchEditor` rechnet und prüft, `MasterPatchService` schickt den ganzen Patch an den Master, und dessen Antwort gilt. `DemoPatchService` behält ihn im Speicher
+- Patch: Tabelle mit Direktbearbeitung, rechts Typ-Filter und Aktionen für die Auswahl, Dialog für neue Fixtures mit Bibliothek und Belegung (`modules/AddFixturesDialog.kt`), Undo (Strg+Z) und DMX-Belegung. `PatchEditor` rechnet und prüft, `MasterPatchService` schickt den ganzen Patch an den Master, und dessen Antwort gilt. Kennt der Master eine Gerätebibliothek (`--fixture-dir`), stehen deren Typen mit einer Suche im Dialog; benutzt wandert ein Typ in die Show. `DemoPatchService` behält ihn im Speicher
 - `panel/` – reine Logik ohne UI (Auswahl, Kommandozeile, Farbmathe), mit Tests. `ConsoleTest`, `CuelistUiTest`, `ShowToolsUiTest` und `UndoUiTest` bedienen die ganze Oberfläche mit simulierter Maus und Tastatur
 
 ## Aussehen prüfen ohne Fenster
@@ -67,12 +68,15 @@ Funktionen müssen sich dafür nicht melden, es vergleicht 30-mal je Sekunde mit
 Beim Verbinden gilt der Stand des Masters. Reißt die Verbindung ab, kann man weiterarbeiten, die Änderungen gehen danach
 hin. Hat der Master inzwischen eine andere Show, gilt seine, und Strg+Z holt die eigene zurück.
 
-Was noch fehlt: Eine andere .archx-Datei lässt sich nur beim Start des Masters wählen (`--show`), nicht in der GUI.
-Makros mit Uhrzeit und der wandernde Morph-Punkt laufen weiter nur, solange die GUI läuft.
+Wechselt man die Show, wartet `MasterDesk.change()` auf die Antwort und hält bis dahin alles außer Grand Master und Blackout
+zurück: es könnte sonst schon in der neuen Show landen. Klappt der Wechsel nicht, geht das Zurückgehaltene danach raus.
+
+Was noch fehlt: Makros mit Uhrzeit und der wandernde Morph-Punkt laufen weiter nur, solange die GUI läuft.
 
 `MasterEndToEndTest` bedient die GUI ohne Fenster gegen den echten Master, bis zu den Art-Net-Paketen. Er läuft nur mit:
 
 ```
 ARCHX_MASTER=../master/build/install/master/bin/master ARCHX_SUBMASTER=<dmx_submaster> ARCHX_INTERPRETER=<archx-interpreter> \
+  ARCHX_FIXTURES=<ofl_library> \
   ./gradlew test --tests '*EndToEnd*'
 ```
