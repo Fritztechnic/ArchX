@@ -553,4 +553,29 @@ class ValueEngineTest {
         assertEquals(1f, engine.grandMaster)
         assertFailsWith<IllegalArgumentException> { engine.grandMaster = Float.NaN }
     }
+
+    // ----- Reading back and running updates -----
+
+    @Test
+    fun keepOrderLeavesTheLatestSourceInCharge() {
+        val engine = single(typeOf(1, 1, listOf(channel(1, Attribute.ATTRIBUTE_RED))))
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_RED, 0.2f)
+        engine.setValue(2, 1, Attribute.ATTRIBUTE_RED, 0.8f)
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_RED, 0.4f, keepOrder = true)
+        assertEquals(0.8f, engine.value(1, Attribute.ATTRIBUTE_RED))
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_RED, 0.4f)
+        assertEquals(0.4f, engine.value(1, Attribute.ATTRIBUTE_RED))
+    }
+
+    @Test
+    fun targetsCanBeQueried() {
+        val engine = single(typeOf(1, 1, listOf(channel(1, Attribute.ATTRIBUTE_RED, defaultVal = 51)))) { virtualDimmer = true }
+        assertEquals(null, engine.value(1, Attribute.ATTRIBUTE_RED))
+        assertEquals(0.2f, engine.defaultValue(1, Attribute.ATTRIBUTE_RED))
+        assertEquals(0f, engine.defaultValue(1, Attribute.ATTRIBUTE_INTENSITY))
+        assertEquals(listOf(true, true, false, false), listOf(
+            engine.hasTarget(1, Attribute.ATTRIBUTE_RED), engine.hasTarget(1, Attribute.ATTRIBUTE_INTENSITY),
+            engine.hasTarget(1, Attribute.ATTRIBUTE_PAN), engine.hasTarget(1, Attribute.ATTRIBUTE_RED, cell = 1),
+        ))
+    }
 }

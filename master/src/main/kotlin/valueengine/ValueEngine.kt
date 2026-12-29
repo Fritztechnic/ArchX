@@ -49,9 +49,13 @@ class ValueEngine(val show: Showfile) {
     /**
      * Sets a source value, clamped to the normalized range 0.0..1.0.
      * Throws IllegalArgumentException when the patch, cell, or channel attribute is invalid or the value is not finite.
+     * With [keepOrder], a source that already holds the target only changes its value and does not become the latest
+     * one again. A running fade uses this: whoever touches the target during the fade keeps it (LTP).
      * Virtual-dimmer intensity is allowed even when the fixture has no physical dimmer channel.
      */
-    fun setValue(source: Int, patchId: Int, attribute: Attribute, value: Float, cell: Int = 0) {
+    fun setValue(
+        source: Int, patchId: Int, attribute: Attribute, value: Float, cell: Int = 0, keepOrder: Boolean = false,
+    ) {
         // NaN passes coerceIn unchanged and would then win every HTP comparison.
         require(value.isFinite()) { "Value for patch $patchId must be a finite number but was $value" }
         val clampedValue = value.coerceIn(0.0f..1.0f)
@@ -83,8 +87,31 @@ class ValueEngine(val show: Showfile) {
         val sourcesForTarget = activeValues.getOrPut(key) { mutableMapOf() }
         sourcesForTarget[source] = SourceEntry(
             value = clampedValue,
-            order = ++updateCounter
+            order = sourcesForTarget[source]?.order?.takeIf { keepOrder } ?: ++updateCounter
         )
+    }
+
+    /** True when [setValue] would accept this target. */
+    fun hasTarget(patchId: Int, attribute: Attribute, cell: Int = 0): Boolean = channelOf(patchId, attribute, cell) != null ||
+            (cell == 0 && attribute == Attribute.ATTRIBUTE_INTENSITY && patchesById[patchId]?.virtualDimmer == true)
+
+    /** The value all sources add up to, before masters and inversion; null when no source holds the target. */
+    fun value(patchId: Int, attribute: Attribute, cell: Int = 0): Float? {
+        val channel = channelOf(patchId, attribute, cell)
+        val precedence = if (channel == null) Precedence.PRECEDENCE_HTP else precedenceOf(channel)
+        return resolveValue(patchId, cell, attribute, precedence)
+    }
+
+    /** Where a target rests when no source holds it: the default of its channel, or zero for a virtual dimmer. */
+    fun defaultValue(patchId: Int, attribute: Attribute, cell: Int = 0): Float {
+        val channel = channelOf(patchId, attribute, cell) ?: return 0f
+        return (channel.defaultValue.toFloat() / if (channel.fineOffset > 0) 65535 else 255).coerceIn(0f, 1f)
+    }
+
+    private fun channelOf(patchId: Int, attribute: Attribute, cell: Int): ChannelDef? {
+        val type = typesById[patchesById[patchId]?.fixtureTypeId] ?: return null
+        val channels = if (cell == 0) type.channelsList else type.subFixturesList.find { it.index == cell }?.channelsList
+        return channels?.firstOrNull { it.attribute == attribute }
     }
 
     /** Removes a source value; clearing a value that was never set is harmless. */
@@ -152,16 +179,8 @@ class ValueEngine(val show: Showfile) {
         cell: Int,
         colorFactor: Float
     ) {
-        // 1. Select precedence: unspecified intensity uses HTP; other unspecified attributes use LTP.
-        val effectivePrecedence = when (channel.precedence) {
-            Precedence.PRECEDENCE_HTP -> Precedence.PRECEDENCE_HTP
-            Precedence.PRECEDENCE_LTP -> Precedence.PRECEDENCE_LTP
-            else -> if (channel.attribute == Attribute.ATTRIBUTE_INTENSITY) {
-                Precedence.PRECEDENCE_HTP
-            } else {
-                Precedence.PRECEDENCE_LTP
-            }
-        }
+        // 1. Select precedence.
+        val effectivePrecedence = precedenceOf(channel)
 
         // 2. Resolve the active normalized value from all sources.
         val activeFloat = resolveValue(patch.id, cell, channel.attribute, effectivePrecedence)
@@ -209,6 +228,13 @@ class ValueEngine(val show: Showfile) {
             Attribute.ATTRIBUTE_TILT -> override?.invertTilt ?: patch.invertTilt
             else -> false
         }
+    }
+
+    /** Unspecified intensity uses HTP; other unspecified attributes use LTP. */
+    private fun precedenceOf(channel: ChannelDef): Precedence = when (channel.precedence) {
+        Precedence.PRECEDENCE_HTP -> Precedence.PRECEDENCE_HTP
+        Precedence.PRECEDENCE_LTP -> Precedence.PRECEDENCE_LTP
+        else -> if (channel.attribute == Attribute.ATTRIBUTE_INTENSITY) Precedence.PRECEDENCE_HTP else Precedence.PRECEDENCE_LTP
     }
 
     private fun resolveValue(
