@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
  * Alles läuft in einem eigenen Thread: eine langsame Platte darf weder Übergänge noch die GUI aufhalten.
  *
  * @param revision ändert sich mit jeder Änderung an der Show.
+ * @param saved der Stand, der schon in der Datei steht.
  * @param onSaved Ergebnis jedes gewünschten Speicherns, null = gelungen, sonst die Fehlermeldung.
  */
 class ShowKeeper(
@@ -18,31 +19,46 @@ class ShowKeeper(
     private val revision: () -> Long,
     private val onSaved: (error: String?) -> Unit,
     backupIntervalMs: Long = 5_000,
+    saved: Long = revision(),
 ) : AutoCloseable {
     private val thread = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "master_show_keeper").apply { isDaemon = true }
     }
-    private var secured = revision()      // Bis hierher steht alles in einer Datei. Nur im Thread benutzen.
+    @Volatile private var saved = saved   // Bis hierher steht alles in der Showdatei.
+    private var secured = saved           // Bis hierher steht alles in irgendeiner Datei, auch Sicherungen zählen. Nur im Thread benutzen.
     private var lastProblem: String? = null
 
     init {
         thread.scheduleWithFixedDelay(::backUp, backupIntervalMs, backupIntervalMs, TimeUnit.MILLISECONDS)
     }
 
+    /** Gibt es Änderungen, die nicht in der Showdatei stehen? */
+    val unsaved: Boolean get() = revision() != saved
+
     /** Kehrt sofort zurück; false nach [close]. */
     fun requestSave(): Boolean = try {
-        thread.execute(::save)
+        thread.execute { val error = save(); runCatching { onSaved(error) } }
         true
     } catch (_: RejectedExecutionException) {
         false
     }
 
-    private fun save() {
+    /** Speichert und wartet darauf. Null, wenn es gelungen ist, sonst die Fehlermeldung. [onSaved] läuft nicht. */
+    fun saveNow(): String? = try {
+        thread.submit(::save).get()
+    } catch (_: RejectedExecutionException) {
+        "Die Show ist schon geschlossen"
+    }
+
+    private fun save(): String? {
         // Zuerst die Nummer: kommt danach noch eine Änderung, wird sie eben noch einmal gesichert.
-        val saved = revision()
-        val error = runCatching { store.save(show()) }.exceptionOrNull()
-        if (error == null) secured = saved
-        runCatching { onSaved(error?.let { it.message ?: it.toString() }) }
+        val current = revision()
+        val error = runCatching { store.save(show()) }.exceptionOrNull() ?: run {
+            saved = current
+            secured = current
+            return null
+        }
+        return error.message ?: error.toString()
     }
 
     private fun backUp() {

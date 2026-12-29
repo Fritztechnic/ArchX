@@ -65,4 +65,14 @@ class InterpreterShowStoreTest {
         assertFailsWith<IOException> { store("exec sleep 30", timeoutMs = 300).load() }
         assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
     }
+
+    @Test
+    fun aFolderPassesNamesAndNeverOverwritesOnCreate() {
+        val script = "echo \"$@\" >> '$dir/args'; case \"$1\" in list) printf 'b\\nEine Show\\n';; create) cat > '$dir/received';; esac"
+        val folder = InterpreterShowFolder(listOf("sh", "-c", script, "interpreter"), dir, null)
+        assertEquals(listOf("b", "Eine Show"), folder.names())
+        folder.create("Neu", show)
+        assertEquals(show, Showfile.parseFrom(dir.resolve("received").readBytes()))
+        assertEquals(listOf("list $dir", "create $dir/Neu.archx"), dir.resolve("args").readText().trim().lines())
+    }
 }

@@ -12,6 +12,8 @@ data class MasterConfig(
     val dmxPort: Int = DEFAULT_DMX_PORT,
     /** Die .archx-Datei der Show; null = eingebaute Beispielshow, die nicht gespeichert wird. */
     val showFile: String? = null,
+    /** Ordner, aus dem die GUI Shows öffnet und in dem sie neue anlegt; null = der Ordner von [showFile]. */
+    val showDir: String? = null,
     /** Ordner für automatische Sicherungen; null = keine. */
     val autosaveDir: String? = null,
     /** Programm, das .archx-Dateien liest und schreibt. */
@@ -34,7 +36,9 @@ data class MasterConfig(
               --dmx-host H      Rechner des DMX-Submasters            (Vorgabe 127.0.0.1)
               --dmx-port N      TCP-Port des DMX-Submasters, 1..65535 (Vorgabe $DEFAULT_DMX_PORT)
               --show DATEI      Show laden und dorthin speichern      (Vorgabe: eingebaute Beispielshow)
-              --autosave-dir O  Ordner für Sicherungen, nur mit --show (Vorgabe: keine Sicherungen)
+              --show-dir O      Ordner der Shows, die die GUI öffnen kann (Vorgabe: der von --show)
+                                Ohne --show beginnt der Master mit der zuletzt gespeicherten daraus.
+              --autosave-dir O  Ordner für Sicherungen, nur mit --show oder --show-dir (Vorgabe: keine)
               --interpreter P   Programm für .archx-Dateien           (Vorgabe archx-interpreter im Suchpfad)
               --help, -h        diese Hilfe
         """.trimIndent()
@@ -86,11 +90,12 @@ data class MasterConfig(
                         config = config.copy(dmxHost = host)
                         i += 2
                     }
-                    "--show", "--autosave-dir", "--interpreter" -> {
+                    "--show", "--show-dir", "--autosave-dir", "--interpreter" -> {
                         val value = args.getOrNull(i + 1) ?: return Args.Invalid("$option: Wert fehlt")
                         if (value.isBlank()) return Args.Invalid("$option: darf nicht leer sein")
                         config = when (option) {
                             "--show" -> config.copy(showFile = value)
+                            "--show-dir" -> config.copy(showDir = value)
                             "--autosave-dir" -> config.copy(autosaveDir = value)
                             else -> config.copy(interpreter = value)
                         }
@@ -99,8 +104,8 @@ data class MasterConfig(
                     else -> return Args.Invalid("Unbekanntes Argument: $option")
                 }
             }
-            if (config.autosaveDir != null && config.showFile == null) {
-                return Args.Invalid("--autosave-dir: nur zusammen mit --show")
+            if (config.autosaveDir != null && config.showFile == null && config.showDir == null) {
+                return Args.Invalid("--autosave-dir: nur zusammen mit --show oder --show-dir")
             }
             return Args.Run(config)
         }

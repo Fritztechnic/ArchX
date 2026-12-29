@@ -108,12 +108,13 @@ class MasterConfigTest {
 
     @Test
     fun showOptionsAreApplied() {
-        val c = config("--show", "tour.archx", "--autosave-dir", "backups", "--interpreter", "/opt/archx/interpreter")
-        assertEquals(listOf("tour.archx", "backups", "/opt/archx/interpreter"), listOf(c.showFile, c.autosaveDir, c.interpreter))
-        for (opt in listOf("--show", "--autosave-dir", "--interpreter")) {
+        val c = config("--show", "tour.archx", "--show-dir", "shows", "--autosave-dir", "backups", "--interpreter", "/opt/archx/interpreter")
+        assertEquals(listOf("tour.archx", "shows", "backups", "/opt/archx/interpreter"), listOf(c.showFile, c.showDir, c.autosaveDir, c.interpreter))
+        for (opt in listOf("--show", "--show-dir", "--autosave-dir", "--interpreter")) {
             assertInvalid(opt, opt)
             assertInvalid(opt, opt, " ")
         }
         assertInvalid("--autosave-dir", "--autosave-dir", "backups")
+        assertEquals("backups", config("--show-dir", "shows", "--autosave-dir", "backups").autosaveDir)
     }
 }

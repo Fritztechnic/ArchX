@@ -86,7 +86,7 @@ class GuiBridge(
     private val engine: ValueEngine,
     private val output: OutputLink,
     private val clock: () -> Long = System::nanoTime,
-    private val canSave: Boolean = false,
+    private val canSave: () -> Boolean = { false },
     private val requestSave: () -> Boolean = { false },
 ) : GuiLinkHandler {
     val stats = BridgeStats()
@@ -118,6 +118,12 @@ class GuiBridge(
             universes(engine.show).forEach { universe -> output.sendFrame(linkUniverseOf(universe), engine.frame(universe)) }
         }
     }
+
+    /** Alle Universen, die diese Show ausgibt. */
+    fun usedUniverses(): Set<Int> = synchronized(lock){ universes(engine.show) }
+
+    /** Gibt der laufenden Show einen anderen Namen. Zählt nicht als Änderung. */
+    fun rename(name: String) = synchronized(lock){ engine.replaceShow(engine.show.toBuilder().setName(name).build()) }
 
     private fun universes(show: Showfile) = show.patchList.filter(::isOutputPatch).mapTo(sortedSetOf()) { it.universe }
 
@@ -157,7 +163,7 @@ class GuiBridge(
     private fun session(): MasterToGui = MasterToGui.newBuilder()
         .setSession(
             Session.newBuilder()
-                .setShowName(engine.show.name).setCanSave(canSave).setConsoleData(consoleData)
+                .setShowName(engine.show.name).setCanSave(canSave()).setConsoleData(consoleData)
                 .addAllCueLists(deck.lists.map(::linkCueList))
                 .addAllProgrammer(guiValues.mapNotNull { (t, held) ->
                     linkValue(t.patchId, t.cell, t.attribute, held.value, held.effect, held.source)?.toBuilder()?.setOverride(held.override)?.build()
