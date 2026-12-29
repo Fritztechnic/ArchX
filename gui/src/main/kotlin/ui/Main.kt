@@ -46,6 +46,7 @@ fun main(args: Array<String>) = application {
                 when (event) {
                     is MasterEvent.ShowView -> m.applyShowView(event.fixtures)
                     is MasterEvent.ValueChanged -> m.onRemoteValueChanged(event.patchId, event.attribute, event.value)
+                    else -> {}
                 }
             }
         })

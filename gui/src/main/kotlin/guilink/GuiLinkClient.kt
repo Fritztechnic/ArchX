@@ -15,8 +15,9 @@ import kotlin.collections.emptyList
  *  - [sendCommand] blockiert nie auf dem Netzwerk. Es gibt true zurück, wenn der Befehl zum
  *    Senden vorgemerkt wurde, und false, solange keine Verbindung steht. Befehle ohne Verbindung
  *    werden VERWORFEN (der Master ist die Wahrheit; nach dem Verbinden schickt er eine ShowView).
- *  - Gleiche Regler (patchId + attribute) werden zusammengefasst: pro Regler zählt nur der neueste
- *    Wert. Kein unbegrenzt wachsender Puffer, auch wenn der Master nicht liest.
+ *  - Gleiche Regler (patchId + cell + attribute) werden zusammengefasst: pro Regler zählt nur der neueste
+ *    Wert, auch bei allem anderen, das einen Stand beschreibt (Master, ganze Cuelisten). Was etwas auslöst
+ *    (Go, Speichern, Patch ändern), geht einzeln raus, und nichts Späteres überholt es. Kein unbegrenzt wachsender Puffer, auch wenn der Master nicht liest.
  *  - Der Netzwerk-Thread verbindet sich selbst und wieder neu, mit [reconnectDelayMs] Pause
  *    zwischen den Versuchen (kein Busy-Loop; die Pause läuft auch bei vielen sendCommand-Aufrufen
  *    voll ab).
@@ -43,7 +44,9 @@ class GuiLinkClient(
 
     // Vorschlag für den Zustand (anpassen, wenn du es anders löst):
     private val lock = Object()
-    private val pending = LinkedHashMap<Pair<Int, String>, GuiCommand>()  // neuester Befehl je Regler
+    private val pending = LinkedHashMap<Pair<Int, Any>, GuiCommand>()  // neuester Befehl je Regler
+    private var writing = false  // herausgenommen, aber noch nicht geschrieben
+    private var stretch = 0  // zählt die Auslöser, zusammengefasst wird nur dazwischen
     private var started = false
     private var closed = false
     @Volatile private var connected = false
@@ -85,17 +88,40 @@ class GuiLinkClient(
                 return false
             }
 
-            val key = when(command) {
-                is GuiCommand.SetValue -> Pair(command.patchId, command.attribute)
-            }
-
-            pending[key] = command
+            val key = subjectOf(command)
+            if (key == null) {
+                pending[Pair(++stretch, command)] = command
+                stretch++
+            } else pending[Pair(stretch, key)] = command
 
             lock.notifyAll()
             return true
         }
 
 
+    }
+
+    /** Wovon der Befehl den Stand beschreibt. null = er löst etwas aus. */
+    private fun subjectOf(command: GuiCommand): Any? = when (command) {
+        is GuiCommand.SetValue -> Triple(command.patchId, command.cell, command.attribute)
+        is GuiCommand.ReleaseValue -> Triple(command.patchId, command.cell, command.attribute)
+        is GuiCommand.PutCueList -> "list" to command.list.id
+        is GuiCommand.DeleteCueList -> "list" to command.list
+        is GuiCommand.SetListLevel -> "level" to command.list
+        is GuiCommand.SetMaster, is GuiCommand.SetGroupMasters, is GuiCommand.Highlight, is GuiCommand.SetTempo, is GuiCommand.SetConsoleData -> command::class
+        is GuiCommand.Play, is GuiCommand.SetPatch, GuiCommand.SaveShow -> null
+    }
+
+    /** Wartet höchstens [timeoutMs], bis alles Gemerkte geschrieben ist. Für das Beenden, [close] verwirft den Rest. */
+    fun flush(timeoutMs: Long) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        synchronized(lock) {
+            while (connected && !closed && (pending.isNotEmpty() || writing)) {
+                val left = (deadline - System.nanoTime()) / 1_000_000
+                if (left <= 0) return
+                lock.wait(left)
+            }
+        }
     }
 
     override fun close() {
@@ -144,6 +170,8 @@ class GuiLinkClient(
                 }
 
                 s.connect(InetSocketAddress(host, port), 5000)
+                // sonst wartet ein Go hinter einem anderen Befehl bis zu 200 ms auf dessen Bestätigung
+                s.tcpNoDelay = true
 
                 synchronized(lock) {
                     if(closed) {
@@ -173,17 +201,17 @@ class GuiLinkClient(
                             emptyList()
                         }
                         else{
-                            pending.values.toList().also { pending.clear() }
+                            pending.values.toList().also { pending.clear(); writing = true }
                         }
 
                     }
 
                     if (!batch.isEmpty()){
                         for (cmd in batch){
-                            val frame = FrameCodec.encode(serialize(cmd))
-                            out.write(frame)
+                            for (part in GuiProto.split(serialize(cmd))) out.write(FrameCodec.encode(part))
                         }
                         out.flush()
+                        synchronized(lock) { writing = false; lock.notifyAll() }
                     }
                 }
             }catch (_: IOException){}
@@ -194,6 +222,8 @@ class GuiLinkClient(
                     connected = false
                     socket = null
                     pending.clear()
+                    writing = false
+                    lock.notifyAll()
                     notifyDisconect = wasConnected  && !closed
                 }
 

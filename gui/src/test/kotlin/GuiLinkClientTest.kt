@@ -25,6 +25,7 @@ import kotlin.test.assertTrue
 private val testSerialize: (GuiCommand) -> ByteArray = { c ->
     when (c) {
         is GuiCommand.SetValue -> "S|${c.patchId}|${c.attribute}|${c.value}".toByteArray()
+        else -> c.toString().toByteArray()
     }
 }
 private val testParse: (ByteArray) -> MasterEvent? = { p ->
@@ -203,6 +204,16 @@ class GuiLinkClientTest {
         assertEquals("S|1|Rot|1.0", got.last { it.startsWith("S|1|Rot") })
         assertEquals(1, got.count { it == "S|2|Blau|0.25" })
         assertTrue(got.size < 100, "keine Zusammenfassung: ${got.size} Nachrichten")
+    }
+
+    @Test
+    fun nothingOvertakesACommandThatTriggersSomething() {
+        val (c, _, s) = connectedPair()
+        val go = GuiCommand.Play(1, archx.gui.guilink.PlayAction.GO)
+        repeat(300) { c.sendCommand(cmd(1, "Rot", it / 1000f)) }
+        c.sendCommand(cmd(1, "Rot", 0.5f)); c.sendCommand(go); c.sendCommand(go); c.sendCommand(cmd(1, "Rot", 0.75f))
+        val got = s.drainTexts()
+        assertEquals(listOf("S|1|Rot|0.5", "$go", "$go", "S|1|Rot|0.75"), got.takeLast(4))
     }
 
     @Test
