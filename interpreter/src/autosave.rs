@@ -3,8 +3,6 @@
 // Backup file name: "<Show name>-<6-digit number>.archx", for example "Testshow-000042.archx".
 // The number always increases. Characters that file names cannot contain are replaced, see `file_stem`.
 
-#![allow(dead_code)] // main() does not use this module yet
-
 use crate::archx::Showfile;
 use crate::container::{load_show, save_show, ContainerError};
 use std::fs;
@@ -68,6 +66,19 @@ pub fn write_autosave(dir: &Path, show_name: &str, show: &Showfile) -> Result<Pa
     let path = dir.join(format!("{}-{next:06}.archx", file_stem(show_name)));
     save_show(&path, show)?;
     Ok(path)
+}
+
+/// Write a backup unless the newest one already holds exactly this show, then keep only the newest `keep`.
+/// Returns the new file, or `None` when nothing had changed.
+pub fn autosave(dir: &Path, show_name: &str, show: &Showfile, keep: usize) -> Result<Option<PathBuf>, ContainerError> {
+    if let Some(newest) = list_autosaves(dir, show_name)?.first() {
+        if load_show(newest).is_ok_and(|saved| saved == *show) {
+            return Ok(None);
+        }
+    }
+    let path = write_autosave(dir, show_name, show)?;
+    prune_autosaves(dir, show_name, keep.max(1))?; // never delete the one just written
+    Ok(Some(path))
 }
 
 /// Delete all backups for this show except the newest `keep` entries.
@@ -351,5 +362,28 @@ mod tests {
         let result = load_with_fallback(&main, dir.path(), "Testshow");
 
         assert!(matches!(result, Err(ContainerError::UnsupportedVersion(99))));
+    }
+
+    // ----- Backup when changed -----
+
+    #[test]
+    fn an_unchanged_show_is_not_saved_again() {
+        let dir = tempdir().unwrap();
+        assert!(autosave(dir.path(), "T", &show_named("eins"), 5).unwrap().is_some());
+        assert!(autosave(dir.path(), "T", &show_named("eins"), 5).unwrap().is_none());
+        assert!(autosave(dir.path(), "T", &show_named("zwei"), 5).unwrap().is_some());
+
+        assert_eq!(list_autosaves(dir.path(), "T").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn autosave_rotates_but_never_deletes_the_new_backup() {
+        let dir = tempdir().unwrap();
+        for name in ["eins", "zwei", "drei"] {
+            autosave(dir.path(), "T", &show_named(name), 0).unwrap();
+        }
+        let list = list_autosaves(dir.path(), "T").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(load_show(&list[0]).unwrap().name, "drei");
     }
 }

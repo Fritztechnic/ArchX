@@ -5,8 +5,6 @@
 //   Bytes 9..16     Length of the Protobuf block (u64, least-significant byte first)
 //   From byte 17   Protobuf block
 
-#![allow(dead_code)] // main() does not use this module yet
-
 use crate::archx::Showfile;
 use prost::Message;
 use std::fs::{self, File};
