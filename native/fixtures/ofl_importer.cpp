@@ -132,32 +132,6 @@ namespace archx {
             return best;
         }
 
-        // Where a channel name of a mode leads: to a channel description, and there to the coarse value (0),
-        // the first fine channel (1), and so on.
-        struct Source {
-            const nlohmann::json *info = nullptr;
-            std::string channel; // name of the coarse channel
-            size_t fine = 0;
-        };
-
-        using Sources = std::map<std::string, Source>;
-
-        void AddSources(Sources &sources, const std::string &name, const nlohmann::json &info) {
-            sources.insert_or_assign(name, Source{&info, name, 0});
-            size_t fine = 0;
-            for (const auto &alias: info.value("fineChannelAliases", nlohmann::json::array())) {
-                sources.insert_or_assign(alias.get<std::string>(), Source{&info, name, ++fine});
-            }
-        }
-
-        // One channel of a mode together with its DMX positions.
-        struct Placed {
-            Source source;
-            std::string name;
-            unsigned offset = 0;
-            unsigned fine_offset = 0;
-        };
-
         constexpr int kMaxBytes = 6; // far more than any fixture has, and safe to shift
 
         // Number of bytes in which the file states the DMX values of a channel.
@@ -190,6 +164,60 @@ namespace archx {
             if (result < 0 || result > max) throw std::runtime_error("DMX value out of range: " + value.dump());
             return result;
         }
+
+        // Where a channel name of a mode leads: to a channel description, and there to the coarse value (0),
+        // the first fine channel (1), and so on.
+        struct Source {
+            const nlohmann::json *info = nullptr; // null: known, but without a function
+            std::string channel; // name of the coarse channel
+            size_t fine = 0;
+        };
+
+        using Sources = std::map<std::string, Source>;
+
+        void AddSources(Sources &sources, const std::string &name, const nlohmann::json &info) {
+            sources.insert_or_assign(name, Source{&info, name, 0});
+            size_t fine = 0;
+            for (const auto &alias: info.value("fineChannelAliases", nlohmann::json::array())) {
+                sources.insert_or_assign(alias.get<std::string>(), Source{&info, name, ++fine});
+            }
+        }
+
+        // A switching channel changes its function with the value of another channel. The show format knows only one
+        // function per channel, so it gets the one that is active while the other channel is at its default value.
+        void AddSwitchingChannels(Sources &sources) {
+            Sources aliases;
+            for (const auto &[name, trigger]: sources) {
+                if (trigger.fine != 0 || !trigger.info->contains("capabilities")) continue;
+                const int bytes = ValueBytes(*trigger.info);
+                const int64_t value = trigger.info->contains("defaultValue")
+                                          ? DmxValue(trigger.info->at("defaultValue"), bytes)
+                                          : 0;
+                for (const auto &capability: trigger.info->at("capabilities")) {
+                    if (!capability.contains("switchChannels")) continue;
+                    const auto &range = capability.at("dmxRange");
+                    const bool active = value >= range.at(0).get<int64_t>() && value <= range.at(1).get<int64_t>();
+                    for (const auto &[alias, target]: capability.at("switchChannels").items()) {
+                        if (!active) {
+                            aliases.try_emplace(alias); // known, but maybe unused by default
+                        } else if (!target.is_null()) {
+                            const auto found = sources.find(target.get<std::string>());
+                            if (found == sources.end()) throw std::runtime_error("Unknown channel: " + target.dump());
+                            aliases.insert_or_assign(alias, found->second);
+                        }
+                    }
+                }
+            }
+            for (const auto &[alias, source]: aliases) sources.try_emplace(alias, source);
+        }
+
+        // One channel of a mode together with its DMX positions.
+        struct Placed {
+            Source source;
+            std::string name;
+            unsigned offset = 0;
+            unsigned fine_offset = 0;
+        };
 
         // Converts between resolutions. Full stays full: 255 becomes 65535, not 65280.
         unsigned Rescale(int64_t value, int from_bytes, int to_bytes) {
@@ -240,6 +268,7 @@ namespace archx {
 
         Sources sources;
         for (const auto &[name, info]: fixture.at("availableChannels").items()) AddSources(sources, name, info);
+        AddSwitchingChannels(sources);
 
         std::vector<Placed> placed;
         std::vector<std::pair<std::string, unsigned>> fine_positions; // coarse channel name -> DMX position
@@ -252,6 +281,7 @@ namespace archx {
             const std::string name = entry.get<std::string>();
             const auto source = sources.find(name);
             if (source == sources.end()) throw std::runtime_error("Unknown channel: " + name);
+            if (source->second.info == nullptr) continue; // a switching channel without a default function
             if (source->second.fine == 0) placed.push_back({source->second, name, pos, 0});
             // The show format has 16 bits per channel. A third byte keeps its place but is not controlled.
             if (source->second.fine == 1) fine_positions.emplace_back(source->second.channel, pos);

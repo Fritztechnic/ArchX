@@ -288,6 +288,29 @@ static void test_default_and_highlight_values_use_the_resolution_of_the_mode() {
     }
 }
 
+static void test_switching_channels_use_their_default_function() {
+    const std::string json = R"json({
+      "name": "Test Switch",
+      "meta": { "lastModifyDate": "2022-03-03" },
+      "availableChannels": {
+        "Program": { "defaultValue": 100, "capabilities": [
+          { "dmxRange": [0, 99], "type": "NoFunction", "switchChannels": { "Extra": "Sound", "Spare": "Sound" } },
+          { "dmxRange": [100, 255], "type": "Effect", "switchChannels": { "Extra": "Speed", "Spare": null } } ] },
+        "Sound": { "capability": { "type": "SoundSensitivity" } },
+        "Speed": { "capability": { "type": "EffectSpeed" } }
+      },
+      "modes": [ { "name": "3ch", "channels": ["Program", "Extra", "Spare"] } ],
+      "fixtureKey": "test-switch",
+      "manufacturerKey": "test"
+    })json";
+    const FixtureType type = ImportOflMode(json, "Test", "3ch");
+    CHECK_EQ(type.channel_count(), 3u);
+    CHECK_EQ(type.channels_size(), 2);
+    CHECK_EQ(type.channels(1).name(), std::string("Extra"));
+    CHECK_EQ(type.channels(1).attribute(), ATTRIBUTE_SPEED);
+    CHECK(ImportThrows(Replaced(json, "\"Extra\": \"Speed\"", "\"Extra\": \"Missing\""), "3ch"));
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
@@ -300,6 +323,7 @@ int main() {
         test_the_widest_function_names_a_combined_channel();
         test_fine_channels_may_come_first_and_a_third_byte_is_only_counted();
         test_default_and_highlight_values_use_the_resolution_of_the_mode();
+        test_switching_channels_use_their_default_function();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";
