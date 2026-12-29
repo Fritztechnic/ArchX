@@ -1,4 +1,4 @@
-// Declares the threaded DMX output interface for sending repeated Art-Net frames.
+// Declares the threaded DMX output interface for sending repeated Art-Net or sACN frames.
 
 #pragma once
 
@@ -11,15 +11,25 @@
 #include <vector>
 
 #include "ArtNet/artnet_packet.h"
+#include "sACN/sacn_packet.h"
 
 namespace archx {
+    enum class DmxProtocol { kArtNet, kSacn };
+
     struct DmxOutputConfig {
         std::string target_ip = "127.0.0.1"; // Target: a unicast or broadcast address.
+        // Empty with sACN: each universe goes to its own multicast group.
         uint16_t port = kArtNetPort;
         double frames_per_second = 44.0;
+        DmxProtocol protocol = DmxProtocol::kArtNet;
+
+        // Only for sACN.
+        uint8_t priority = 100; // 0..200, the highest source wins.
+        std::string source_name = "ArchX";
+        std::string interface_ip; // Address of the network card for multicast; empty = the system decides.
     };
 
-    // Sends the latest frame for each universe as Art-Net in a fixed loop.
+    // Sends the latest frame for each universe in a fixed loop.
     // Frames are repeated even when unchanged because devices expect a regular data stream.
     // SetFrame can be called from any thread and never waits for the network.
     class DmxOutput {
@@ -33,7 +43,7 @@ namespace archx {
         DmxOutput &operator=(const DmxOutput &) = delete;
 
         // Stores the latest frame for a universe.
-        // Universe starts at 1 (up to 32768) and is sent as Art-Net universe universe-1.
+        // Universe starts at 1 (up to 32768) and is sent as Art-Net universe universe-1, or as the same sACN universe.
         // Data has 1 to 512 values. Throws std::invalid_argument for invalid arguments.
         void SetFrame(uint16_t universe, const std::vector<uint8_t> &data);
 
@@ -42,6 +52,7 @@ namespace archx {
         void Start();
 
         // Stops the loop and waits for the thread. Multiple calls are harmless.
+        // With sACN, receivers are told that the stream ends, so they need not wait for their timeout.
         void Stop();
 
         // Number of packets sent across all universes.
@@ -53,7 +64,10 @@ namespace archx {
     private:
         void Run(); // Send-thread loop.
 
+        void Send(uint16_t universe, uint8_t sequence, const std::vector<uint8_t> &data, bool last);
+
         DmxOutputConfig config_;
+        const SacnCid cid_ = RandomSacnCid();
         std::mutex mutex_; // Protects frames.
         std::map<uint16_t, std::vector<uint8_t> > frames_; // Universe (starting at 1) -> latest frame.
         std::atomic<bool> running_{false};

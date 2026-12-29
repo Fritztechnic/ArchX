@@ -95,13 +95,14 @@ static int failures = 0;
 // A local UDP receiver on a free port, with a 300 ms wait for each packet.
 class Receiver {
 public:
-    Receiver() {
+    // Multicast packets only reach a socket that is bound to all addresses.
+    explicit Receiver(uint32_t address = INADDR_LOOPBACK) {
         sock_ = socket(AF_INET, SOCK_DGRAM, 0);
         if (sock_ < 0) throw std::runtime_error("socket failed");
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_addr.s_addr = htonl(address);
         addr.sin_port = 0; // The system chooses a free port.
         if (bind(sock_, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
             throw std::runtime_error("bind failed");
@@ -121,14 +122,27 @@ public:
     uint16_t port() const { return port_; }
 
     // Waits for the next ArtDmx packet. Returns std::nullopt on timeout.
-    std::optional<ArtDmx> Receive() {
-        uint8_t buffer[2048];
-        const ssize_t received = recv(sock_, buffer, sizeof(buffer), 0);
-        if (received < 0) return std::nullopt;
-        return ParseArtDmx(buffer, static_cast<size_t>(received));
+    std::optional<ArtDmx> Receive() { return ReceiveWith(ParseArtDmx); }
+
+    std::optional<SacnData> ReceiveSacn() { return ReceiveWith(ParseSacnData); }
+
+    // Joins the multicast group of an sACN universe on the loopback interface.
+    bool Join(uint16_t universe) {
+        ip_mreq request{};
+        request.imr_multiaddr.s_addr = htonl(SacnMulticastAddress(universe));
+        request.imr_interface.s_addr = htonl(INADDR_LOOPBACK);
+        return setsockopt(sock_, IPPROTO_IP, IP_ADD_MEMBERSHIP, &request, sizeof(request)) == 0;
     }
 
 private:
+    template<typename Parser>
+    auto ReceiveWith(Parser parse) -> decltype(parse(nullptr, 0)) {
+        uint8_t buffer[2048];
+        const ssize_t received = recv(sock_, buffer, sizeof(buffer), 0);
+        if (received < 0) return std::nullopt;
+        return parse(buffer, static_cast<size_t>(received));
+    }
+
     int sock_ = -1;
     uint16_t port_ = 0;
 };
@@ -319,6 +333,58 @@ static void test_failed_packets_are_not_counted_as_sent() {
     CHECK(out.SendErrors() > 0);
 }
 
+static void test_sacn_is_sent_and_ends_with_termination() {
+    Receiver rx;
+    DmxOutputConfig config = ConfigFor(rx);
+    config.protocol = DmxProtocol::kSacn;
+    config.priority = 150;
+    DmxOutput out(config);
+    out.SetFrame(7, Ramp512());
+    out.Start();
+    const auto first = rx.ReceiveSacn();
+    const auto second = rx.ReceiveSacn();
+    out.Stop();
+
+    CHECK(first && second);
+    if (!first || !second) return;
+    CHECK_EQ(first->universe, 7); // No offset, unlike Art-Net.
+    CHECK_EQ(first->priority, 150);
+    CHECK(first->source_name == "ArchX" && first->data == Ramp512() && !first->terminated);
+    CHECK(first->cid == second->cid);
+    CHECK_EQ(second->sequence, first->sequence + 1);
+
+    int terminated = 0;
+    while (const auto packet = rx.ReceiveSacn()) terminated += packet->terminated;
+    CHECK_EQ(terminated, 3);
+}
+
+static void test_sacn_uses_the_multicast_group_of_each_universe() {
+    Receiver rx(INADDR_ANY);
+    if (!rx.Join(300)) return; // no multicast on this machine
+    DmxOutputConfig config = ConfigFor(rx);
+    config.protocol = DmxProtocol::kSacn;
+    config.target_ip = "";
+    config.interface_ip = "127.0.0.1";
+    DmxOutput out(config);
+    out.SetFrame(300, std::vector<uint8_t>(512, 30));
+    out.Start();
+    const auto packet = rx.ReceiveSacn();
+    out.Stop();
+    CHECK(packet && packet->universe == 300);
+}
+
+static void test_invalid_sacn_settings_are_rejected() {
+    DmxOutputConfig config;
+    config.protocol = DmxProtocol::kSacn;
+    config.priority = 201;
+    CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
+    config.priority = 100;
+    config.interface_ip = "eth0";
+    CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
+    config.interface_ip = "192.0.2.1"; // documentation address, no card has it
+    CHECK_THROWS_RUNTIME(DmxOutput(config).Start());
+}
+
 int main() {
     RUN(test_invalid_frames_are_rejected);
     RUN(test_start_rejects_an_invalid_configuration);
@@ -330,6 +396,9 @@ int main() {
     RUN(test_all_universes_are_sent);
     RUN(test_stop_ends_sending);
     RUN(test_failed_packets_are_not_counted_as_sent);
+    RUN(test_sacn_is_sent_and_ends_with_termination);
+    RUN(test_sacn_uses_the_multicast_group_of_each_universe);
+    RUN(test_invalid_sacn_settings_are_rejected);
     RUN(test_rate_is_about_44_hz);
 
     if (failures == 0) {

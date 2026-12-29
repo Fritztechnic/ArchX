@@ -37,11 +37,19 @@ namespace archx {
         if (!running_) {
             // Check here: an exception in the send thread would end the whole program.
             in_addr target{};
-            if (inet_pton(AF_INET, config_.target_ip.c_str(), &target) != 1) {
+            const bool multicast = config_.protocol == DmxProtocol::kSacn && config_.target_ip.empty();
+            if (!multicast && inet_pton(AF_INET, config_.target_ip.c_str(), &target) != 1) {
                 throw std::runtime_error("Invalid target IP address: " + config_.target_ip);
             }
             if (!std::isfinite(config_.frames_per_second) || config_.frames_per_second <= 0) {
                 throw std::runtime_error("The frame rate must be greater than zero");
+            }
+            if (config_.priority > kMaxSacnPriority) {
+                throw std::runtime_error("The sACN priority must be at most 200");
+            }
+            in_addr interface{};
+            if (!config_.interface_ip.empty() && inet_pton(AF_INET, config_.interface_ip.c_str(), &interface) != 1) {
+                throw std::runtime_error("Invalid interface address: " + config_.interface_ip);
             }
 
             socket_ = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
@@ -55,6 +63,12 @@ namespace archx {
                 close(socket_);
                 socket_ = -1;
                 throw std::runtime_error("Could not set socket to broadcast");
+            }
+            if (!config_.interface_ip.empty() &&
+                setsockopt(socket_, IPPROTO_IP, IP_MULTICAST_IF, &interface, sizeof(interface)) == -1) {
+                close(socket_);
+                socket_ = -1;
+                throw std::runtime_error("No network card has the address " + config_.interface_ip);
             }
             running_ = true;
             thread_ = std::thread(&DmxOutput::Run, this);
@@ -81,13 +95,33 @@ namespace archx {
         return send_errors_.load();
     }
 
-    void DmxOutput::Run() {
+    void DmxOutput::Send(uint16_t universe, uint8_t sequence, const std::vector<uint8_t> &data, bool last) {
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(config_.port);
 
-        inet_pton(AF_INET, config_.target_ip.c_str(), &addr.sin_addr); // checked in Start()
+        std::vector<uint8_t> packet;
+        if (config_.protocol == DmxProtocol::kSacn) {
+            packet = BuildSacnData({cid_, config_.source_name, config_.priority, sequence, last, universe, data});
+        } else {
+            packet = BuildArtDmx(universe - 1, sequence, data);
+        }
+        if (config_.target_ip.empty()) {
+            addr.sin_addr.s_addr = htonl(SacnMulticastAddress(universe));
+        } else {
+            inet_pton(AF_INET, config_.target_ip.c_str(), &addr.sin_addr); // checked in Start()
+        }
 
+        const ssize_t sent = sendto(socket_, packet.data(), packet.size(), 0,
+                                    reinterpret_cast<const sockaddr *>(&addr), sizeof(addr));
+        if (sent == static_cast<ssize_t>(packet.size())) {
+            ++packets_sent_;
+        } else {
+            ++send_errors_; // For example an unplugged cable. The loop repeats the frame anyway.
+        }
+    }
+
+    void DmxOutput::Run() {
         const auto tick = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / config_.frames_per_second));
 
@@ -112,15 +146,7 @@ namespace archx {
                     sequence++;
                 }
 
-                const std::vector<uint8_t> packet = BuildArtDmx(universe - 1, sequence, data);
-
-                const ssize_t sent = sendto(socket_, packet.data(), packet.size(), 0,
-                                            reinterpret_cast<const sockaddr *>(&addr), sizeof(addr));
-                if (sent == static_cast<ssize_t>(packet.size())) {
-                    ++packets_sent_;
-                } else {
-                    ++send_errors_; // For example an unplugged cable. The loop repeats the frame anyway.
-                }
+                Send(universe, sequence, data, false);
             }
 
             next_tick += tick;
@@ -133,6 +159,17 @@ namespace archx {
 
 
             std::this_thread::sleep_until(next_tick);
+        }
+
+        // E1.31 asks for three final packets per universe because one may get lost.
+        if (config_.protocol == DmxProtocol::kSacn) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            for (int repeat = 0; repeat < 3; ++repeat) {
+                for (auto &[universe, sequence]: sequences) {
+                    sequence = sequence == 255 ? 1 : sequence + 1;
+                    Send(universe, sequence, frames_.at(universe), true);
+                }
+            }
         }
     }
 } // namespace archx
