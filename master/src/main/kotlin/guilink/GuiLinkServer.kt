@@ -37,11 +37,10 @@ class GuiLinkServer(
 ) : AutoCloseable {
 
     companion object {
-        /** TODO: Standardport festlegen und in ADR 0008 aufschreiben (die GUI nimmt ihn als Vorgabe). */
+        /** Standardport aus ADR 0008; die GUI nimmt ihn als Vorgabe. */
         const val DEFAULT_GUI_PORT = 46100
     }
 
-    // Vorschlag für den Zustand (anpassen, wenn du es anders löst):
     private val lock = Object()
     private var serverSocket: ServerSocket? = null
     @Volatile private var active: Socket? = null          // aktive Verbindung
@@ -63,8 +62,6 @@ class GuiLinkServer(
         private set
 
     fun start() {
-        // TODO: Zustand prüfen; ServerSocket(port, backlog, InetAddress.getLoopbackAddress()) (reuseAddress);
-        //       Accept-Thread (Daemon) starten, der accept() ausführt.
         synchronized(lock){
             check(!started) { "Server already started" }
             check(!closed) { "Server already closed" }
@@ -89,32 +86,9 @@ class GuiLinkServer(
         }
     }
 
-    fun send(message: MasterToGui): Boolean {
-        // TODO: active lesen; unter writeLock FrameCodec.encode(message.toByteArray()) schreiben + flush;
-        //       IOException -> false. Eine Show ohne Fixtures serialisiert zu 2 Bytes (0a 00), nie leer.
-        val encoode = FrameCodec.encode(message.toByteArray())
-        val socket = active?: return false
-
-        return try {
-            synchronized(writeLock){
-
-                if (active !== socket || closed){
-                    return false
-                }
-
-                val out = socket.getOutputStream()
-                out.write(encoode)
-                out.flush()
-                true
-            }
-        }catch (_: IOException){
-            false
-        }
-    }
+    fun send(message: MasterToGui): Boolean = active?.let { sendToSocket(it, message) } ?: false
 
     override fun close() {
-        // TODO: Idempotent, darf nicht werfen. closed = true, ServerSocket und aktive Verbindung schließen
-        //       (weckt accept/read), Threads mit Zeitlimit joinen.
         val ss: ServerSocket?
         val clientSocket: Socket?
         val acceptT: Thread?
@@ -128,8 +102,8 @@ class GuiLinkServer(
             clientSocket = active
             active = null
 
-            acceptT = acceptThread   // Feld in der Klasse merken (siehe unten)
-            clientT = clientThread   // Feld in der Klasse merken (siehe unten)
+            acceptT = acceptThread
+            clientT = clientThread
             lock.notifyAll()
         }
 
@@ -146,8 +120,6 @@ class GuiLinkServer(
     }
 
     private fun acceptLoop() {
-        // TODO: Schleife bis closed: accept(); alte Verbindung schließen (ersetzen); active setzen;
-        //       connectionsAccepted++; Reader-Thread für die neue Verbindung starten.
 
         val socket = synchronized(lock){ serverSocket }
             ?:return
@@ -159,13 +131,13 @@ class GuiLinkServer(
                 break
             }
 
-            val previosSocket: Socket?
+            val previousSocket: Socket?
             synchronized(lock){
                 if (closed){
                     runCatching { client.close() }
                     break
                 }
-                previosSocket = active
+                previousSocket = active
                 active = client
                 connectionsAccepted++
 
@@ -175,18 +147,12 @@ class GuiLinkServer(
                 }
             }
 
-            runCatching { previosSocket?.close() }
+            runCatching { previousSocket?.close() }
         }
     }
 
     private fun readLoop(socket: Socket) {
-        // TODO: 1. initialView() senden (über denselben Schreibweg wie send; der Handler darf werfen).
-        //       2. Lesen -> FrameDecoder.feed -> je Payload GuiToMaster.parseFrom (try/catch
-        //          InvalidProtocolBufferException) -> msgCase == SET_VALUE? -> handler.onCommand (try/catch).
-        //       3. read() == -1, IOException oder decoder.failed -> Verbindung beenden; active nur dann
-        //          auf null setzen, wenn es noch DIESE Verbindung ist (sie kann ersetzt worden sein).
-        // Falle: Nie unter einem Lock lesen oder den Handler aufrufen.
-
+        // Nie unter einem Lock lesen oder den Handler aufrufen.
         val decoder = FrameDecoder()
         val buffer = ByteArray(4096)
 
@@ -202,7 +168,7 @@ class GuiLinkServer(
             }
 
             val input = socket.getInputStream()
-            while (!isClosed() && active == socket) {
+            while (!isClosed() && active === socket) {
                 val bytesRead = input.read(buffer)
                 if (bytesRead == -1)break
 
@@ -254,7 +220,6 @@ class GuiLinkServer(
             false
         }
     }
-
 
     private fun isClosed(): Boolean = synchronized(lock) { closed }
 }
