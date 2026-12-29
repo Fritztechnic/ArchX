@@ -45,7 +45,7 @@ fn pack(input: &Path, output: &Path) -> Result<(), String> {
     let show = Showfile::decode(bytes.as_slice())
         .map_err(|e| format!("This is not a valid show: {e}"))?;
     container::save_show(output, &show)
-        .map_err(|e| format!("Save failed: {e:?}"))?;
+        .map_err(|e| format!("Save failed: {e}"))?;
     println!("{} bytes from {} to {} packed", bytes.len(), input.display(), output.display());
     Ok(())
 }
@@ -53,7 +53,7 @@ fn pack(input: &Path, output: &Path) -> Result<(), String> {
 // Unpack a .archx file back to raw Protobuf bytes.
 fn unpack(input: &Path, output: &Path) -> Result<(), String> {
     let show = container::load_show(input)
-        .map_err(|e| format!("Load failed: {e:?}"))?;
+        .map_err(|e| format!("Load failed: {e}"))?;
     let bytes = show.encode_to_vec();
     fs::write(output, &bytes)
         .map_err(|e| format!("{} cannot be written: {e}", output.display()))?;
@@ -64,7 +64,7 @@ fn unpack(input: &Path, output: &Path) -> Result<(), String> {
 // Display the contents of a .archx file.
 fn info(path: &Path) -> Result<(), String> {
     let show = container::load_show(path)
-        .map_err(|e| format!("Load failed: {e:?}"))?;
+        .map_err(|e| format!("Load failed: {e}"))?;
     print!("{}", describe(&show));
     Ok(())
 }

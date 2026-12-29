@@ -31,6 +31,22 @@ pub enum ContainerError {
     Corrupt(String),
 }
 
+impl std::fmt::Display for ContainerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ContainerError::Io(e) => write!(f, "{e}"),
+            ContainerError::BadMagic => write!(f, "this is not an .archx file"),
+            ContainerError::UnsupportedVersion(v) => {
+                write!(f, "format version {v} is not supported (this program knows version {FORMAT_VERSION})")
+            }
+            ContainerError::Truncated => write!(f, "the file is incomplete"),
+            ContainerError::Corrupt(reason) => write!(f, "the file is damaged: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for ContainerError {}
+
 impl From<std::io::Error> for ContainerError {
     fn from(e: std::io::Error) -> Self {
         ContainerError::Io(e)
@@ -194,6 +210,12 @@ mod tests {
     }
 
     // ----- Invalid files -----
+
+    #[test]
+    fn errors_are_readable() {
+        assert_eq!(ContainerError::Truncated.to_string(), "the file is incomplete");
+        assert!(ContainerError::UnsupportedVersion(9).to_string().contains("version 9"));
+    }
 
     #[test]
     fn missing_file_is_an_io_error() {
