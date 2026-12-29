@@ -11,6 +11,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.unit.Density
 import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkClient
+import archx.gui.guilink.OutputProtocol
+import archx.gui.guilink.OutputSettings
 import archx.gui.guilink.ShowAction
 import archx.gui.panel.AddRequest
 import archx.gui.panel.Channel
@@ -228,6 +230,36 @@ class MasterEndToEndTest : UiTest() {
             assertEquals(0, model.fixtures.size)
             scene.shot("master_3_leer")
         } finally { scene.close() }
+    }
+
+    /** Umstellen, während Licht läuft, und nach dem Neustart des Submasters geht es dort weiter. Alles bleibt auf diesem Rechner. */
+    @Test fun theOutputMovesWhileTheShowRuns() {
+        pack()
+        val file = File(dir, "config/dmx-output.txt")
+        // ein früher gewähltes Ziel, an dem niemand hört
+        file.parentFile.mkdirs(); file.writeText("protocol: ART_NET target_ip: \"127.0.0.2\" priority: 100")
+        fun submaster(port: Int) = start(System.getenv("ARCHX_SUBMASTER"), "--link-port", "$port", "--artnet-port", "${artnet.localPort}", "--settings", file.path, port = Regex("Link 127\\.0\\.0\\.1:(\\d+)"))
+        fun silent(): Boolean { artnet.soTimeout = 300; return try { while (true) artnet.receive(DatagramPacket(ByteArray(2000), 2000)); false } catch (_: SocketTimeoutException) { true } }
+
+        val (first, link) = submaster(0)
+        val g = Rig(master(link).second)
+        g.until("Stand der Ausgabe") { g.desk.known && g.desk.output?.settings != null }
+        assertEquals("127.0.0.2", g.desk.output!!.settings!!.target)
+        val f = g.model.fixtures.first { x -> x.attributes.any { it.name == "Dimmer" } }
+        g.prog.set(f.patchId, "Dimmer", 1f); g.run(200)
+        assertTrue(silent(), "hier dürfte noch nichts ankommen")
+
+        val here = OutputSettings(OutputProtocol.ART_NET, "127.0.0.1")
+        assertNull(g.desk.changeOutput(here)); g.until("umgestellt") { g.desk.output?.settings == here }
+        assertTrue(255 in dmx(f.universe), "das Licht von vorher kommt ohne neuen Befehl an")
+
+        g.desk.changeOutput(OutputSettings(OutputProtocol.SACN, "", "192.0.2.1")); g.until("abgelehnt") { g.desk.output?.error.orEmpty().isNotEmpty() }
+        assertEquals(here, g.desk.output!!.settings); dmx(f.universe)
+
+        first.destroy(); first.waitFor(); g.until("Submaster weg") { g.desk.output?.connected == false }
+        assertEquals("Die DMX-Ausgabe läuft nicht mehr", g.said.last())
+        submaster(link); g.until("Submaster wieder da") { g.desk.output?.settings == here }
+        assertTrue(255 in dmx(f.universe))
     }
 
     /** Zwei handgeschriebene Geräte im Format der Open Fixture Library. */
