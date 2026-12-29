@@ -50,18 +50,7 @@ object GuiProto {
 
         return when(proto.msgCase) {
             MasterToGui.MsgCase.SHOW_VIEW -> {
-                val fixtures = proto.showView.fixturesList.map { f ->
-                    FixtureView(
-                        patchId = f.patchId,
-                        name = f.name,
-                        universe = f.universe,
-                        address = f.address,
-                        attributes = f.attributesList.map { a ->
-                            AttributeView(name = a.name, value = a.value)
-                        },
-                    )
-                }
-                MasterEvent.ShowView(fixtures)
+                MasterEvent.ShowView(proto.showView.fixturesList.map(::fixtureOf))
             }
 
             MasterToGui.MsgCase.VALUE_CHANGED -> {
@@ -73,8 +62,16 @@ object GuiProto {
                 )
             }
 
-            // Nachrichten eines neueren Masters kennt die GUI (noch) nicht.
+            // Fortsetzungen fügt der ShowViewAssembler an; alles Weitere kennt die GUI (noch) nicht.
             else -> null
         }
     }
+
+    internal fun fixtureOf(f: archx.guilink.proto.FixtureView) = FixtureView(
+        patchId = f.patchId,
+        name = f.name,
+        universe = f.universe,
+        address = f.address,
+        attributes = f.attributesList.map { a -> AttributeView(name = a.name, value = a.value) },
+    )
 }

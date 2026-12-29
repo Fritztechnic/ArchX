@@ -37,7 +37,7 @@ class GuiLinkClient(
     private val listener: GuiLinkListener,
     private val host: String = "127.0.0.1",
     private val serialize: (GuiCommand) -> ByteArray = GuiProto::serialize,
-    private val parse: (ByteArray) -> MasterEvent? = GuiProto::parse,
+    private val parse: (ByteArray) -> MasterEvent? = ShowViewAssembler()::parse,
     private val reconnectDelayMs: Long = 500,
 ) : AutoCloseable {
 
