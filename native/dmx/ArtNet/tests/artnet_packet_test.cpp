@@ -195,6 +195,14 @@ static void test_parse_rejects_wrong_opcode() {
     CHECK(!ParseArtDmx(packet.data(), packet.size()).has_value());
 }
 
+static void test_parse_rejects_an_old_protocol_version() {
+    auto packet = BuildArtDmx(0, 0, {1, 2});
+    packet[11] = 13;
+    CHECK(!ParseArtDmx(packet.data(), packet.size()).has_value());
+    packet[11] = 15; // Newer versions stay compatible.
+    CHECK(ParseArtDmx(packet.data(), packet.size()).has_value());
+}
+
 static void test_parse_rejects_a_truncated_packet() {
     const auto packet = BuildArtDmx(0, 0, Ramp512());
     // The header declares 512 values, but only 100 were received.
@@ -228,6 +236,7 @@ int main() {
         test_parse_ignores_bytes_after_the_declared_length();
         test_parse_rejects_garbage();
         test_parse_rejects_wrong_opcode();
+        test_parse_rejects_an_old_protocol_version();
         test_parse_rejects_a_truncated_packet();
         test_parse_rejects_an_impossible_length();
     } catch (const std::exception &e) {

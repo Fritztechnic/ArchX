@@ -84,6 +84,11 @@ namespace archx {
             return std::nullopt;
         }
 
+        // Version 14 is the oldest one that still matters; anything below is not this packet layout.
+        if (readBE16(&bytes[10]) < 14) {
+            return std::nullopt;
+        }
+
         const uint16_t dmxLength = readBE16(&bytes[16]);
 
         if (dmxLength > (length - Header_Size) || dmxLength > 512 || dmxLength == 0) {
