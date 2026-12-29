@@ -1,5 +1,12 @@
 // Integration tests for LinkServer using real sockets on 127.0.0.1.
+#include <netinet/in.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <ctime>
 #include <fstream>
+#include <vector>
 
 #include "dmx/include/link/link_server.h"
 #include "test_support.h"
@@ -235,6 +242,44 @@ TEST(idle_server_does_not_burn_cpu) {
   sleepMs(300);
   double usedMs = 1000.0 * static_cast<double>(cpu() - c0) / CLOCKS_PER_SEC;
   CHECK(usedMs < 100.0);
+}
+TEST(running_out_of_file_descriptors_neither_spins_nor_disturbs_the_current_client) {
+  FakeSink sink;
+  LinkServer server(sink, testParse);
+  CHECK(server.start(0));
+  TcpClient current;
+  CHECK(current.connect(server.port()));
+  CHECK(waitFor([&] { return server.connectionsAccepted() == 1; }));
+
+  // The waiting client needs its own descriptor first, then the limit leaves none for accept().
+  const int waiting = ::socket(AF_INET, SOCK_STREAM, 0);
+  rlimit before{};
+  CHECK(::getrlimit(RLIMIT_NOFILE, &before) == 0);
+  std::vector<int> fill;
+  rlimit low = before;
+  low.rlim_cur = static_cast<rlim_t>(waiting) + 16;
+  CHECK(::setrlimit(RLIMIT_NOFILE, &low) == 0);
+  for (int fd = ::dup(waiting); fd >= 0; fd = ::dup(waiting)) fill.push_back(fd);
+
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(server.port());
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  const bool connected = ::connect(waiting, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0;
+  const auto c0 = std::clock();
+  const bool sent = current.sendAll(wireMessage(1, 0x11));
+  const bool served = sinkHas(sink, 1);
+  sleepMs(300);
+  const double usedMs = 1000.0 * static_cast<double>(std::clock() - c0) / CLOCKS_PER_SEC;
+  const auto acceptedWhileFull = server.connectionsAccepted();
+
+  for (int fd : fill) ::close(fd);
+  ::setrlimit(RLIMIT_NOFILE, &before);
+  CHECK(connected && sent && served);
+  CHECK(usedMs < 100.0);
+  CHECK_EQ(acceptedWhileFull, std::uint64_t{1});
+  CHECK(waitFor([&] { return server.connectionsAccepted() == 2; }));  // Recovers on its own.
+  ::close(waiting);
 }
 
 ARCHX_TEST_MAIN()

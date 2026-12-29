@@ -8,13 +8,17 @@
 #include <sys/socket.h>
 #include <cerrno>
 #include <cstdint>
-#include <cstdio>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "dmx/include/link/link_session.h"
 
 
 namespace archx::dmx::link {
+
+namespace {
+constexpr int kAcceptRetryMs = 50;
+}  // namespace
 
 LinkServer::LinkServer(FrameSink& sink, PayloadParser parser)
     : sink_(sink), parser_(std::move(parser)) {}
@@ -26,7 +30,8 @@ bool LinkServer::start(std::uint16_t port) {
     return false;
   }
 
-  listenFd_.reset(socket(AF_INET, SOCK_STREAM, 0));
+  // Non-blocking: a client that gives up between poll() and accept() must not block the network thread.
+  listenFd_.reset(socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0));
   if (listenFd_.get() < 0) {
     return false;
   }
@@ -63,7 +68,7 @@ bool LinkServer::start(std::uint16_t port) {
   port_ = ntohs(boundaddress.sin_port);
 
   int pipeFds[2];
-  if (pipe(pipeFds) == -1) {
+  if (pipe2(pipeFds, O_CLOEXEC) == -1) {
     listenFd_.reset();
     port_ = 0;
     return false;
@@ -120,18 +125,23 @@ void LinkServer::run() {
       break;
     }
     if (fds[0].revents & POLLIN) {
-      std::fprintf(stderr, "break: Wecker\n");
       break;
     }
 
     if (fds[1].revents & POLLIN) {
-      const int fd = accept(listenFd_.get(), nullptr, nullptr);
+      const int fd = accept4(listenFd_.get(), nullptr, nullptr, SOCK_CLOEXEC);
       if (fd >= 0) {
         clientFd.reset(fd);
         session.reset();
         ++accepted_;
+        continue;
       }
-      continue;
+      if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {
+        // The connection stays in the queue, so poll() would report it again at once. Give the system time to
+        // recover instead of spinning; the wake pipe still ends the wait. The current client continues below.
+        pollfd wake{wakeRead_.get(), POLLIN, 0};
+        (void)poll(&wake, 1, kAcceptRetryMs);
+      }
     }
     if (nfds == 3 && (fds[2].revents & (POLLIN | POLLHUP | POLLERR))) {
       std::uint8_t buffer[4096];
