@@ -10,6 +10,9 @@ import dev.archx.schema.Showfile
 
 
 
+/** Highest one-based universe; Art-Net has 15 bits for the zero-based number. */
+const val MAX_SHOW_UNIVERSE = 32_768
+
 fun validateShow(show: Showfile) {
     val fixtureTypesList = show.fixtureTypesList
     val patchList = show.patchList
@@ -131,7 +134,7 @@ fun validateShow(show: Showfile) {
 
     // Universes are one-based.
     for(i in patchList.indices) {
-        if(patchList[i].universe <= 0) {
+        if(patchList[i].universe !in 1..MAX_SHOW_UNIVERSE) {
             throw IllegalArgumentException("Invalid patch universe: ${patchList[i].universe} for Patch ${patchList[i].id}")
         }
     }

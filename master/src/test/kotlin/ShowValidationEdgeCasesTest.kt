@@ -2,6 +2,7 @@
 import kotlin.test.assertTrue
 import dev.archx.schema.subFixtureDef
 import dev.archx.schema.channelDef
+import patchbuilding.MAX_SHOW_UNIVERSE
 import patchbuilding.ShowBuilder
 import patchbuilding.validateShow
 import dev.archx.schema.PatchEntry
@@ -178,5 +179,17 @@ class ShowValidationEdgeCasesTest {
             patch += show.patchList[0].copy { address = Int.MAX_VALUE }
         }
         assertFailsWith<IllegalArgumentException> { validateShow(broken) }
+    }
+
+    // Anything above would only fail later, when the first frame is sent.
+    @Test
+    fun universeBeyondArtNetIsRejected() {
+        val show = validShow()
+        fun at(number: Int) = show.copy {
+            patch.clear()
+            patch += show.patchList[0].copy { universe = number }
+        }
+        validateShow(at(MAX_SHOW_UNIVERSE))
+        assertFailsWith<IllegalArgumentException> { validateShow(at(MAX_SHOW_UNIVERSE + 1)) }
     }
 }
