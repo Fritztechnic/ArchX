@@ -87,7 +87,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import archx.gui.ui.modules.ModuleContext
 import archx.gui.ui.modules.redoStep
 import archx.gui.ui.modules.undoStep
+import archx.gui.ui.modules.ControlModule
 import archx.gui.ui.modules.Modules
+import archx.gui.ui.modules.PatchModule
 import archx.gui.ui.modules.saveAsGroup
 import archx.gui.ui.modules.tone
 import archx.gui.ui.theme.ArchXTheme
@@ -110,6 +112,7 @@ private val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key
 /**
  * Hauptfenster: oben Ausgabe, links die Ansichten, rechts die Regler der Auswahl, unten Befehle und Playbacks.
  * Nur die Mitte wechselt mit der Ansicht, alles andere bleibt an seinem Platz.
+ * Hinter dem Logo liegt das Menü ([MainMenu]) mit Show, Patch und Einstellungen, es ersetzt solange alles unter der Kopfzeile.
  * Feste Ansichten sind für die üblichen Aufgaben da, eigene baut man im Bearbeitungsmodus.
  * Mit [desk] rechnet und speichert der Master, ohne läuft alles hier (Demo).
  * [drive] ruft den Takt für Cues und Effekte auf, Tests hängen ihre eigene Uhr ein.
@@ -164,6 +167,8 @@ fun Workspace(
     // Entwurf im Bearbeitungsmodus, erst "Fertig" schreibt ihn zurück
     var draft by remember { mutableStateOf<Layout?>(null) }
     var dialog by remember { mutableStateOf<ViewDialog?>(null) }
+    var menu by remember { mutableStateOf<MenuPage?>(null) }
+    var lastPage by remember { mutableStateOf(MenuPage.SHOW) }
     var views by remember { mutableStateOf(true) }
     var keypad by remember { mutableStateOf(false) }
     // Vorgabe aus den Einstellungen, ohne die entscheidet die Fenstergröße
@@ -210,7 +215,9 @@ fun Workspace(
     }
 
     fun commit() { draft?.let { d -> if (ownIdx in own.indices) own[ownIdx] = own[ownIdx].copy(layout = d) }; draft = null; dock.cancel() }
-    fun open(i: Int) { if (i != idx) commit(); active = i }
+    fun open(i: Int) { if (i != idx) commit(); active = i; menu = null }
+    fun openMenu(page: MenuPage) { commit(); lastPage = page; menu = page }
+    fun toggleMenu() { if (menu == null) openMenu(lastPage) else menu = null }
     fun edit(i: Int) { open(builtin.size + i); draft = own[i].layout }
     fun add(name: String, layout: Layout, at: Int = own.size): Int {
         commit()
@@ -253,7 +260,9 @@ fun Workspace(
     )
 
     // beim Patchen gibt es nichts zu regeln, dort gehört der Platz der Tabelle
-    val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
+    val patching = menu?.let { it == MenuPage.PATCH } ?: (draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" })
+    // Befehlszeile und Playbacks gibt es weder beim Bearbeiten noch im Menü
+    val desktop = draft == null && menu == null && ready
 
     val density = LocalDensity.current
     ArchXTheme { CompositionLocalProvider(LocalDensity provides Density(density.density * settings.scale, density.fontScale)) { BoxWithConstraints(
@@ -264,9 +273,10 @@ fun Workspace(
             .focusTarget()
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (e.key == Key.B && e.isCtrlPressed) { views = !views; return@onPreviewKeyEvent true }
+                if (e.key == Key.M && e.isCtrlPressed && ready) { toggleMenu(); return@onPreviewKeyEvent true }
+                if (e.key == Key.B && e.isCtrlPressed && menu == null) { views = !views; return@onPreviewKeyEvent true }
                 if (e.key == Key.Escape && draft != null) { draft = null; dock.cancel(); return@onPreviewKeyEvent true }
-                if (e.key == Key.K && e.isCtrlPressed && draft == null && ready) { console.commandFocus.requestFocus(); return@onPreviewKeyEvent true }
+                if (e.key == Key.K && e.isCtrlPressed && desktop) { console.commandFocus.requestFocus(); return@onPreviewKeyEvent true }
                 val i = hotkeys.indexOf(e.key)
                 if (i in 0 until builtin.size + own.size) { open(i); true } else false
             }
@@ -274,7 +284,7 @@ fun Workspace(
             .onKeyEvent { e ->
                 // wie am Pult: Ziffern gehen ohne Umweg in die Befehlszeile
                 val c = e.typedChar()
-                if (c != null && draft == null && ready && (c.isDigit() || c in "@+-./")) {
+                if (c != null && desktop && (c.isDigit() || c in "@+-./")) {
                     console.commandFocus.requestFocus()
                     console.type(c.toString())
                     return@onKeyEvent true
@@ -284,11 +294,13 @@ fun Workspace(
                     e.isCtrlPressed && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> redoStep(ctx)
                     e.isCtrlPressed && e.key == Key.Z -> undoStep(ctx, patching)
                     e.key == Key.S && e.isCtrlPressed && desk != null -> desk.save()?.let { toasts.show(it, error = true) }
-                    e.key == Key.Spacebar && settings.spaceGo && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
+                    e.key == Key.Spacebar && settings.spaceGo && desktop -> ctx.mainList?.let { playback.go(it.id) }
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
                     e.isAltPressed && e.key == Key.DirectionRight -> selection.step(1, ctx.fixtures.map { it.patchId })
                     e.isAltPressed && e.key == Key.DirectionLeft -> selection.step(-1, ctx.fixtures.map { it.patchId })
+                    // erst die Auswahl in der Tabelle, dann das Menü
+                    e.key == Key.Escape && menu != null -> if (patching && selection.selected.isNotEmpty()) selection.clear() else menu = null
                     e.key == Key.Escape -> if (console.verb != null) console.choose(null) else selection.clear()
                     else -> return@onKeyEvent false
                 }
@@ -306,15 +318,32 @@ fun Workspace(
                 val shown = d ?: if (ownIdx < 0) builtin[idx] else own[ownIdx].layout
                 Column(Modifier.fillMaxSize().padding(Gap), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 TopBar(
-                    ctx, modeLabel, shows.name, { dialog = ViewDialog.Show }, Panes(views, belts, faders, keypad),
-                    onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { dialog = ViewDialog.Keys },
+                    ctx, modeLabel, shows.name, menu != null, ::toggleMenu, { openMenu(MenuPage.SHOW) }, Panes(views, belts, faders, keypad),
+                    onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { openMenu(MenuPage.KEYS) },
                     onUndo = { undoStep(ctx, patching) }, onRedo = { redoStep(ctx) }, canUndo = history.canUndo || patching && edits?.canUndo == true, canRedo = history.canRedo,
                 )
+                menu?.let { page ->
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        MainMenu(page, ::openMenu, { menu = null }) { p ->
+                            when (p) {
+                                MenuPage.SHOW -> if (desk == null) LocalShowPage(shows) { menu = null } else MasterShowPage(shows, desk) { menu = null }
+                                MenuPage.PATCH -> PatchModule.Content(ctx)
+                                MenuPage.CONTROL -> ControlModule.Content(ctx)
+                                MenuPage.VIEWS -> ViewsPage(own, onOpen = { open(builtin.size + it) }, onNew = { dialog = ViewDialog.New }, onMove = ::move, onDelete = ::delete, menu = ::ownMenu)
+                                MenuPage.SETTINGS -> SettingsPage(settings)
+                                MenuPage.STATUS -> StatusPage(ctx, demo = desk == null)
+                                MenuPage.KEYS -> KeysPage()
+                            }
+                        }
+                        ToastHost(toasts, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 58.dp))
+                    }
+                    return@Column
+                }
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     if (views) ViewBar(
                         BuiltinViews.all.mapIndexed { i, v -> NavItem(v.name, v.glyph) { builtinMenu(i) } },
                         own.mapIndexed { i, o -> NavItem(o.name, Glyph.Layout) { ownMenu(i) } },
-                        idx, ::open, onNew = { dialog = ViewDialog.New }, onManage = { dialog = ViewDialog.Manage },
+                        idx, ::open, onNew = { dialog = ViewDialog.New }, onManage = { openMenu(MenuPage.VIEWS) },
                     )
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Gap)) {
                         if (d != null) EditBar(own.getOrNull(ownIdx)?.name.orEmpty(), onDiscard = { draft = null; dock.cancel() }, onDone = ::commit)
@@ -372,13 +401,7 @@ fun Workspace(
         }
         when (val w = dialog) {
             null -> {}
-            ViewDialog.Show -> if (desk == null) ShowDialog(shows) { dialog = null } else MasterShowDialog(shows, desk) { dialog = null }
-            ViewDialog.Keys -> KeysDialog { dialog = null }
             ViewDialog.New -> NewViewDialog({ dialog = null }) { name, layout -> dialog = null; edit(add(name, layout)) }
-            ViewDialog.Manage -> ManageViewsDialog(
-                own, onClose = { dialog = null }, onOpen = { dialog = null; open(builtin.size + it) }, onNew = { dialog = ViewDialog.New },
-                onMove = ::move, onDelete = ::delete, menu = ::ownMenu,
-            )
             is ViewDialog.Rename -> FormDialog("Ansicht umbenennen", listOf(FormField("Name", w.view.name)), "Übernehmen", { dialog = null }, onOk = { v ->
                 val name = v[0].trim().take(24)
                 val i = own.indexOfFirst { it === w.view }
@@ -401,9 +424,6 @@ private suspend fun realTime(tick: (Long) -> Unit) {
 
 private sealed interface ViewDialog {
     data object New : ViewDialog
-    data object Manage : ViewDialog
-    data object Keys : ViewDialog
-    data object Show : ViewDialog
     class Rename(val view: WorkspaceDef) : ViewDialog
 }
 

@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,8 +31,6 @@ import archx.gui.panel.MasterDesk
 import archx.gui.panel.ShowStore
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
-import archx.gui.ui.components.Glyph
-import archx.gui.ui.components.IconButton
 import archx.gui.ui.components.Modal
 import archx.gui.ui.components.WideButton
 import archx.gui.ui.components.focusRing
@@ -45,36 +40,29 @@ import archx.gui.ui.theme.Palette
 
 /** Shows öffnen, neu anfangen und unter anderem Namen weiterführen. Gesichert wird von selbst. */
 @Composable
-fun ShowDialog(shows: ShowStore, onClose: () -> Unit) {
+fun LocalShowPage(shows: ShowStore, onClose: () -> Unit) {
     var naming by remember { mutableStateOf<Boolean?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     naming?.let { copy ->
         FormDialog(if (copy) "Show speichern unter" else "Neue Show", listOf(FormField("Name", if (copy) "${shows.name} Kopie" else "")), if (copy) "Speichern" else "Anlegen", { naming = null }, onOk = { v ->
-            (if (copy) shows.saveAs(v[0]) else shows.create(v[0])).also { if (it == null) onClose() }
+            (if (copy) shows.saveAs(v[0]) else shows.create(v[0])).also { if (it == null) { naming = null; if (!copy) onClose() } }
         })
-        return
     }
-    Modal(onClose, 440.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Show", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text("Gruppen, Presets und Cuelists werden laufend gesichert. Der Patch gehört nicht dazu.", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            IconButton(Glyph.Close, "Schließen", onClose, filled = true)
+    MenuSheet(MenuPage.SHOW.label) {
+        ShowHead(shows.name, "Gruppen, Presets und Cuelists werden laufend gesichert. Der Patch gehört nicht dazu.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WideButton("Speichern unter …", { naming = true }, Modifier.weight(1f), primary = true)
+            WideButton("Neue Show …", { naming = false }, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(16.dp))
+        SheetTitle("Öffnen")
         Names((shows.names() + shows.name).distinct(), shows.name) { n -> if (n == shows.name) onClose() else { error = shows.open(n); if (error == null) onClose() } }
         error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        Spacer(Modifier.height(16.dp))
-        WideButton("Speichern unter …", { naming = true }, primary = true)
-        Spacer(Modifier.height(8.dp))
-        WideButton("Neue Show …", { naming = false })
     }
 }
 
 /** Die Shows liegen beim Master: speichern, eine andere öffnen, neu anfangen, oder eine nur in der GUI gebaute übernehmen. */
 @Composable
-fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
+fun MasterShowPage(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<ShowAction?>(null) }
     /** Würde ungespeicherte Änderungen verwerfen, also erst fragen. */
@@ -85,7 +73,8 @@ fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
 
     fun change(action: ShowAction, name: String, saveFirst: Boolean = false) = desk.change(action, name, saveFirst) { problem ->
         naming = null; asking = null; error = problem
-        if (problem == null) onClose()
+        // nach dem Speichern bleibt die Seite, mit einer anderen Show geht es zurück ans Pult
+        if (problem == null && action != ShowAction.SAVE_AS) onClose()
     }
     fun leaveFor(action: ShowAction, name: String) { if (folder?.unsaved == true) { naming = null; asking = action to name } else change(action, name) }
 
@@ -96,7 +85,6 @@ fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
             ShowStore.nameError(name) ?: (if (folder?.names.orEmpty().any { it.equals(name, true) }) "Name gibt es schon" else null)
                 ?: run { if (copy) change(action, name) else leaveFor(action, name); null }
         })
-        return
     }
     asking?.let { (action, name) ->
         Modal({ asking = null }, 440.dp) {
@@ -113,27 +101,19 @@ fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             WideButton("Abbrechen", { asking = null })
         }
-        return
     }
-    Modal(onClose, 440.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(shows.name, color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when {
-                        !desk.canSave && folder?.available == true -> "Diese Show hat noch keine Datei. Mit „Speichern unter“ bekommt sie eine."
-                        !desk.canSave -> "Der Master läuft ohne Showdatei. Was du änderst, ist weg, sobald er beendet wird."
-                        folder?.unsaved == true -> "Es gibt Änderungen, die noch nicht in der Showdatei stehen."
-                        folder != null -> "Alles gespeichert."
-                        else -> "In die Showdatei kommt sie mit Speichern (Strg+S)."
-                    },
-                    color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-            IconButton(Glyph.Close, "Schließen", onClose, filled = true)
-        }
-        Spacer(Modifier.height(16.dp))
-        if (desk.canSave || folder?.available != true) WideButton("Speichern", { error = desk.save(); if (error == null) onClose() }, primary = true)
+    MenuSheet(MenuPage.SHOW.label) {
+        ShowHead(
+            shows.name,
+            when {
+                !desk.canSave && folder?.available == true -> "Diese Show hat noch keine Datei. Mit „Speichern unter“ bekommt sie eine."
+                !desk.canSave -> "Der Master läuft ohne Showdatei. Was du änderst, ist weg, sobald er beendet wird."
+                folder?.unsaved == true -> "Es gibt Änderungen, die noch nicht in der Showdatei stehen."
+                folder != null -> "Alles gespeichert."
+                else -> "In die Showdatei kommt sie mit Speichern (Strg+S)."
+            },
+        )
+        if (desk.canSave || folder?.available != true) WideButton("Speichern", { error = desk.save() }, primary = true)
         if (folder?.available == true) {
             if (desk.canSave) Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,27 +121,28 @@ fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
                 WideButton("Neue Show …", { error = null; naming = ShowAction.NEW }, Modifier.weight(1f))
             }
             if (folder.names.isNotEmpty()) {
-                Section("Öffnen", "Grand Master und Blackout bleiben, laufende Cuelists enden.")
+                SheetTitle("Öffnen", "Grand Master und Blackout bleiben, laufende Cuelists enden.")
                 Names(folder.names, folder.current) { n -> if (n == folder.current) onClose() else leaveFor(ShowAction.OPEN, n) }
             }
         }
         if (local.isNotEmpty()) {
-            Section("Aus der GUI übernehmen", "Ersetzt Cuelists, Gruppen und Presets, der Patch bleibt. Strg+Z nimmt es zurück.")
+            SheetTitle("Aus der GUI übernehmen", "Ersetzt Cuelists, Gruppen und Presets, der Patch bleibt. Strg+Z nimmt es zurück.")
             Names(local, null) { n -> error = shows.bring(n); if (error == null) onClose() }
         }
         error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }
 
+/** Name der laufenden Show und ob sie gesichert ist. */
 @Composable
-private fun Section(title: String, note: String) {
-    Text(title, color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))
-    Text(note, color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+private fun ShowHead(name: String, state: String) {
+    Text(name, color = Palette.TextHi, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+    Text(state, color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
 }
 
 @Composable
 private fun Names(names: List<String>, current: String?, onPick: (String) -> Unit) {
-    Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (n in names) {
             val on = n == current
             Row(

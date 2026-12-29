@@ -161,24 +161,16 @@ fun NewViewDialog(onClose: () -> Unit, onCreate: (name: String, layout: Layout) 
 
 /** Alle eigenen Ansichten auf einen Blick: ordnen, umbenennen, kopieren, löschen. */
 @Composable
-fun ManageViewsDialog(
+fun ViewsPage(
     items: List<WorkspaceDef>,
-    onClose: () -> Unit,
     onOpen: (Int) -> Unit,
     onNew: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onDelete: (Int) -> Unit,
     menu: (Int) -> List<MenuEntry>,
 ) {
-    Modal(onClose, 520.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Eigene Ansichten", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text("Die Reihenfolge gilt auch für die Leiste links und die F-Tasten.", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            IconButton(Glyph.Close, "Schließen", onClose, filled = true)
-        }
-        Spacer(Modifier.height(16.dp))
+    MenuSheet("Eigene Ansichten", "Die Reihenfolge gilt auch für die Leiste links und die F-Tasten") {
+        Spacer(Modifier.height(8.dp))
         if (items.isEmpty()) {
             Text("Noch keine. Lege eine an oder kopiere eine feste Ansicht per Rechtsklick in der Leiste links.", color = Palette.TextMid, fontSize = 13.sp, modifier = Modifier.padding(vertical = 14.dp))
         }
