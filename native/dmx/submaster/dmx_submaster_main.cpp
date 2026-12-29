@@ -1,4 +1,4 @@
-// Programm "dmx_submaster": nimmt Rahmen vom Master entgegen und sendet sie als Art-Net.
+// Programm "dmx_submaster": nimmt Rahmen vom Master entgegen und sendet sie als Art-Net oder sACN.
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -52,9 +52,14 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "dmx_submaster running: Link 127.0.0.1:" << submaster.link_port()
-          << ", Art-Net -> " << result.config.target_ip << ":"
-          << result.config.artnet_port << std::endl; // flush: another program may wait for this line
+    std::cout << "dmx_submaster running: Link 127.0.0.1:" << submaster.link_port() << ", ";
+    const auto& config = result.config;
+    if (config.protocol == archx::DmxProtocol::kSacn) {
+        std::cout << "sACN -> " << (config.target_ip.empty() ? "multicast" : config.target_ip) << ":" << config.sacn_port;
+    } else {
+        std::cout << "Art-Net -> " << config.target_ip << ":" << config.artnet_port;
+    }
+    std::cout << std::endl; // flush: another program may wait for this line
 
     // Say once when sending starts to fail and once when it works again, not for every packet.
     std::uint64_t sent = 0, errors = 0;

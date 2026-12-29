@@ -3,12 +3,18 @@
 #include <cstdint>
 #include <string>
 
+#include "../../ArtNet/dmx_output.h"
+
 namespace archx::dmx::link {
 
 struct SubmasterConfig {
   std::uint16_t link_port = 46101;        // TCP-Port für die Verbindung vom Master (nur 127.0.0.1). 0 = frei wählen (Tests)
-  std::string target_ip = "127.0.0.1";    // Art-Net-Ziel: Unicast- oder Broadcast-Adresse
+  archx::DmxProtocol protocol = archx::DmxProtocol::kArtNet;
+  std::string target_ip = "127.0.0.1";    // Ziel: Unicast- oder Broadcast-Adresse; leer = sACN-Multicast
   std::uint16_t artnet_port = 6454;       // UDP-Port des Art-Net-Ziels
+  std::uint16_t sacn_port = archx::kSacnPort;   // UDP-Port für sACN, vom Standard festgelegt (Tests ändern ihn)
+  std::uint8_t sacn_priority = 100;       // 0..200, bei mehreren Sendern gewinnt der höchste Wert
+  std::string sacn_interface;             // Adresse der Netzwerkkarte für Multicast; leer = das System wählt
   double frames_per_second = 44.0;        // Wiederholrate der Sendeschleife
 };
 
@@ -26,8 +32,11 @@ ParseResult ParseSubmasterArgs(int argc, const char* const* argv);
 inline std::string SubmasterUsage() {
   return "Aufruf: dmx_submaster [Optionen]\n"
          "  --link-port N     TCP-Port für den Master, 0..65535   (Vorgabe 46101, nur 127.0.0.1)\n"
-         "  --target-ip A     Art-Net-Ziel, IPv4-Adresse          (Vorgabe 127.0.0.1)\n"
+         "  --protocol P      artnet oder sacn                    (Vorgabe artnet)\n"
+         "  --target-ip A     Ziel, IPv4-Adresse                  (Vorgabe Art-Net: 127.0.0.1, sACN: Multicast)\n"
          "  --artnet-port N   Art-Net-UDP-Port, 1..65535          (Vorgabe 6454)\n"
+         "  --priority N      sACN-Priorität, 0..200              (Vorgabe 100)\n"
+         "  --interface-ip A  Netzwerkkarte für sACN-Multicast    (Vorgabe: das System wählt)\n"
          "  --fps X           Wiederholrate, 1..100               (Vorgabe 44)\n"
          "  --help, -h        diese Hilfe\n";
 }

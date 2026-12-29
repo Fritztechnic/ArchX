@@ -93,8 +93,25 @@ TEST(target_ip_must_be_ipv4) {
   for (const char* bad : {"999.1.1.1", "1.2.3", "abc", "", "::1", "1.2.3.4.5", "1.2.3.4 "}) expectError({"--target-ip", bad}, "--target-ip");
 }
 
+TEST(sacn_goes_to_multicast_unless_a_target_is_given) {
+  ParseResult r = parse({"--protocol", "sacn", "--priority", "150", "--interface-ip", "10.0.0.5"});
+  CHECK(r.ok);
+  CHECK(r.config.protocol == archx::DmxProtocol::kSacn);
+  CHECK_EQ(r.config.target_ip, std::string(""));
+  CHECK_EQ(+r.config.sacn_priority, 150);
+  CHECK_EQ(r.config.sacn_interface, std::string("10.0.0.5"));
+  CHECK_EQ(parse({"--target-ip", "10.0.0.7", "--protocol", "sacn"}).config.target_ip, std::string("10.0.0.7"));
+  CHECK_EQ(parse({"--protocol", "artnet"}).config.target_ip, std::string("127.0.0.1"));
+}
+
+TEST(invalid_sacn_options_are_rejected) {
+  for (const char* bad : {"", "ARTNET", "dmx"}) expectError({"--protocol", bad}, "--protocol");
+  for (const char* bad : {"201", "-1", "1x", ""}) expectError({"--priority", bad}, "--priority");
+  expectError({"--interface-ip", "eth0"}, "--interface-ip");
+}
+
 TEST(a_missing_value_is_an_error_naming_the_option) {
-  for (const char* opt : {"--link-port", "--target-ip", "--artnet-port", "--fps"}) expectError({opt}, opt);
+  for (const char* opt : {"--link-port", "--target-ip", "--artnet-port", "--fps", "--protocol", "--priority", "--interface-ip"}) expectError({opt}, opt);
 }
 
 TEST(an_option_is_not_accepted_as_a_value) {

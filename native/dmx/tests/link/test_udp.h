@@ -77,6 +77,16 @@ class UdpReceiver {
     }
   }
 
+  // Nächstes Paket, egal welches Protokoll; leer nach timeoutMs.
+  Bytes nextRaw(int timeoutMs) {
+    pollfd p{fd_, POLLIN, 0};
+    if (::poll(&p, 1, timeoutMs) <= 0) return {};
+    Bytes buf(2048);
+    ssize_t n = ::recv(fd_, buf.data(), buf.size(), 0);
+    buf.resize(n > 0 ? static_cast<std::size_t>(n) : 0);
+    return buf;
+  }
+
   // Sammelt Pakete, bis ms Millisekunden vergangen sind.
   std::vector<ArtDmx> collect(int ms) {
     std::vector<ArtDmx> out;

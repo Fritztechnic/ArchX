@@ -12,7 +12,10 @@ namespace {
 archx::DmxOutputConfig ToOutputConfig(const SubmasterConfig& c) {
   archx::DmxOutputConfig out;
   out.target_ip = c.target_ip;
-  out.port = c.artnet_port;
+  out.protocol = c.protocol;
+  out.port = c.protocol == archx::DmxProtocol::kSacn ? c.sacn_port : c.artnet_port;
+  out.priority = c.sacn_priority;
+  out.interface_ip = c.sacn_interface;
   out.frames_per_second = c.frames_per_second;
   return out;
 }

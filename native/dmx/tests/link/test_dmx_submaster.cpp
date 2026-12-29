@@ -77,6 +77,24 @@ TEST(a_link_frame_becomes_an_artnet_packet) {
   CHECK(r.sees(0, 0x42));
 }
 
+TEST(a_link_frame_becomes_an_sacn_packet) {
+  UdpReceiver rx;
+  SubmasterConfig cfg;
+  cfg.link_port = 0;
+  cfg.protocol = archx::DmxProtocol::kSacn;
+  cfg.sacn_port = rx.port();
+  DmxSubmaster submaster(cfg, testParse);
+  submaster.Start();
+  TcpClient c;
+  CHECK(c.connect(submaster.link_port()));
+  CHECK(c.sendAll(wireMessage(0, 0x42)));
+  Bytes raw = rx.nextRaw(2000);
+  auto packet = archx::ParseSacnData(raw.data(), raw.size());
+  CHECK(packet.has_value());
+  CHECK_EQ(packet->universe, std::uint16_t{1});   // Leitung 0 = Show-Universum 1 = sACN-Universum 1
+  CHECK(allEqual(packet->data, 0x42));
+}
+
 TEST(frames_are_repeated_at_the_configured_rate) {
   Rig r(testParse, 44.0);
   TcpClient c;
