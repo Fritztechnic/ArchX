@@ -44,6 +44,8 @@ fun main(args: Array<String>) = application {
 
     val store = remember { WorkspaceStore(WorkspaceStore.defaultFile(), Modules.all.map { it.id }.toSet(), "fixtures") }
 
+    val settings = remember { Settings(Settings.defaultFile()) }
+
     DisposableEffect(client) {
         client?.start()
         onDispose { client?.close() }
@@ -60,6 +62,7 @@ fun main(args: Array<String>) = application {
                 model, version, store, demoShow?.patch, desk = desk, modeLabel = if (demo) "Demo" else null, groups = remember { if (demo) DemoShow.groups(model) else GroupStore() },
                 cues = remember { if (demo) DemoShow.cues(model) else CueStore() },
                 macros = remember { if (demo) DemoShow.macros() else MacroStore() }, corners = remember { if (demo) DemoShow.corners(model) else emptyList() }, showDir = ShowStore.defaultDir(demo),
+                settings = settings,
             )
         }
     }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -32,6 +33,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -128,6 +132,7 @@ fun Workspace(
     showDir: java.io.File? = null,
     control: ControlHub = remember { ControlHub(showDir?.let { java.io.File(it, "control.txt") }) },
     desk: MasterDesk? = null,
+    settings: Settings = remember { Settings() },
     drive: suspend (tick: (Long) -> Unit) -> Unit = ::realTime,
 ) {
     val selection = remember { SelectionModel() }
@@ -161,9 +166,9 @@ fun Workspace(
     var dialog by remember { mutableStateOf<ViewDialog?>(null) }
     var views by remember { mutableStateOf(true) }
     var keypad by remember { mutableStateOf(false) }
-    // ohne eigene Wahl entscheidet die Fenstergröße
-    var beltsChoice by remember { mutableStateOf<Boolean?>(null) }
-    var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
+    // Vorgabe aus den Einstellungen, ohne die entscheidet die Fenstergröße
+    var beltsChoice by remember(settings.belts) { mutableStateOf(settings.belts.choice) }
+    var fadersChoice by remember(settings.faders) { mutableStateOf(settings.faders.choice) }
 
     val dock = remember { DockState() }
     val ctx = remember(version, edits) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, history, edits) }
@@ -172,6 +177,7 @@ fun Workspace(
     var everReady by remember { mutableStateOf(false) }
     val ready = everReady || (ctx.connected && (ctx.fixtures.isNotEmpty() || desk?.known == true))
     SideEffect { if (ready) everReady = true }
+    LaunchedEffect(cues, settings.fade) { cues.defaultFade = settings.fade }
 
     // neue Show: weggefallene Fixtures aus Auswahl und Gruppen werfen
     LaunchedEffect(version) {
@@ -198,6 +204,7 @@ fun Workspace(
     LaunchedEffect(history) { snapshotFlow { history.probe() }.collect { history.note() } }
     LaunchedEffect(shows.problem) { shows.problem?.let { toasts.show(it, error = true) } }
     DisposableEffect(shows) { onDispose { programmer.highlight(emptySet()); shows.save() } }
+    LaunchedEffect(settings) { snapshotFlow { settings.encoded() }.drop(1).collect { settings.save()?.let { toasts.show(it, error = true) } } }
     LaunchedEffect(store) {
         snapshotFlow { LayoutCodec.encode(store.items.toList()) }.drop(1).debounce(400).collect { store.save() }
     }
@@ -248,7 +255,8 @@ fun Workspace(
     // beim Patchen gibt es nichts zu regeln, dort gehört der Platz der Tabelle
     val patching = draft == null && (if (ownIdx < 0) builtin[idx] else own[ownIdx].layout).moduleIds().all { it == "patch" }
 
-    ArchXTheme { BoxWithConstraints(
+    val density = LocalDensity.current
+    ArchXTheme { CompositionLocalProvider(LocalDensity provides Density(density.density * settings.scale, density.fontScale)) { BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .onFocusChanged { focusLost = !it.hasFocus }
@@ -276,7 +284,7 @@ fun Workspace(
                     e.isCtrlPressed && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> redoStep(ctx)
                     e.isCtrlPressed && e.key == Key.Z -> undoStep(ctx, patching)
                     e.key == Key.S && e.isCtrlPressed && desk != null -> desk.save()?.let { toasts.show(it, error = true) }
-                    e.key == Key.Spacebar && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
+                    e.key == Key.Spacebar && settings.spaceGo && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
                     e.isAltPressed && e.key == Key.DirectionRight -> selection.step(1, ctx.fixtures.map { it.patchId })
@@ -289,7 +297,7 @@ fun Workspace(
     ) {
         val belts = beltsChoice ?: (maxWidth >= BeltsFrom && !patching)
         val faders = fadersChoice ?: (maxHeight >= FadersFrom && !patching)
-        Backdrop(tone(ctx.lights.values).copy(alpha = 0.1f))
+        Backdrop(if (settings.glow) tone(ctx.lights.values).copy(alpha = 0.1f) else Color.Transparent)
         Crossfade(ready, animationSpec = tween(400)) { isReady ->
             if (!isReady) {
                 LoadingScreen(ctx.connected)
@@ -381,7 +389,7 @@ fun Workspace(
                 }
             })
         }
-    } }
+    } } }
 }
 
 private val Gap = 8.dp

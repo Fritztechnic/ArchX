@@ -38,6 +38,9 @@ class CueStore {
     val lists = mutableStateListOf<Cuelist>()
     private var next = 1
 
+    /** Überblendzeit neuer Cues in Sekunden. */
+    var defaultFade = 2f
+
     internal fun newId() = next++
 
     fun at(slot: Int): Cuelist? = lists.firstOrNull { it.slot == slot }
@@ -58,7 +61,7 @@ class CueStore {
         val list = at(slot) ?: Cuelist(next++, slot, freeName(), emptyList()).also { lists += it }
         val n = number ?: (floor(list.cues.lastOrNull()?.number ?: 0f) + 1)
         val old = list.cues.firstOrNull { it.number == n }
-        val cue = old?.copy(looks = old.looks + looks) ?: Cue(next++, n, "Cue ${cueNumber(n)}", looks)
+        val cue = old?.copy(looks = old.looks + looks) ?: Cue(next++, n, "Cue ${cueNumber(n)}", looks, defaultFade)
         update(list.id) { l -> l.copy(cues = l.cues.filter { it.id != cue.id } + cue) }
         return byId(list.id)!! to cue
     }
