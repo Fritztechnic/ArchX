@@ -39,6 +39,9 @@ class GuiLinkServer(
     companion object {
         /** Standardport aus ADR 0008; die GUI nimmt ihn als Vorgabe. */
         const val DEFAULT_GUI_PORT = 46100
+
+        /** Pause nach einem fehlgeschlagenen accept(), damit die Schleife nicht leerläuft. */
+        private const val ACCEPT_RETRY_MS = 100L
     }
 
     private val lock = Object()
@@ -128,7 +131,14 @@ class GuiLinkServer(
             val client = try {
                 socket.accept()
             }catch (_: IOException){
-                break
+                // Geschlossen: Ende. Sonst vorübergehend (z. B. keine freien Datei-Handles): kurz warten, weiter annehmen.
+                if (socket.isClosed) break
+                try {
+                    Thread.sleep(ACCEPT_RETRY_MS)
+                }catch (_: InterruptedException){
+                    break
+                }
+                continue
             }
 
             runCatching { client.tcpNoDelay = true }   // Einzelne Werte sofort senden, nicht sammeln (Nagle).
