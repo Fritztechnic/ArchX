@@ -29,8 +29,8 @@ data class Tile(
 )
 
 /** Was auf dem Master-Panel liegt. Wird von allen Master-Fenstern geteilt und in eine Datei geschrieben. */
-class MasterBoard(model: FaderPanelModel, groups: () -> List<FixtureGroup>, private val file: File? = null) {
-    val gm = GrandMaster(model, groups)
+class MasterBoard(model: FaderPanelModel, groups: () -> List<FixtureGroup>, private val file: File? = null, desk: Desk? = null) {
+    val gm = GrandMaster(model, desk, groups)
     val tiles = mutableStateListOf<Tile>()
     private var next = 1
 
