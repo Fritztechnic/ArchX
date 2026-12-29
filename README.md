@@ -6,7 +6,7 @@
 
 ArchX is being developed as a cross-platform foundation for lighting-control software. The long-term goal is to connect modern and legacy lighting consoles through extensible hardware, protocol, fixture, import/export, and UI components.
 
-The repository currently contains working building blocks for the shared show-file schema, Kotlin/Protobuf integration, a Rust `.archx` container tool, native C++ DMX/Art-Net code, and an OFL fixture importer. Phase 2 also adds an initial Master/DMX-submaster scaffold with interfaces, configuration parsing, tests, and an IPC design for process links and output.
+The repository contains a working chain from the GUI to the lamps: the Kotlin Master holds the show and its values, a C++ submaster sends them as Art-Net or sACN, and a Rust program reads and writes `.archx` show files.
 
 ## Current status
 
@@ -14,29 +14,19 @@ The repository currently contains working building blocks for the shared show-fi
 
 - Protocol Buffer schemas for fader events and show files in [`schema/`](schema/).
 - Kotlin/JVM build using Gradle, Kotlin 2.3, Java 21, and generated Kotlin Protobuf bindings in [`master/`](master/).
-- A Kotlin example that creates and serializes a `FaderMoved` message.
+- A Master process in [`master/`](master/) that
+  - combines the values of several sources per channel (HTP/LTP), with 16-bit channels, virtual dimmers, inverted pan/tilt, pixel cells, grand master, and blackout;
+  - records and plays cue lists with tracking, fades, delays, and automatic follow-ups;
+  - talks to the GUI ([`schema/gui_link.proto`](schema/gui_link.proto)) and to the DMX submaster ([`schema/dmx_link.proto`](schema/dmx_link.proto)) over loopback TCP;
+  - loads, saves, and automatically backs up its show through the interpreter.
 - Rust save-file tooling in [`interpreter/`](interpreter/) with:
-  - `pack` — wrap raw Protobuf show bytes in an `.archx` container;
-  - `unpack` — extract Protobuf bytes from an `.archx` file;
-  - `info` — display basic show-file information.
-- Rust tests covering Protobuf compatibility, pack/unpack round trips, validation, and show inspection.
+  - `pack`, `unpack`, and `info` for working with `.archx` files by hand;
+  - `load`, `save`, and `autosave` for the Master, including recovery from the newest readable backup.
 - Native C++20 components in [`native/`](native/) for:
-  - shared generated Protobuf code;
-  - DMX output;
-  - Art-Net packet handling;
-  - OFL fixture importing;
-  - Art-Net and DMX command-line tools.
-- Native tests for the schema, fader data, OFL importer, Art-Net packets, and DMX output.
-- A modular Compose Desktop GUI with workspaces, patch, master, and fader modules.
-- A Phase 2 Master scaffold in [`master/src/main/kotlin/`](master/src/main/kotlin/) with:
-  - `MasterConfig` and command-line parsing;
-  - Master application and executable entry-point scaffolding;
-  - Master/DMX-submaster interface definitions and tests;
-- A Phase 2 DMX-submaster scaffold in [`native/dmx/`](native/dmx/) with:
-  - DMX output sink and submaster interfaces;
-  - configuration parsing;
-  - TCP/link and UDP/Art-Net tests;
-  - executable entry-point scaffolding.
+  - `dmx_submaster`, which receives universes from the Master and repeats them as Art-Net or sACN (E1.31);
+  - importing Open Fixture Library modes, including 16-bit, switching, and pixel channels;
+  - Art-Net command-line tools and a benchmark for the link between Master and submaster.
+- A modular Compose Desktop GUI in [`gui/`](gui/).
 - An architecture decision record for process links and output in [`docs/adr/0008-verbindungen-und-ausgabe.md`](docs/adr/0008-verbindungen-und-ausgabe.md).
 - Continuous integration for Kotlin, C++, and Rust through [GitHub Actions](.github/workflows/ci.yml).
 
@@ -44,13 +34,13 @@ The repository currently contains working building blocks for the shared show-fi
 
 The following are architectural goals or remain under implementation:
 
-- The complete central Master runtime and Submaster communication layer.
-- The production GUI/Master integration and all GUI controls.
+- GUI controls for cue lists, grand master, and saving. The Master already supports the messages.
+- Editing the patch while the Master is running, and a program that adds imported OFL fixtures to a show.
+- Groups, palettes, and effects in the Master.
 - USB console discovery, console drivers, and bidirectional console feedback.
-- A complete DMX/Art-Net output pipeline connected to the Master.
 - RDM support, pixel mapping, and DyLOS-compatible value generation.
 - Extension loading and the planned importer/exporter, fixture-library, hardware, and UI extension ecosystem.
-- Automatic autosave, recovery, media management, and production-ready show-file workflows.
+- Media management and a checksum inside show files.
 
 See [`docs/architecture.md`](docs/architecture.md) and the [architecture decision records](docs/adr/) for the intended design. Those documents describe the target architecture and may include features that are still planned.
 
@@ -58,9 +48,9 @@ See [`docs/architecture.md`](docs/architecture.md) and the [architecture decisio
 
 | Path | Contents |
 | --- | --- |
-| [`master/`](master/) | Kotlin/JVM Master interfaces, shared-schema integration, configuration, and tests |
-| [`interpreter/`](interpreter/) | Rust `.archx` pack, unpack, and inspection tool |
-| [`native/`](native/) | C++20 schema, DMX, Art-Net, fixture, tool, and test code |
+| [`master/`](master/) | Kotlin/JVM Master: value engine, cue playback, process links, and tests |
+| [`interpreter/`](interpreter/) | Rust program that reads, writes, and backs up `.archx` files |
+| [`native/`](native/) | C++20 DMX submaster (Art-Net, sACN), fixture import, tools, and tests |
 | [`schema/`](schema/) | Protocol Buffer definitions and test data |
 | [`extensions/`](extensions/) | Reserved extension directories; most are placeholders currently |
 | [`gui/`](gui/) | Compose Desktop GUI (faders, programmer, command line, modular panels), see [`gui/README.md`](gui/README.md) |
@@ -111,6 +101,18 @@ ctest --test-dir build --output-on-failure
 
 The Art-Net monitor and sender are development tools and are currently intended for Linux and WSL environments.
 
+### Running the whole chain
+
+Build the three parts first (`./gradlew installDist` in `master/`, `cargo build --release` in `interpreter/`, and the native build above). Then start the submaster and the Master, each in its own terminal:
+
+```bash
+./build/dmx_submaster --target-ip 127.0.0.1
+./master/build/install/master/bin/master --show show.archx --autosave-dir backups \
+    --interpreter ./interpreter/target/release/archx-interpreter
+```
+
+The show file must exist; `pack` from above creates one. Without `--show`, the Master uses a built-in example show that is not saved. `dmx_submaster --protocol sacn` sends sACN to the multicast group of each universe instead of Art-Net. Both programs explain their options with `--help`.
+
 ### CI
 
 The CI workflow runs the Kotlin, C++, and Rust builds and tests on pushes and pull requests. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for the exact commands and dependencies.
@@ -125,9 +127,7 @@ Master → DMX / Art-Net output
 Master ↔ save-file interpreter → .archx show file
 ```
 
-Phase 2 establishes the first Master-to-DMX-submaster link: the GUI sends values to the Master, the Master publishes DMX universes, and the DMX submaster forwards them to an Art-Net target. The complete runtime and executable implementations are still being developed.
-
-This diagram represents the target design, not a claim that the full runtime currently exists.
+The path from the GUI through the Master to the network and the `.archx` files works. Input from consoles and hardware drivers is still a design goal.
 
 ## Documentation
 
