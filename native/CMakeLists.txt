@@ -35,13 +35,20 @@ target_compile_definitions(fader_test PRIVATE
 add_test(NAME fader_roundtrip COMMAND fader_test)
 
 # --- Fixtures-Library: Importer für das OFL-Format ---
-add_library(archx_fixtures STATIC fixtures/ofl_importer.cpp)
+add_library(archx_fixtures STATIC fixtures/ofl_importer.cpp fixtures/ofl_library.cpp)
 target_include_directories(archx_fixtures PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/fixtures)
 target_link_libraries(archx_fixtures PUBLIC archx_schema nlohmann_json::nlohmann_json)
 
 add_executable(ofl_importer_test fixtures/tests/ofl_importer_test.cpp)
 target_link_libraries(ofl_importer_test PRIVATE archx_fixtures)
 add_test(NAME ofl_importer COMMAND ofl_importer_test)
+
+add_executable(ofl_library_test fixtures/tests/ofl_library_test.cpp)
+target_link_libraries(ofl_library_test PRIVATE archx_fixtures)
+add_test(NAME ofl_library COMMAND ofl_library_test)
+
+add_executable(ofl_library fixtures/tools/ofl_library_main.cpp)
+target_link_libraries(ofl_library PRIVATE archx_fixtures)
 
 # --- DMX / Art-Net ---
 add_library(archx_dmx STATIC dmx/ArtNet/artnet_packet.cpp dmx/ArtNet/dmx_output.cpp dmx/sACN/sacn_packet.cpp)
