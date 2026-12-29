@@ -32,7 +32,6 @@ class MasterApp(
     private val show: Showfile,
 ) : AutoCloseable {
 
-    // Vorschlag für den Zustand: engine, bridge, dmxClient, guiServer als nullable/lateinit; started, closed.
     private var engine: ValueEngine? = null
     private var dmxClient: DmxLinkClient? = null
     private var bridge: GuiBridge? = null
@@ -49,31 +48,6 @@ class MasterApp(
 
     /** @throws IllegalStateException bei zweitem Start/nach close, java.io.IOException wenn der GUI-Port nicht bindbar ist. */
     fun start() {
-        // ZIEL
-        //   Alle Teile verdrahten, starten und bei einem Fehler wieder abbauen.
-        //
-        // SCHRITTE
-        //   1. synchronized(lock) { check(!started && !closed); started = true }   (Zustand zuerst, damit zwei Threads
-        //      nicht doppelt starten)
-        //   2. val engine = ValueEngine(show); engine.load()
-        //   3. val dmx = DmxLinkClient(port = config.dmxPort, host = config.dmxHost)
-        //   4. val bridge = GuiBridge(engine, OutputLink { universe, data -> dmx.sendFrame(universe, data) })
-        //   5. val gui = GuiLinkServer(bridge, config.guiPort); gui.start()
-        //        -> wirft IOException bei belegtem Port. Dann: nichts gestartet (dmx wurde noch nicht gestartet),
-        //           started = false setzen und die Ausnahme weiterwerfen.
-        //   6. bridge.publishAll()   (DmxLinkClient nimmt Rahmen schon VOR start() an und sendet sie nach dem Verbinden)
-        //   7. dmx.start()
-        //   8. Referenzen in Felder legen, damit close() sie erreicht.
-        //
-        // FALLEN
-        //   * ValueEngine.setValue ist nicht thread-sicher, der Zugriff läuft ausschließlich über die GuiBridge
-        //     (sie hat das Lock). Gib die Engine nicht an andere Threads weiter.
-        //   * Reihenfolge 6 vor 7 ist Absicht, aber nicht zwingend; 3 vor 6 ist zwingend (publishAll braucht den Link).
-        //   * Läuft in Schritt 5 etwas schief, dürfen weder GUI-Server noch DMX-Client als Leichen bleiben.
-        //
-        // TEST
-        //   MasterAppTest: guiPortBusy..., startTwiceFails, startOpensTheGuiPortAndTheGuiGetsTheShowView.
-
         synchronized(lock){
             check(!started && !closed){"Master already started"}
             started = true
@@ -125,20 +99,6 @@ class MasterApp(
     }
 
     override fun close() {
-        // ZIEL
-        //   Alles sauber beenden, beliebig oft aufrufbar.
-        //
-        // SCHRITTE
-        //   1. synchronized(lock) { if (closed) return; closed = true }
-        //   2. runCatching { guiServer?.close() }   (trennt die GUI, beendet den Server-Thread)
-        //   3. runCatching { dmxClient?.close() }   (trennt den DMX-Submaster)
-        //
-        // FALLEN
-        //   * Darf nie werfen (runCatching), auch wenn start() nie oder nur halb lief.
-        //   * Zuerst die GUI schließen: sonst kann noch ein Befehl ankommen und an einen toten Client gehen.
-        //
-        // TEST
-        //   MasterAppTest.closeIsQuickAndClosesBothConnections
         val guiToClose: GuiLinkServer?
         val dmxToClose: DmxLinkClient?
 
@@ -149,7 +109,6 @@ class MasterApp(
 
             guiToClose = guiServer
             dmxToClose = dmxClient
-            println("dmxToClose = $dmxToClose")
 
             guiServer = null
             dmxClient = null

@@ -31,43 +31,8 @@ data class MasterConfig(
         """.trimIndent()
 
         /**
-         * ZIEL
-         *   Die Kommandozeile in eine [MasterConfig] umsetzen und jede ungültige Eingabe mit einer klaren
-         *   Meldung ablehnen (Invalid), ohne Ausnahme.
-         *
-         * EIN-/AUSGABE (Beispiele)
-         *   arrayOf()                                   -> Run(MasterConfig())            // alle Vorgaben
-         *   arrayOf("--gui-port", "5000")               -> Run(MasterConfig(guiPort = 5000))
-         *   arrayOf("--help")                           -> Help
-         *   arrayOf("--gui-port", "70000")              -> Invalid("--gui-port: ...")      // Meldung nennt die Option
-         *   arrayOf("--bogus")                          -> Invalid("... --bogus")
-         *
-         * REGELN (MasterConfigTest prüft genau das)
-         *   --gui-port N    0..65535 (0 erlaubt, für Tests)
-         *   --dmx-port N    1..65535
-         *   --dmx-host H    nicht leer und nicht nur Leerzeichen; sonst beliebiger Text (ein falscher Name
-         *                   scheitert später beim Verbinden, der DmxLinkClient versucht es dann weiter)
-         *   --help / -h     sofort Help, die restlichen Argumente werden nicht mehr gelesen
-         *   Der Wert steht im NÄCHSTEN Argument; eine Option mehrfach: die letzte gilt.
-         *   Jedes andere Argument (unbekannte Option oder freistehendes Wort) ist ungültig.
-         *
-         * SCHRITTE
-         *   1. var config = MasterConfig(); Index i über args (while-Schleife, weil du bei einem Wert um 2 weitergehst).
-         *   2. when (args[i]) { "--help", "-h" -> return Args.Help;  "--gui-port", "--dmx-port", "--dmx-host" -> ...;
-         *                       else -> return Args.Invalid("unbekanntes Argument: ${args[i]}") }
-         *   3. Fehlt der Wert (i + 1 >= args.size): Invalid("Wert fehlt für <Option>").
-         *      Ein Wert, der selbst wie eine Option aussieht (beginnt mit "--"), zählt bei Zahlen automatisch als
-         *      ungültig, weil er keine Zahl ist.
-         *   4. Zahlen mit String.toIntOrNull(): liefert null für "abc", "12abc", "", "1.5", " 5". Danach den Bereich prüfen.
-         *      (toIntOrNull akzeptiert ein führendes "+" - das ist hier in Ordnung.)
-         *   5. Änderungen mit config = config.copy(guiPort = ...) sammeln, am Ende Args.Run(config).
-         *
-         * FALLEN
-         *   * Nicht toInt() verwenden: wirft NumberFormatException statt Invalid zu liefern.
-         *   * Die Fehlermeldung MUSS den Namen der Option enthalten (die Tests suchen danach).
-         *
-         * TEST
-         *   MasterConfigTest.
+         * Setzt die Kommandozeile in eine [MasterConfig] um. Ungültiges ergibt [Args.Invalid] mit einer Meldung,
+         * die die Option nennt; geworfen wird nie. Steht eine Option mehrfach da, gilt die letzte.
          */
         fun parse(args: Array<String>): Args {
             var config = MasterConfig()
