@@ -511,4 +511,46 @@ class ValueEngineTest {
         }
         assertEquals(listOf(255, 0), (1..2).map { engine.frame(1).at(it) })
     }
+
+    // ----- Grand master and blackout -----
+
+    @Test
+    fun grandMasterScalesTheDimmerOnly() {
+        val engine = single(typeOf(1, 3, listOf(
+            channel(1, Attribute.ATTRIBUTE_INTENSITY), channel(2, Attribute.ATTRIBUTE_RED), channel(3, Attribute.ATTRIBUTE_PAN),
+        )))
+        for (a in listOf(Attribute.ATTRIBUTE_INTENSITY, Attribute.ATTRIBUTE_RED, Attribute.ATTRIBUTE_PAN)) engine.setValue(1, 1, a, 1f)
+        engine.grandMaster = 0.4f
+        assertEquals(listOf(102, 255, 255), (1..3).map { engine.frame(1).at(it) })
+    }
+
+    @Test
+    fun fixturesWithoutADimmerAreDarkenedThroughTheirColors() {
+        val rgb = typeOf(1, 2, listOf(channel(1, Attribute.ATTRIBUTE_RED), channel(2, Attribute.ATTRIBUTE_GOBO, defaultVal = 9)))
+        for (virtual in listOf(false, true)) {
+            val engine = single(rgb) { virtualDimmer = virtual }
+            engine.setValue(1, 1, Attribute.ATTRIBUTE_RED, 1f)
+            if (virtual) engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 1f)
+            engine.grandMaster = 0.4f
+            assertEquals(listOf(102, 9), (1..2).map { engine.frame(1).at(it) })
+        }
+    }
+
+    @Test
+    fun blackoutKeepsTheLookForLater() {
+        val engine = single(typeOf(1, 1, listOf(channel(1, Attribute.ATTRIBUTE_INTENSITY))))
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.8f)
+        engine.blackout = true
+        assertEquals(0, engine.frame(1).at(1))
+        engine.blackout = false
+        assertEquals(204, engine.frame(1).at(1))
+    }
+
+    @Test
+    fun grandMasterIsLimitedAndRejectsNaN() {
+        val engine = engine()
+        engine.grandMaster = 3f
+        assertEquals(1f, engine.grandMaster)
+        assertFailsWith<IllegalArgumentException> { engine.grandMaster = Float.NaN }
+    }
 }

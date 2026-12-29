@@ -18,6 +18,18 @@ class ValueEngine(val show: Showfile) {
     private val patchesById = show.patchList.associateBy { it.id }
     private val patchesByUniverse = show.patchList.filter { it.address in 1..512 }.groupBy { it.universe }
     private var updateCounter = 0L
+
+    /** Scales the light of every fixture, 0.0..1.0; position, gobo, and other attributes stay as they are. */
+    var grandMaster = 1f
+        set(value) {
+            require(value.isFinite()) { "Grand master must be a finite number but was $value" }
+            field = value.coerceIn(0f, 1f)
+        }
+
+    /** Takes all light away without touching any value, so releasing it restores the look. */
+    var blackout = false
+
+    private val masterFactor: Float get() = if (blackout) 0f else grandMaster
     private val activeValues = mutableMapOf<TargetKey, MutableMap<Int, SourceEntry>>()
 
 
@@ -107,15 +119,21 @@ class ValueEngine(val show: Showfile) {
                 1.0f
             }
 
+            // Fixtures without a dimmer are darkened through their colors, the others through the dimmer alone.
+            val sharedDimmer = fixtureType.channelsList.any { it.attribute == Attribute.ATTRIBUTE_INTENSITY }
+
             // 1. Process channels shared by the fixture (cell = 0).
             for (channel in fixtureType.channelsList) {
-                writeChannelToFrame(dmxFrame, patch, channel, cell = 0, vDimmerFactor = vDimmerFactor)
+                val colorFactor = vDimmerFactor * if (sharedDimmer) 1f else masterFactor
+                writeChannelToFrame(dmxFrame, patch, channel, cell = 0, colorFactor = colorFactor)
             }
 
             // 2. Process channels belonging to each cell (cell = subFixture.index).
             for (subFixture in fixtureType.subFixturesList) {
+                val hasDimmer = sharedDimmer || subFixture.channelsList.any { it.attribute == Attribute.ATTRIBUTE_INTENSITY }
+                val colorFactor = vDimmerFactor * if (hasDimmer) 1f else masterFactor
                 for (channel in subFixture.channelsList) {
-                    writeChannelToFrame(dmxFrame, patch, channel, cell = subFixture.index, vDimmerFactor = vDimmerFactor)
+                    writeChannelToFrame(dmxFrame, patch, channel, cell = subFixture.index, colorFactor = colorFactor)
                 }
             }
         }
@@ -130,7 +148,7 @@ class ValueEngine(val show: Showfile) {
         patch: PatchEntry,
         channel: ChannelDef,
         cell: Int,
-        vDimmerFactor: Float
+        colorFactor: Float
     ) {
         // 1. Select precedence: unspecified intensity uses HTP; other unspecified attributes use LTP.
         val effectivePrecedence = when (channel.precedence) {
@@ -152,11 +170,13 @@ class ValueEngine(val show: Showfile) {
         // 3. Without an active value the channel rests at its default from the fixture type.
         var level = activeFloat ?: (channel.defaultValue.coerceIn(0, maxRawValue).toFloat() / maxRawValue)
 
-        // 4. Apply the virtual dimmer to color channels when enabled.
-        if (patch.virtualDimmer) {
-            if (channel.attribute in ADDITIVE_COLORS) level *= vDimmerFactor
+        // 4. Apply the masters: directly on dimmers, through the colors where there is no dimmer.
+        when (channel.attribute) {
+            Attribute.ATTRIBUTE_INTENSITY -> level *= masterFactor
+            in ADDITIVE_COLORS -> level *= colorFactor
             // Cyan, magenta, and yellow take light away: dark means all of them fully in.
-            if (channel.attribute in SUBTRACTIVE_COLORS) level = 1f - (1f - level) * vDimmerFactor
+            in SUBTRACTIVE_COLORS -> level = 1f - (1f - level) * colorFactor
+            else -> Unit
         }
 
         // 5. Mirror the movement for fixtures that hang the other way round.
