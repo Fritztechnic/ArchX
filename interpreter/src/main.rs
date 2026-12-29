@@ -65,7 +65,7 @@ fn unpack(input: &Path, output: &Path) -> Result<(), String> {
 fn info(path: &Path) -> Result<(), String> {
     let show = container::load_show(path)
         .map_err(|e| format!("Load failed: {e:?}"))?;
-    println!("{}", describe(&show));
+    print!("{}", describe(&show));
     Ok(())
 }
 
@@ -73,22 +73,20 @@ fn info(path: &Path) -> Result<(), String> {
 ///
 /// ```text
 /// Show: Testshow
-/// Types: 1
+/// Typen: 1
 /// Patches: 2
-///   Patch 1: Par 1 (Universe 1, Address 1)
-///   Patch 2: Par 2 (Universe 1, Address 7)
+/// Patch 1: Par 1 (Universum 1, Adresse 1)
+/// Patch 2: Par 2 (Universum 1, Adresse 7)
 /// ```
 fn describe(show: &Showfile) -> String {
     let mut text = String::new();
-    text.push_str(&format!("Show: {} \n", show.name));
-    text.push_str(&format!("Typen: {} \n", show.fixture_types.len()));
-    text.push_str(&format!("Patches: {} \n", show.patch.len()));
+    text.push_str(&format!("Show: {}\n", show.name));
+    text.push_str(&format!("Typen: {}\n", show.fixture_types.len()));
+    text.push_str(&format!("Patches: {}\n", show.patch.len()));
 
     for patch in &show.patch {
-        text.push_str(&format!("Patch {}: {} (Universum {}, Adresse {}) \n", patch.id, patch.name, patch.universe, patch.address));
+        text.push_str(&format!("Patch {}: {} (Universum {}, Adresse {})\n", patch.id, patch.name, patch.universe, patch.address));
     }
-    print!("{}", text);
-
     text
 }
 
@@ -165,5 +163,6 @@ mod tests {
         assert!(text.contains("Patches: 2"));
         assert!(text.contains("Patch 1: Par 1 (Universum 1, Adresse 1)"));
         assert!(text.contains("Patch 2: Par 2 (Universum 1, Adresse 7)"));
+        assert!(text.lines().all(|line| line == line.trim_end()));
     }
 }
