@@ -182,7 +182,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, modifier: Modifi
                 Icon(Glyph.Search, Palette.TextLo, size = 13.dp)
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    if (value.isEmpty()) Text(placeholder, color = Palette.TextLo, fontSize = 13.sp)
+                    if (value.isEmpty()) Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Palette.TextLo, fontSize = 13.sp)
                     inner()
                 }
                 if (value.isNotEmpty()) {

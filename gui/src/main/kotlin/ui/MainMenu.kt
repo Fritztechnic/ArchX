@@ -71,7 +71,7 @@ fun MainMenu(page: MenuPage, onPage: (MenuPage) -> Unit, onClose: () -> Unit, mo
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (p in MenuPage.entries) RailRow(p.label, p.glyph, p == page, Role.Tab) { onPage(p) }
                 }
-                RailRow("Menü schließen", Glyph.ChevronLeft, false, Role.Button, onClose)
+                RailRow("Schließen", Glyph.ChevronLeft, false, Role.Button, spoken = "Menü schließen", onClick = onClose)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) { content(page) }
         }
@@ -79,11 +79,11 @@ fun MainMenu(page: MenuPage, onPage: (MenuPage) -> Unit, onClose: () -> Unit, mo
 }
 
 @Composable
-private fun RailRow(label: String, glyph: Glyph, on: Boolean, role: Role, onClick: () -> Unit) {
+private fun RailRow(label: String, glyph: Glyph, on: Boolean, role: Role, spoken: String = label, onClick: () -> Unit) {
     val ink = if (on) Palette.TextHi else Palette.TextMid
     Row(
         Modifier.fillMaxWidth().height(44.dp).focusRing(InnerShape).clip(InnerShape).hoverFill(if (on) Palette.Raised else Color.Transparent, if (on) Palette.Raised else Palette.Hover)
-            .semantics { selected = on; contentDescription = label }.clickable(role = role, onClick = onClick).padding(horizontal = 14.dp),
+            .semantics { selected = on; contentDescription = spoken }.clickable(role = role, onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Icon(glyph, ink, size = 15.dp)
