@@ -34,10 +34,12 @@ class ValueEngine(val show: Showfile) {
 
     /**
      * Sets a source value, clamped to the normalized range 0.0..1.0.
-     * Throws IllegalArgumentException when the patch, cell, or channel attribute is invalid.
+     * Throws IllegalArgumentException when the patch, cell, or channel attribute is invalid or the value is not finite.
      * Virtual-dimmer intensity is allowed even when the fixture has no physical dimmer channel.
      */
     fun setValue(source: Int, patchId: Int, attribute: Attribute, value: Float, cell: Int = 0) {
+        // NaN passes coerceIn unchanged and would then win every HTP comparison.
+        require(value.isFinite()) { "Value for patch $patchId must be a finite number but was $value" }
         val clampedValue = value.coerceIn(0.0f..1.0f)
 
         val patch = patchesById[patchId]

@@ -436,4 +436,15 @@ class ValueEngineTest {
 
         assertEquals(0, e.frame(1).at(1))
     }
+
+    // NaN from one source must not hide the values of the others.
+    @Test
+    fun nonFiniteValuesAreRejected() {
+        val engine = engine()
+        engine.setValue(1, 1, Attribute.ATTRIBUTE_INTENSITY, 0.5f)
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertFailsWith<IllegalArgumentException> { engine.setValue(2, 1, Attribute.ATTRIBUTE_INTENSITY, bad) }
+        }
+        assertEquals(128, engine.frame(1).at(1))
+    }
 }
