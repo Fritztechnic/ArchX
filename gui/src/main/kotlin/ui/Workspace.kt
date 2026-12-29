@@ -59,6 +59,7 @@ import archx.gui.panel.GroupStore
 import archx.gui.panel.History
 import archx.gui.panel.MacroStore
 import archx.gui.panel.MasterBoard
+import archx.gui.panel.MasterDesk
 import archx.gui.panel.MorphPad
 import archx.gui.panel.PatchService
 import archx.gui.panel.PlaybackEngine
@@ -106,6 +107,7 @@ private val hotkeys = listOf(Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key
  * Hauptfenster: oben Ausgabe, links die Ansichten, rechts die Regler der Auswahl, unten Befehle und Playbacks.
  * Nur die Mitte wechselt mit der Ansicht, alles andere bleibt an seinem Platz.
  * Feste Ansichten sind für die üblichen Aufgaben da, eigene baut man im Bearbeitungsmodus.
+ * Mit [desk] rechnet und speichert der Master, ohne läuft alles hier (Demo).
  * [drive] ruft den Takt für Cues und Effekte auf, Tests hängen ihre eigene Uhr ein.
  * [modeLabel] steht nur neben dem Logo (z. B. "Demo"), [startView] zählt feste und eigene Ansichten durch.
  */
@@ -125,22 +127,25 @@ fun Workspace(
     corners: List<MorphCorner?> = emptyList(),
     showDir: java.io.File? = null,
     control: ControlHub = remember { ControlHub(showDir?.let { java.io.File(it, "control.txt") }) },
+    desk: MasterDesk? = null,
     drive: suspend (tick: (Long) -> Unit) -> Unit = ::realTime,
 ) {
     val selection = remember { SelectionModel() }
     val bank = remember { FaderBank() }
     val toasts = remember { ToastState() }
-    val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile) }
+    val master = remember { MasterBoard(model, { groups.groups.toList() }, masterFile, desk) }
     val focus = remember { FocusRequester() }
     val console = remember { ConsoleState() }
-    val programmer = remember { Programmer(model, master.gm) }
+    val programmer = remember { Programmer(model, master.gm, desk) }
     val presets = remember { PresetStore() }
-    val playback = remember { PlaybackEngine(cues, programmer, presets::resolve) }
+    val playback = remember { PlaybackEngine(cues, programmer, presets::resolve, desk) }
     val stage = remember { StageStore() }
     val morph = remember { MorphPad(programmer, presets::resolve).apply { reset(corners) } }
     val fx = remember { FxEditor(programmer) }
-    val shows = remember { ShowStore(showDir, groups, presets, cues, playback, stage, macros, morph, control) }
+    val shows = remember { ShowStore(showDir, groups, presets, cues, playback, stage, macros, morph, control, desk) }
     val history = remember { History(groups, presets, cues, macros, stage, morph, control, programmer, master.gm, { model.fixtures.mapTo(HashSet()) { it.patchId } }).also { shows.onReplaced = it::reset } }
+    remember(desk) { desk?.attach(MasterDesk.Parts(model, programmer, master.gm, groups, cues, presets, playback, shows, history) { text, error -> toasts.show(text, error = error) }) }
+    val edits = if (desk == null) patch else desk.patch.takeIf { desk.known }
     // sobald nichts mehr den Fokus hat, holt ihn das Fenster zurück, sonst wären die Kürzel tot
     var focusLost by remember { mutableStateOf(false) }
     LaunchedEffect(focusLost) { if (focusLost) focus.requestFocus() }
@@ -161,11 +166,11 @@ fun Workspace(
     var fadersChoice by remember { mutableStateOf<Boolean?>(null) }
 
     val dock = remember { DockState() }
-    val ctx = remember(version) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, history, patch) }
+    val ctx = remember(version, edits) { ModuleContext(model, version, selection, groups, bank, toasts, master, programmer, presets, console, cues, playback, stage, macros, morph, control, fx, history, edits) }
     val latest by rememberUpdatedState(ctx)
     // nach dem ersten Mal bleibt die Oberfläche stehen, auch wenn die Verbindung abreißt
     var everReady by remember { mutableStateOf(false) }
-    val ready = everReady || (ctx.connected && ctx.fixtures.isNotEmpty())
+    val ready = everReady || (ctx.connected && (ctx.fixtures.isNotEmpty() || desk?.known == true))
     SideEffect { if (ready) everReady = true }
 
     // neue Show: weggefallene Fixtures aus Auswahl und Gruppen werfen
@@ -180,6 +185,7 @@ fun Workspace(
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(playback) { drive { ms ->
+        desk?.tick(ms)
         playback.tick(ms)
         morph.tick(playback.beat)
         control.drain({ t, v -> runTarget(latest, t, v) }) { line -> runRemote(latest, line) }
@@ -269,6 +275,7 @@ fun Workspace(
                 when {
                     e.isCtrlPressed && (e.key == Key.Y || e.key == Key.Z && e.isShiftPressed) -> redoStep(ctx)
                     e.isCtrlPressed && e.key == Key.Z -> undoStep(ctx, patching)
+                    e.key == Key.S && e.isCtrlPressed && desk != null -> desk.save()?.let { toasts.show(it, error = true) }
                     e.key == Key.Spacebar && draft == null && ready -> ctx.mainList?.let { playback.go(it.id) }
                     e.key == Key.A && e.isCtrlPressed -> selection.replace(ctx.fixtures.map { it.patchId })
                     e.key == Key.G && e.isCtrlPressed && selection.selected.isNotEmpty() -> saveAsGroup(ctx)
@@ -293,7 +300,7 @@ fun Workspace(
                 TopBar(
                     ctx, modeLabel, shows.name, { dialog = ViewDialog.Show }, Panes(views, belts, faders, keypad),
                     onViews = { views = !views }, onBelts = { beltsChoice = !belts }, onFaders = { fadersChoice = !faders }, onKeypad = { keypad = !keypad }, onKeys = { dialog = ViewDialog.Keys },
-                    onUndo = { undoStep(ctx, patching) }, onRedo = { redoStep(ctx) }, canUndo = history.canUndo || patching && patch?.canUndo == true, canRedo = history.canRedo,
+                    onUndo = { undoStep(ctx, patching) }, onRedo = { redoStep(ctx) }, canUndo = history.canUndo || patching && edits?.canUndo == true, canRedo = history.canRedo,
                 )
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
                     if (views) ViewBar(
@@ -357,7 +364,7 @@ fun Workspace(
         }
         when (val w = dialog) {
             null -> {}
-            ViewDialog.Show -> ShowDialog(shows) { dialog = null }
+            ViewDialog.Show -> if (desk == null) ShowDialog(shows) { dialog = null } else MasterShowDialog(shows, desk) { dialog = null }
             ViewDialog.Keys -> KeysDialog { dialog = null }
             ViewDialog.New -> NewViewDialog({ dialog = null }) { name, layout -> dialog = null; edit(add(name, layout)) }
             ViewDialog.Manage -> ManageViewsDialog(

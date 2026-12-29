@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import archx.gui.panel.MasterDesk
 import archx.gui.panel.ShowStore
 import archx.gui.ui.components.FormDialog
 import archx.gui.ui.components.FormField
@@ -78,5 +79,39 @@ fun ShowDialog(shows: ShowStore, onClose: () -> Unit) {
         WideButton("Speichern unter …", { naming = true }, primary = true)
         Spacer(Modifier.height(8.dp))
         WideButton("Neue Show …", { naming = false })
+    }
+}
+
+/** Die Show liegt beim Master. Hier lässt sie sich in ihre Datei speichern, und eine nur in der GUI gebaute übernehmen. */
+@Composable
+fun MasterShowDialog(shows: ShowStore, desk: MasterDesk, onClose: () -> Unit) {
+    var error by remember { mutableStateOf<String?>(null) }
+    val local = remember { shows.names() }
+    Modal(onClose, 440.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shows.name, color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (desk.canSave) "Die Show liegt mit Patch, Cuelists, Gruppen und Presets beim Master. In die Showdatei kommt sie mit Speichern (Strg+S)."
+                    else "Der Master läuft ohne Showdatei. Was du änderst, ist weg, sobald er beendet wird.",
+                    color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            IconButton(Glyph.Close, "Schließen", onClose, filled = true)
+        }
+        Spacer(Modifier.height(16.dp))
+        WideButton("Speichern", { error = desk.save(); if (error == null) onClose() }, primary = true)
+        if (local.isNotEmpty()) {
+            Text("Aus der GUI übernehmen", color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 20.dp))
+            Text("Ersetzt Cuelists, Gruppen und Presets, der Patch bleibt. Strg+Z nimmt es zurück.", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (n in local) Text(
+                    n, color = Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().focusRing(InnerShape).clip(InnerShape).hoverFill(Palette.Inset, Palette.Hover)
+                        .clickable(role = Role.Button) { error = shows.bring(n); if (error == null) onClose() }.padding(horizontal = 13.dp, vertical = 11.dp),
+                )
+            }
+        }
+        error?.let { Text(it, color = Palette.Danger, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }

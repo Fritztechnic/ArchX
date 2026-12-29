@@ -26,6 +26,7 @@ import archx.gui.panel.Pool
 import archx.gui.panel.Preset
 import archx.gui.panel.Programmer
 import archx.gui.panel.cueNumber
+import archx.gui.panel.isCell
 import archx.gui.panel.paste
 import archx.gui.panel.parsePercent
 import archx.gui.panel.slot
@@ -123,7 +124,7 @@ class ConsoleState {
 
     /** Eine Zeile ausführen, ohne die Befehlszeile anzufassen. [remote]: kommt aus dem Netz, darf nicht aufnehmen oder leeren. */
     fun execute(line: String, ctx: ModuleContext, remote: Boolean = false): CommandResult {
-        val res = playbackCommand(line, ctx, remote) ?: showCommand(line, ctx, remote) ?: editCommand(line, ctx, remote) ?: ctx.fixtures.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
+        val res = playbackCommand(line, ctx, remote) ?: showCommand(line, ctx, remote) ?: editCommand(line, ctx, remote) ?: ctx.fixtures.sortedByDescending { it.isCell }.associate { ctx.number(it.patchId) to it.patchId }.let { byNumber ->
             // getippt werden Nummern, intern zählen Ids
             fun Set<Int>.numbers() = mapTo(LinkedHashSet()) { ctx.number(it) }
             when (val r = CommandParser.parse(line, byNumber.keys.sorted(), ctx.selection.selected.numbers(), ctx.groups.groups.associate { it.slot to it.ids.numbers() }, ctx.programmer.fixtures.numbers())) {

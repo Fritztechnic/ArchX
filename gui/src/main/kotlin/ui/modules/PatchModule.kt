@@ -50,6 +50,7 @@ import archx.gui.panel.PatchResult
 import archx.gui.panel.PatchService
 import archx.gui.panel.channels
 import archx.gui.panel.lastAddress
+import archx.gui.panel.isCell
 import archx.gui.panel.nameFor
 import archx.gui.panel.patchConflicts
 import archx.gui.panel.slot
@@ -91,13 +92,15 @@ object PatchModule : PanelModule {
         var dialog by remember { mutableStateOf<String?>(null) }
         var dialogIds by remember { mutableStateOf<List<Int>>(emptyList()) }
 
-        val conflicts = remember(ctx.fixtures) { patchConflicts(ctx.fixtures) }
-        val kinds = ctx.fixtures.groupingBy { ctx.typeName(it) }.eachCount()
+        // Zellen gehören zu ihrem Gerät und haben keine eigene Adresse
+        val fixtures = remember(ctx.fixtures) { ctx.fixtures.filter { !it.isCell } }
+        val conflicts = remember(fixtures) { patchConflicts(fixtures) }
+        val kinds = fixtures.groupingBy { ctx.typeName(it) }.eachCount()
         // gibt es den gefilterten Typ nicht mehr, gilt der Filter nicht mehr
         val filter = kind?.takeIf { it in kinds }
         val q = query.trim()
-        val (patched, free) = ctx.fixtures.partition { it.slot() != null }
-        val rows = when (tab) { Tab.PATCHED -> patched; Tab.FREE -> free; else -> ctx.fixtures }
+        val (patched, free) = fixtures.partition { it.slot() != null }
+        val rows = when (tab) { Tab.PATCHED -> patched; Tab.FREE -> free; else -> fixtures }
             .filter { (filter == null || ctx.typeName(it) == filter) && (q.isEmpty() || it.name.contains(q, true) || ctx.number(it.patchId).toString() == q) }
             .sortedBy { ctx.number(it.patchId) }
         val order = rows.map { it.patchId }
@@ -139,7 +142,7 @@ object PatchModule : PanelModule {
             val ids = picked()
             val metas = ids.mapNotNull { s.meta(it) }
             val type = metas.map { it.typeId }.distinct().singleOrNull()?.let { t -> s.types.firstOrNull { it.id == t } } ?: return emptyList()
-            return type.modes.map { m -> MenuEntry.Item("Mode ${m.name}, ${m.attributes.size} Kanäle", checked = metas.all { it.mode == m.name }) { report(s.setMode(ids, m.name)) } }
+            return type.modes.map { m -> MenuEntry.Item("Mode ${m.name}, ${m.channels} Kanäle", checked = metas.all { it.mode == m.name }) { report(s.setMode(ids, m.name)) } }
         }
 
         fun commit(targets: List<FixtureView>, col: String, text: String) {
@@ -201,7 +204,7 @@ object PatchModule : PanelModule {
                                     onEdit = { targets, columns, text -> commit(targets, columns.first().title, text) },
                                 )
                                 if (rows.isEmpty()) when {
-                                    ctx.fixtures.isEmpty() -> EmptyState("Noch nichts gepatcht", if (svc != null) "Lege die ersten Fixtures an, damit du sie steuern kannst." else noFixturesHint(ctx), Glyph.Plug)
+                                    fixtures.isEmpty() -> EmptyState("Noch nichts gepatcht", if (svc != null) "Lege die ersten Fixtures an, damit du sie steuern kannst." else noFixturesHint(ctx), Glyph.Plug)
                                     tab == Tab.FREE && q.isEmpty() && filter == null -> EmptyState("Alles gepatcht", "Hier stehen Fixtures ohne DMX-Adresse.", Glyph.Check)
                                     else -> EmptyState("Nichts gefunden", "Prüfe Suche und Typ-Filter.", Glyph.Search)
                                 }
@@ -209,7 +212,7 @@ object PatchModule : PanelModule {
                         }
                         if (roomy) Column(Modifier.width(196.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             SideTitle("Typ")
-                            SideButton("Alle", ctx.fixtures.size.toString(), filter == null) { kind = null }
+                            SideButton("Alle", fixtures.size.toString(), filter == null) { kind = null }
                             for ((name, n) in kinds) SideButton(name, "$n", filter == name) { kind = if (filter == name) null else name }
                             if (svc != null) {
                                 SideTitle(if (sel.isEmpty()) "Auswahl" else "${picked().size} gewählt")
@@ -223,7 +226,7 @@ object PatchModule : PanelModule {
                         }
                     }
                     PoolTabs(
-                        listOf(PoolTab(Tab.ALL, "Fixtures", ctx.fixtures.size), PoolTab(Tab.PATCHED, "Gepatcht", patched.size), PoolTab(Tab.FREE, "Nicht gepatcht", free.size), PoolTab(Tab.DMX, "DMX-Belegung")),
+                        listOf(PoolTab(Tab.ALL, "Fixtures", fixtures.size), PoolTab(Tab.PATCHED, "Gepatcht", patched.size), PoolTab(Tab.FREE, "Nicht gepatcht", free.size), PoolTab(Tab.DMX, "DMX-Belegung")),
                         tab, { tab = it },
                     )
                 }
@@ -232,7 +235,7 @@ object PatchModule : PanelModule {
                     "add" -> AddFixturesDialog(ctx, s, { dialog = null }, ::report)
                     "readdress" -> FormDialog(
                         "Adressieren", listOf(
-                            FormField("Universe", dialogIds.firstOrNull()?.let { id -> ctx.fixtures.firstOrNull { it.patchId == id }?.universe?.takeIf { it > 0 } }?.toString() ?: "1"),
+                            FormField("Universe", dialogIds.firstOrNull()?.let { id -> fixtures.firstOrNull { it.patchId == id }?.universe?.takeIf { it > 0 } }?.toString() ?: "1"),
                             FormField("Adresse", "1"), FormField("Lücke", "0"),
                         ), "Übernehmen", { dialog = null },
                         onOk = { v ->

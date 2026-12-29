@@ -47,6 +47,7 @@ import archx.gui.panel.DMX_SIZE
 import archx.gui.panel.MAX_UNIVERSE
 import archx.gui.panel.PatchResult
 import archx.gui.panel.PatchService
+import archx.gui.panel.isCell
 import archx.gui.panel.planAddresses
 import archx.gui.panel.slot
 import archx.gui.ui.components.FieldBox
@@ -79,7 +80,7 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
     val name = typedName ?: "${type.name} #"
 
     val taken = ctx.fixtures.mapNotNull { it.slot() }
-    val nextNumber = (ctx.fixtures.maxOfOrNull { ctx.number(it.patchId) } ?: 0) + 1
+    val nextNumber = (ctx.fixtures.filter { !it.isCell }.maxOfOrNull { ctx.number(it.patchId) } ?: 0) + 1
     var count by remember { mutableIntStateOf(1) }
     var number by remember { mutableIntStateOf(nextNumber) }
     var universe by remember { mutableIntStateOf(1) }
@@ -88,7 +89,7 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
     var autoAddress by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val plan = planAddresses(taken, mode.attributes.size, count, universe, if (autoAddress) 1 else address, gap)
+    val plan = planAddresses(taken, mode.channels, count, universe, if (autoAddress) 1 else address, gap)
     val shownAddress = if (autoAddress) plan?.first()?.first ?: 1 else address
 
     fun create() {
@@ -105,12 +106,13 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
         Row(Modifier.padding(top = 14.dp).height(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choices("Hersteller", makers.map { it.ifBlank { "Ohne" } to null }, makers.indexOf(maker), Modifier.weight(1f)) { maker = makers[it] }
             Choices("Typ", types.map { it.name to null }, types.indexOf(type), Modifier.weight(1.2f)) { typeId = types[it].id }
-            Choices("Mode", type.modes.map { it.name to "${it.attributes.size} Kanäle" }, type.modes.indexOf(mode), Modifier.weight(1.1f)) { modeName = type.modes[it].name }
+            Choices("Mode", type.modes.map { it.name to "${it.channels} Kanäle" }, type.modes.indexOf(mode), Modifier.weight(1.1f)) { modeName = type.modes[it].name }
             Column(Modifier.weight(1.4f).fillMaxHeight()) {
                 Text("Kanäle", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp, bottom = 6.dp))
                 Column(Modifier.weight(1f).fillMaxWidth().clip(InnerShape).background(Palette.Inset).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
                     mode.attributes.forEachIndexed { i, a -> Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.width(26.dp))
+                        // mit 16-Bit-Kanälen stimmt die Zählung nicht mehr
+                        if (mode.channels == mode.attributes.size) Text("${i + 1}", color = Palette.TextLo, fontSize = 12.sp, modifier = Modifier.width(26.dp))
                         Box(Modifier.size(7.dp).background(Palette.attribute(a), CircleShape))
                         Text(a, color = Palette.TextHi, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(start = 9.dp))
                     } }
@@ -153,7 +155,7 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
                 }
                 val text = error ?: if (plan == null) "Dafür ist kein Platz mehr" else {
                     val a = plan.first(); val b = plan.last()
-                    "$count × ${mode.attributes.size} Kanäle, Universe ${a.universe} Adresse ${a.first} bis " + (if (b.universe != a.universe) "Universe ${b.universe} Adresse " else "") + b.last
+                    "$count × ${mode.channels} Kanäle, Universe ${a.universe} Adresse ${a.first} bis " + (if (b.universe != a.universe) "Universe ${b.universe} Adresse " else "") + b.last
                 }
                 Text(text, color = if (error != null || plan == null) Palette.Danger else Palette.TextMid, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             }

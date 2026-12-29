@@ -20,10 +20,13 @@ import archx.gui.panel.PatchService
 import archx.gui.panel.PlaybackEngine
 import archx.gui.panel.PresetStore
 import archx.gui.panel.Programmer
-import archx.gui.panel.Rgb
 import archx.gui.panel.SelectionModel
 import archx.gui.panel.Spot
 import archx.gui.panel.StageStore
+import archx.gui.panel.GrandMaster
+import archx.gui.panel.Rgb
+import archx.gui.panel.isCell
+import archx.gui.panel.targetOf
 import archx.gui.panel.outputColor
 import archx.gui.panel.slot
 import archx.gui.ui.ConsoleState
@@ -62,21 +65,35 @@ class ModuleContext(
 
     /** Licht je Fixture. Im Blind-Betrieb das, was der Programmer vorhat. */
     val lights: Map<Int, Rgb> by derivedStateOf {
-        fixtures.mapNotNull { f -> outputColor(f.attributes.associate { it.name to if (programmer.blind) programmer.level(f.patchId, it.name) else values[f.patchId to it.name] ?: 0f })?.let { f.patchId to it } }.toMap()
+        fun shown(id: Int, attribute: String) = if (programmer.blind) programmer.level(id, attribute) else values[id to attribute] ?: 0f
+        fixtures.mapNotNull { f ->
+            // Zellen leuchten nur, soweit der gemeinsame Dimmer offen ist
+            val shared = (targetOf(f.patchId).patchId to GrandMaster.DIMMER).takeIf { f.isCell && it in values }?.let { shown(it.first, it.second) } ?: 1f
+            outputColor(f.attributes.associate { it.name to shown(f.patchId, it.name) })?.let { f.patchId to if (shared < 1f) Rgb(it.r * shared, it.g * shared, it.b * shared) else it }
+        }.toMap()
     }
 
-    fun has(id: Int, attribute: String): Boolean = (id to attribute) in values
+    fun has(id: Int, attribute: String): Boolean = (id to attribute) in raw
 
     /** Nummer, die der Nutzer sieht und tippt. */
-    fun number(id: Int): Int = patch?.meta(id)?.number ?: id
+    fun number(id: Int): Int {
+        val t = targetOf(id)
+        val number = patch?.meta(t.patchId)?.number ?: t.patchId
+        // Zelle 3 von Nr. 12 ist 12003
+        return if (t.cell == 0) number else number * 1000 + t.cell
+    }
 
     /** Gerätetyp; ohne Patch-Daten der Name ohne laufende Nummer. */
     fun typeName(f: FixtureView): String =
-        patch?.let { p -> p.meta(f.patchId)?.let { m -> p.types.firstOrNull { it.id == m.typeId }?.name } } ?: f.name.trimEnd { it.isDigit() || it == ' ' }.ifEmpty { "Fixture" }
+        patch?.let { p -> p.meta(targetOf(f.patchId).patchId)?.let { m -> p.types.firstOrNull { it.id == m.typeId }?.name } }?.let { if (f.isCell) "$it, Zelle" else it } ?: f.name.trimEnd { it.isDigit() || it == ' ' }.ifEmpty { "Fixture" }
 
-    /** Was gerade ausgegeben wird, also nach Grand Master und Blackout, einmal pro Version gelesen. */
-    val values: Map<Pair<Int, String>, Float> =
+    private val raw: Map<Pair<Int, String>, Float> =
         fixtures.flatMap { f -> f.attributes.map { (f.patchId to it.name) to (model.valueOf(f.patchId, it.name) ?: 0f) } }.toMap()
+
+    /** Was gerade ausgegeben wird, also nach Grand Master und Blackout. Das Model wird einmal pro Version gelesen. */
+    val values: Map<Pair<Int, String>, Float> by derivedStateOf {
+        fixtures.flatMap { f -> f.attributes.map { a -> (f.patchId to a.name) to master.gm.out(f, a.name, raw.getValue(f.patchId to a.name), programmer.highlighted) } }.toMap()
+    }
 }
 
 /**
