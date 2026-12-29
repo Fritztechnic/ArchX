@@ -33,6 +33,7 @@ class DmxSubmaster {
   std::uint16_t link_port() const { return server_.port(); }
 
   std::uint64_t PacketsSent() const { return output_.PacketsSent(); }
+  std::uint64_t SendErrors() const { return output_.SendErrors(); }
   std::uint64_t RejectedFrames() const { return sink_.rejectedFrames(); }
 
  private:

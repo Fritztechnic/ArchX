@@ -1,41 +1,13 @@
 // Programm "dmx_submaster": nimmt Rahmen vom Master entgegen und sendet sie als Art-Net.
-//
-// TODO (kleiner Rest ohne eigenen Test; wird beim Handtest geprüft):
-//
-// ZIEL
-//   Kommandozeile lesen, DmxSubmaster starten, auf Strg+C / SIGTERM warten, sauber beenden.
-//
-// SCHRITTE
-//   1. ParseSubmasterArgs(argc, argv). !ok -> Fehlermeldung + SubmasterUsage() auf std::cerr, return 2.
-//      help -> SubmasterUsage() auf std::cout, return 0.
-//   2. Signale: std::atomic<bool> g_stop (Datei-static, ODER volatile sig_atomic_t) und mit sigaction
-//      für SIGINT und SIGTERM einen Handler setzen, der nur g_stop = true schreibt.
-//      (Im Handler sonst NICHTS tun: kein cout, kein join, keine Locks.)
-//   3. DmxSubmaster submaster(result.config); try { submaster.Start(); } catch (const std::exception& e)
-//      -> Meldung auf std::cerr, return 1.
-//   4. Eine Zeile ausgeben: "dmx_submaster läuft: Link 127.0.0.1:<link_port>, Art-Net -> <ip>:<port>".
-//   5. while (!g_stop) std::this_thread::sleep_for(100ms);
-//   6. submaster.Stop(); return 0.
-//
-// FALLEN
-//   * Ohne sigaction-Handler beendet Strg+C das Programm ohne Destruktoren: Rahmen bleiben unausgesendet
-//     und der Master sieht einen harten Abbruch statt eines Schließens.
-//   * SIGPIPE: Schreibt der Server in einen toten Socket, kann SIGPIPE das Programm töten.
-//     LinkServer schreibt nur mit send(..., MSG_NOSIGNAL)? Der Server in 2.4 sendet nichts zurück,
-//     trotzdem zur Sicherheit signal(SIGPIPE, SIG_IGN) setzen.
-//
-// CMake: siehe docs/step-2-6.md (Ziel "dmx_submaster").
 #include <atomic>
-#include <iostream>
 #include <chrono>
 #include <csignal>
+#include <exception>
+#include <iostream>
+#include <thread>
 
 #include "include/link/dmx_submaster.h"
 #include "include/link/submaster_config.h"
-
-namespace archx::dmx::link {
-    class DmxSubmaster;
-}
 
 namespace  {
     std::atomic<bool> g_stop{false};
@@ -43,11 +15,7 @@ namespace  {
     void handleSignal(int) {
         g_stop.store(true, std::memory_order_relaxed);
     }
-}//namespace
-
-
-
-
+} // namespace
 
 int main(int argc, char* argv[]) {
     using namespace std::chrono_literals;
@@ -84,12 +52,25 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "dmx_submaster running: Link 127.0.0.1:" << result.config.link_port
+    std::cout << "dmx_submaster running: Link 127.0.0.1:" << submaster.link_port()
           << ", Art-Net -> " << result.config.target_ip << ":"
-          << result.config.artnet_port << "\n";
+          << result.config.artnet_port << std::endl; // flush: another program may wait for this line
 
+    // Say once when sending starts to fail and once when it works again, not for every packet.
+    std::uint64_t sent = 0, errors = 0;
+    bool failing = false;
     while (!g_stop.load(std::memory_order_relaxed)) {
         std::this_thread::sleep_for(100ms);
+        const auto new_sent = submaster.PacketsSent(), new_errors = submaster.SendErrors();
+        if (!failing && new_errors > errors) {
+            failing = true;
+            std::cerr << "DMX packets cannot be sent, still trying\n";
+        } else if (failing && new_errors == errors && new_sent > sent) {
+            failing = false;
+            std::cerr << "DMX packets are sent again\n";
+        }
+        sent = new_sent;
+        errors = new_errors;
     }
 
     submaster.Stop();
