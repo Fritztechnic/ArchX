@@ -93,7 +93,7 @@ fun selectionEntries(ctx: ModuleContext, order: List<Int>): List<MenuEntry> {
 
 /** Patchen geht nur mit PatchService, mit echtem Master kommt der Patch von dort. */
 fun noFixturesHint(ctx: ModuleContext): String =
-    if (ctx.patch != null) "Lege in der Ansicht „Patch“ welche an." else "Der Master hat noch keine geschickt."
+    if (ctx.patch != null) "Klick oben links auf das Logo, dann auf „Patch“." else "Der Master hat noch keine geschickt."
 
 /** Lampenfarbe für den Schirm: Farbton bleibt, Helligkeit wird angehoben, weil 40 % Licht nicht wie 40 % Pixel aussehen. */
 fun lampColor(c: Rgb?): Color {
@@ -227,7 +227,7 @@ fun transferEntries(ctx: ModuleContext, p: Place): List<MenuEntry> = listOf(
     MenuEntry.Item("Verschieben nach …") { ctx.console.choose(Verb.MOVE, p) },
 )
 
-/** Strg+Z und Strg+Y. In der Patch-Ansicht gilt zuerst der Verlauf des Patches. */
+/** Strg+Z und Strg+Y. Beim Patchen gilt zuerst der Verlauf des Patches. */
 fun undoStep(ctx: ModuleContext, patching: Boolean) {
     val svc = ctx.patch
     if (patching && svc?.canUndo == true) { svc.undo(); return }

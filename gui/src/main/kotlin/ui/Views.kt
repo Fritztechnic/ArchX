@@ -69,7 +69,6 @@ object BuiltinViews {
         BuiltinView("Bühne", Glyph.Stage, Layout.Leaf("stage")),
         BuiltinView("Ideen", Glyph.Spark, Layout.Split(true, Layout.Leaf("stage"), Layout.Split(false, Layout.Leaf("ideas"), Layout.Leaf("morph"), 0.5f), 0.52f)),
         BuiltinView("Makros", Glyph.Macro, Layout.Split(true, Layout.Leaf("macros"), Layout.Leaf("control"), 0.5f)),
-        BuiltinView("Patch", Glyph.Plug, Layout.Leaf("patch")),
     )
 
     /** Ausgangspunkte für eine neue eigene Ansicht. */
