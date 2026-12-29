@@ -78,7 +78,7 @@ class MasterApp(
 
             localDmx = DmxLinkClient(port = config.dmxPort, host = config.dmxHost)
             val localBridge = GuiBridge(localEngine, OutputLink { universe, data -> localDmx.sendFrame(universe, data) },
-                requestSave = { showKeeper?.requestSave() ?: false })
+                canSave = store != null, requestSave = { showKeeper?.requestSave() ?: false })
 
             localGui = GuiLinkServer(localBridge, config.guiPort).apply { start() }
 

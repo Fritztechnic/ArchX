@@ -73,6 +73,7 @@ fun buildShowView(show: Showfile, valueOf: (patchId: Int, cell: Int, attribute: 
             .setName(patch.name)
             .setUniverse(patch.universe)
             .setAddress(patch.address)
+            .setChannelCount(fixtureType.channelCount)
             .addAllAttributes(views(0, fixtureType.channelsList, controllableAttributes(fixtureType, patch.virtualDimmer)))
         for (cell in fixtureType.subFixturesList) {
             fixtureBuilder.addCells(
