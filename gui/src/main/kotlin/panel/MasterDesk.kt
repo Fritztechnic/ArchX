@@ -9,6 +9,7 @@ import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkListener
 import archx.gui.guilink.MasterEvent
 import archx.gui.guilink.PlayAction
+import archx.gui.guilink.ShowAction
 import archx.gui.guilink.Target
 import archx.gui.guilink.ValueData
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -30,12 +31,16 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         val presets: PresetStore, val playback: PlaybackEngine, val shows: ShowStore, val history: History, val say: (text: String, error: Boolean) -> Unit,
     )
 
-    val patch = MasterPatchService { live && send(GuiCommand.SetPatch(it)) }
+    val patch = MasterPatchService { free && send(GuiCommand.SetPatch(it)) }
 
     /** Der Master hat seinen ganzen Stand geschickt. Ein alter oder nachgemachter tut das nie und bekommt nur Werte. */
     var known by mutableStateOf(false)
         private set
     var canSave by mutableStateOf(false)
+        private set
+
+    /** Antwort auf [askShows]. */
+    var folder by mutableStateOf<MasterEvent.ShowList?>(null)
         private set
 
     private var parts: Parts? = null
@@ -44,6 +49,10 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
 
     /** Ab hier darf gesendet werden, vorher könnte es den Stand des Masters überschreiben. */
     private var live = false
+    /** Wartet auf die Antwort zu [change]. Bis dahin geht nur Grand Master und Blackout raus: alles andere könnte schon in der neuen Show landen. */
+    private var changing: ((String?) -> Unit)? = null
+    private val free get() = live && changing == null
+    private var opened: String? = null
     private var view: MasterEvent.ShowView? = null
     private var viewAt = 0L
     private var met = false
@@ -67,7 +76,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
     fun attach(p: Parts) { parts = p }
 
     override fun onConnected() { inbox += ::connected }
-    override fun onDisconnected() { inbox += { p -> live = false; saving = false; p.model.setConnected(false) } }
+    override fun onDisconnected() { inbox += { p -> live = false; saving = false; p.model.setConnected(false); answer("Die Verbindung zum Master ist abgerissen") } }
     override fun onEvent(event: MasterEvent) { inbox += { p -> take(p, event) } }
 
     private fun connected(p: Parts) {
@@ -96,6 +105,9 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
                 if (e.error.isNotEmpty()) p.say("Show nicht gespeichert: ${e.error}", true) else if (saving) p.say("„${p.shows.name}“ gespeichert", false)
                 saving = false
             }
+            is MasterEvent.ShowList -> folder = e
+            is MasterEvent.ShowOpened -> opened(p, e)
+            is MasterEvent.FixtureLibrary -> patch.offer(e.types)
             is MasterEvent.PatchResult -> {
                 patch.answered(e.patch, e.error.isNotEmpty())
                 if (e.error.isNotEmpty()) p.say("Patch nicht übernommen: ${e.error}", true)
@@ -105,6 +117,29 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
                 p.programmer.resend()
             }
         }
+    }
+
+    private fun opened(p: Parts, e: MasterEvent.ShowOpened) {
+        if (e.error.isEmpty()) {
+            if (e.action == ShowAction.SAVE_AS) { p.shows.rename(e.name); canSave = true; p.say("„${e.name}“ gespeichert", false) }
+            else {
+                // Gleich kommt der ganze Stand der anderen Show. Er ist gewollt, also ersetzt er unseren ohne Rückfrage.
+                live = false; met = false; view = null
+                highlight = emptySet()
+                levels.clear()
+                opened = e.name
+            }
+        }
+        answer(e.error.ifEmpty { null })
+        // was beim Warten liegen blieb
+        if (live) catchUp(p)
+    }
+
+    private fun answer(error: String?) { val done = changing ?: return; changing = null; done(error) }
+
+    private fun catchUp(p: Parts) {
+        p.programmer.resend()
+        for (k in held.keys.toList()) if (!p.programmer.has(k.first, k.second) || p.programmer.blind) release(k)
     }
 
     private fun show(p: Parts) {
@@ -139,8 +174,9 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
             if (met) p.say("Der Master hat inzwischen einen anderen Stand, der gilt jetzt. Mit Strg+Z kommt deiner zurück.", false) else p.history.reset()
         }
         met = true
-        p.programmer.resend()
-        for (k in held.keys.toList()) if (!p.programmer.has(k.first, k.second) || p.programmer.blind) release(k)
+        catchUp(p)
+        opened?.let { p.say("„$it“ geöffnet", false) }
+        opened = null
     }
 
     /** Bis zu diesem Punkt Eingetroffenes übernehmen und eigene Änderungen abschicken. Nur aus dem UI-Thread. */
@@ -163,7 +199,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
     private fun sync(p: Parts) {
         if (!live || !known) return
         touch()
-        syncLists(p)
+        if (free) syncLists(p)
     }
 
     override fun touch() {
@@ -171,6 +207,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         if (!live || !known) return
         val m = p.gm.level to p.gm.blackout
         if (m != masters && send(GuiCommand.SetMaster(m.first, m.second))) masters = m
+        if (!free) return
         val g = p.gm.masters()
         if (g != groupMasters && send(GuiCommand.SetGroupMasters(g))) groupMasters = g
         val h = p.programmer.highlighted
@@ -199,14 +236,14 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
     }
 
     override fun hold(k: Channel, look: Look) {
-        if (!live) return
+        if (!free) return
         val v = valueData(k, look)
         if (held[k] == v || patch.unplaced(v.target.patchId)) return
         if (send(GuiCommand.SetValue(v.target.patchId, k.second, v.value, v.target.cell, true, v.effect, v.source))) held[k] = v
     }
 
     override fun release(k: Channel) {
-        if (!live || k !in held) return
+        if (!free || k !in held) return
         val t = targetOf(k.first)
         if (send(GuiCommand.ReleaseValue(t.patchId, k.second, t.cell))) held -= k
     }
@@ -215,12 +252,12 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         val p = parts ?: return
         // eine eben geänderte Liste muss vor dem Go da sein
         sync(p)
-        if (live) send(GuiCommand.Play(list, action, cue, fadeMs))
+        if (free) send(GuiCommand.Play(list, action, cue, fadeMs))
     }
 
     /** Gruppen, Presets und alles andere, was nur die GUI versteht. */
     fun keep(text: String): Boolean {
-        if (!live || !known) return false
+        if (!free || !known) return false
         if (!send(GuiCommand.SetConsoleData(text))) return false
         console = text
         return true
@@ -235,5 +272,23 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         if (!live || !send(GuiCommand.SaveShow)) return "Keine Verbindung zum Master"
         saving = true
         return null
+    }
+
+    /** Fragt nach den Shows des Masters, die Antwort steht danach in [folder]. Ein älterer Master antwortet nicht. */
+    fun askShows() {
+        folder = null
+        val p = parts ?: return
+        p.shows.save()
+        sync(p)
+        if (free) send(GuiCommand.ListShows)
+    }
+
+    /** Öffnet eine andere Show oder speichert unter neuem Namen. [done] bekommt null, wenn es geklappt hat, sonst den Grund. */
+    fun change(action: ShowAction, name: String, saveFirst: Boolean = false, done: (String?) -> Unit) {
+        val p = parts
+        if (p == null || !free || !known) return done("Keine Verbindung zum Master")
+        p.shows.save()
+        sync(p)
+        if (send(GuiCommand.ShowRequest(action, name, saveFirst))) changing = done else done("Keine Verbindung zum Master")
     }
 }

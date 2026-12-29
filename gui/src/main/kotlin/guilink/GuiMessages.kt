@@ -71,9 +71,21 @@ sealed interface MasterEvent {
     /** [error] leer = gespeichert. */
     data class ShowSaved(val error: String) : MasterEvent
 
+    /** Shows im Ordner des Masters. [current] leer = die laufende liegt nicht dort, [available] false = er kennt keinen Ordner. */
+    data class ShowList(val available: Boolean, val names: List<String>, val current: String, val unsaved: Boolean) : MasterEvent
+
+    /** Antwort auf [GuiCommand.ShowRequest]. [error] leer = gelungen, [name] ist jetzt offen. */
+    data class ShowOpened(val action: ShowAction, val name: String, val error: String) : MasterEvent
+
+    /** Gerätetypen zusätzlich zu denen aus [PatchView]. */
+    data class FixtureLibrary(val types: List<FixtureTypeView>) : MasterEvent
+
     /** Antwort auf [GuiCommand.SetPatch]. [error] leer = übernommen, [patch] gilt jetzt in jedem Fall. */
     data class PatchResult(val error: String, val patch: PatchView) : MasterEvent
 }
+
+/** Bei [SAVE_AS] läuft die Show unter neuem Namen weiter, die anderen beiden ersetzen sie. */
+enum class ShowAction { OPEN, NEW, SAVE_AS }
 
 /** Was die GUI dem Master schickt. */
 sealed interface GuiCommand {
@@ -95,6 +107,8 @@ sealed interface GuiCommand {
     data class SetConsoleData(val text: String) : GuiCommand
     data class SetPatch(val patch: List<PatchData>) : GuiCommand
     data object SaveShow : GuiCommand
+    data object ListShows : GuiCommand
+    data class ShowRequest(val action: ShowAction, val name: String, val saveFirst: Boolean = false) : GuiCommand
 }
 
 /** Rückmeldungen des [GuiLinkClient]. Alle Aufrufe kommen aus dem Netzwerk-Thread, NICHT aus dem UI-Thread. */

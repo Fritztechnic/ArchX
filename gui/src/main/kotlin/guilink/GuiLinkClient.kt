@@ -109,7 +109,7 @@ class GuiLinkClient(
         is GuiCommand.DeleteCueList -> "list" to command.list
         is GuiCommand.SetListLevel -> "level" to command.list
         is GuiCommand.SetMaster, is GuiCommand.SetGroupMasters, is GuiCommand.Highlight, is GuiCommand.SetTempo, is GuiCommand.SetConsoleData -> command::class
-        is GuiCommand.Play, is GuiCommand.SetPatch, GuiCommand.SaveShow -> null
+        is GuiCommand.Play, is GuiCommand.SetPatch, GuiCommand.SaveShow, GuiCommand.ListShows, is GuiCommand.ShowRequest -> null
     }
 
     /** Wartet höchstens [timeoutMs], bis alles Gemerkte geschrieben ist. Für das Beenden, [close] verwirft den Rest. */

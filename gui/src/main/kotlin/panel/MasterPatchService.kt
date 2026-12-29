@@ -1,17 +1,23 @@
 package archx.gui.panel
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import archx.gui.guilink.AttributeView
+import archx.gui.guilink.FixtureTypeView
 import archx.gui.guilink.FixtureView
 import archx.gui.guilink.PatchData
 import archx.gui.guilink.PatchView
 
 /** Patch, den der Master hält. Jede Änderung geht als ganzer Patch an [send], es gilt, was er antwortet. */
 class MasterPatchService(private val send: (List<PatchData>) -> Boolean) : PatchEditor(emptyList(), emptyList()) {
-    override var types: List<FixtureType> = emptyList()
+    override var types: List<FixtureType> by mutableStateOf(emptyList())
         private set
 
     // Typ und Mode sind beim Master zusammen eine Nummer
     private val typeIds = HashMap<Pair<String, String>, Int>()
+    private var ownTypes = emptyList<FixtureTypeView>()   // aus der Show und eingebaut
+    private var library = emptyList<FixtureTypeView>()
     private var nextId = 1
     private var open = 0
 
@@ -38,8 +44,21 @@ class MasterPatchService(private val send: (List<PatchData>) -> Boolean) : Patch
 
     private fun take(view: PatchView) {
         nextId = maxOf(nextId, view.nextId)
+        ownTypes = view.types
+        listTypes()
+        entries = dataOf(view)
+    }
+
+    /** Eine Gerätebibliothek des Masters. Der Patch ändert sich dadurch nicht. */
+    fun offer(more: List<FixtureTypeView>) { library = more; listTypes() }
+
+    /** Was die Show schon enthält, steht vorn und kommt nicht noch einmal aus der Bibliothek. */
+    private fun listTypes() {
+        fun same(t: FixtureTypeView) = Triple(t.manufacturer, t.name, t.mode)
+        val ids = ownTypes.mapTo(HashSet()) { it.id }
+        val own = ownTypes.mapTo(HashSet(), ::same)
         typeIds.clear()
-        types = view.types.groupBy { it.manufacturer to it.name }.map { (key, modes) ->
+        types = (ownTypes + library.filter { it.id !in ids && same(it) !in own }).groupBy { it.manufacturer to it.name }.map { (key, modes) ->
             val id = "${key.first}\n${key.second}"
             val names = HashSet<String>()
             FixtureType(id, key.first, key.second, modes.map { m ->
@@ -49,7 +68,6 @@ class MasterPatchService(private val send: (List<PatchData>) -> Boolean) : Patch
                 FixtureMode(name, m.attributes, m.channelCount)
             })
         }
-        entries = dataOf(view)
     }
 
     private fun dataOf(view: PatchView): List<PatchEntry> {

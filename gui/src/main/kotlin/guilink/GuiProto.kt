@@ -4,6 +4,7 @@ import archx.guilink.proto.GuiToMaster
 import archx.guilink.proto.MasterToGui
 import archx.guilink.proto.PlaybackCommand
 import archx.guilink.proto.SetValue
+import archx.guilink.proto.ShowRequest
 import archx.guilink.proto.cueData
 import archx.guilink.proto.cueListData
 import archx.guilink.proto.deleteCueList
@@ -12,6 +13,7 @@ import archx.guilink.proto.fragment
 import archx.guilink.proto.groupMaster
 import archx.guilink.proto.guiToMaster
 import archx.guilink.proto.highlight
+import archx.guilink.proto.listShows
 import archx.guilink.proto.patchData
 import archx.guilink.proto.playbackCommand
 import archx.guilink.proto.releaseValue
@@ -23,6 +25,7 @@ import archx.guilink.proto.setMaster
 import archx.guilink.proto.setPatch
 import archx.guilink.proto.setTempo
 import archx.guilink.proto.setValue
+import archx.guilink.proto.showRequest
 import archx.guilink.proto.targetRef
 import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
@@ -65,6 +68,8 @@ object GuiProto {
                 }
             }
             GuiCommand.SaveShow -> saveShow = saveShow {}
+            GuiCommand.ListShows -> listShows = listShows {}
+            is GuiCommand.ShowRequest -> showRequest = showRequest { action = ShowRequest.Action.valueOf(c.action.name); name = c.name; saveFirst = c.saveFirst }
         }
     }
 
@@ -142,6 +147,12 @@ object GuiProto {
             MasterToGui.MsgCase.SHOW_SAVED -> MasterEvent.ShowSaved(proto.showSaved.error)
             MasterToGui.MsgCase.PATCH_RESULT -> MasterEvent.PatchResult(proto.patchResult.error, patchOf(proto.patchResult.patch))
 
+            MasterToGui.MsgCase.SHOW_LIST -> proto.showList.let { MasterEvent.ShowList(it.available, it.namesList.toList(), it.current, it.unsaved) }
+            MasterToGui.MsgCase.SHOW_OPENED -> proto.showOpened.let { o ->
+                ShowAction.entries.firstOrNull { it.name == o.action.name }?.let { MasterEvent.ShowOpened(it, o.name, o.error) }
+            }
+            MasterToGui.MsgCase.FIXTURE_LIBRARY -> MasterEvent.FixtureLibrary(proto.fixtureLibrary.typesList.map(::typeOf))
+
             // Fortsetzungen und Stücke setzt der ShowViewAssembler zusammen; alles Weitere kennt die GUI nicht.
             else -> null
         }
@@ -167,7 +178,9 @@ object GuiProto {
 
     private fun patchOf(p: archx.guilink.proto.PatchView) = PatchView(
         p.patchList.map { PatchData(it.id, it.number, it.name, it.typeId, it.universe, it.address, it.virtualDimmer, it.invertPan, it.invertTilt) },
-        p.typesList.map { FixtureTypeView(it.id, it.manufacturer, it.name, it.mode, it.channelCount, it.attributesList.toList()) },
+        p.typesList.map(::typeOf),
         p.nextId,
     )
+
+    private fun typeOf(t: archx.guilink.proto.FixtureTypeView) = FixtureTypeView(t.id, t.manufacturer, t.name, t.mode, t.channelCount, t.attributesList.toList())
 }
