@@ -6,8 +6,6 @@ rust-version = "1.85.0"
 
 [dependencies]
 prost = "0.13"
-protoc-bin-vendored = "3.3.0"
-prost-build = "0.14.4"
 
 [build-dependencies]
 prost-build = "0.13"

@@ -7,10 +7,9 @@
 #![allow(dead_code)] // main() does not use this module yet
 
 use crate::archx::Showfile;
-use crate::container::{load_show, save_show, ContainerError, temp_path};
+use crate::container::{load_show, save_show, ContainerError};
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::main;
 
 /// Read the numeric suffix from a backup file name like "Testshow-000042.archx".
 /// Returns `None` when the file name does not belong to this show.
