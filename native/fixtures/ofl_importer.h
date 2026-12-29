@@ -14,7 +14,8 @@ namespace archx {
     //   mode_name          name of the mode, for example "6-channel"
     //
     // The type ID remains empty; the master assigns it later.
-    // Throws std::runtime_error if the mode does not exist or if something is unsupported.
+    // Throws std::runtime_error if the text is no valid OFL fixture, the mode does not exist,
+    // or something is unsupported.
     FixtureType ImportOflMode(const std::string &json_text,
                               const std::string &manufacturer_name,
                               const std::string &mode_name);

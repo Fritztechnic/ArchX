@@ -79,19 +79,11 @@ namespace archx {
             }
             return nullptr;
         }
-    } // namespace
 
-    FixtureType ImportOflMode(const std::string &json_text,
-                              const std::string &manufacturer_name,
-                              const std::string &mode_name) {
+    FixtureType ConvertMode(const nlohmann::json &fixture,
+                            const std::string &manufacturer_name,
+                            const std::string &mode_name) {
         const nlohmann::json *mode = nullptr;
-        nlohmann::json fixture;
-
-        try {
-            fixture = nlohmann::json::parse(json_text);
-        } catch (const nlohmann::json::exception &e) {
-            throw std::runtime_error(std::string("Invalid Json file: ") + e.what());
-        }
 
         for (const auto &candidate: fixture.at("modes")) {
             if (candidate.at("name").get<std::string>() == mode_name) {
@@ -144,6 +136,16 @@ namespace archx {
         type.set_channel_count(pos); // count all entries, including unused ones
         return type;
     }
-}
+    } // namespace
 
-// namespace archx
+    FixtureType ImportOflMode(const std::string &json_text,
+                              const std::string &manufacturer_name,
+                              const std::string &mode_name) {
+        try {
+            return ConvertMode(nlohmann::json::parse(json_text), manufacturer_name, mode_name);
+        } catch (const nlohmann::json::exception &e) {
+            // Broken JSON as well as missing or mistyped fields.
+            throw std::runtime_error(std::string("Invalid fixture file: ") + e.what());
+        }
+    }
+} // namespace archx

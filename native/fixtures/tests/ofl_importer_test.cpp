@@ -194,6 +194,28 @@ static void test_unused_channel_counts_but_is_not_listed() {
     CHECK_EQ(type.channels(1).attribute(), ATTRIBUTE_RED);
 }
 
+static bool ImportThrows(const std::string &json, const std::string &mode) {
+    try {
+        ImportOflMode(json, "Test", mode);
+    } catch (const std::runtime_error &) {
+        return true;
+    }
+    return false;
+}
+
+static std::string Replaced(std::string text, const std::string &from, const std::string &to) {
+    const size_t at = text.find(from);
+    if (at == std::string::npos) throw std::logic_error("Test data does not contain " + from);
+    return text.replace(at, from.size(), to);
+}
+
+static void test_invalid_files_throw_runtime_errors() {
+    CHECK(ImportThrows("{ not json", "3-channel"));
+    CHECK(ImportThrows("{}", "3-channel"));
+    CHECK(ImportThrows(Replaced(kUnused, "\"Intensity\", null", "\"Missing\", null"), "3-channel"));
+    CHECK(ImportThrows(Replaced(kUnused, "\"type\": \"Intensity\"", "\"type\": 5"), "3-channel"));
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
@@ -204,6 +226,7 @@ int main() {
             test_pan_tilt_with_fine_channels();
             test_unused_channel_counts_but_is_not_listed();
         }
+        test_invalid_files_throw_runtime_errors();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";
