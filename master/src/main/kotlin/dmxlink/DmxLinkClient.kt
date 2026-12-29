@@ -2,7 +2,6 @@
 
 package archx.master.dmxlink
 
-import archx.dmxlink.DmxLink
 import archx.master.dmxlink.DmxFrameProto.MAX_UNIVERSE
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -42,7 +41,7 @@ class DmxLinkClient(
     private var started = false
     private var closed = false
     @Volatile private var connected = false
-    @Volatile private var socket: java.net.Socket? = null
+    @Volatile private var socket: Socket? = null
     private var worker: Thread? = null
 
     /** True while a TCP connection appears to be active; intended for display only. */
@@ -105,79 +104,82 @@ class DmxLinkClient(
         runCatching { worker?.join(2000) }
         runCatching { socket?.close() }
     }
-        private fun run() {
-            try {
-                while (!isClosed()) {
-                    val s = Socket()
-                    synchronized(lock){
-                        if (closed){
-                            runCatching { s.close() }
-                            return
-                        }
-                        socket = s
-                    }
-                    try {
-                        s.connect(InetSocketAddress(host, port), 5000)
-                        if (isClosed()) break
-                        connected = true
 
-                        val peerGone = java.util.concurrent.atomic.AtomicBoolean(false)
-                        watchForPeerClose(s, peerGone)
-
-                        sendAllLatest(s)
-
-                        while (true) {
-                            val stop = synchronized(lock) {
-                                while (!closed && !peerGone.get() && dirty.isEmpty()) {
-                                    lock.wait()
-                                }
-                                closed || peerGone.get()
-                            }
-                            if (stop) break
-                            sendDirtyFrames(s)
-                        }
-                    } catch (_: IOException) {
-                        // Connection or write failed, or close() closed the socket.
-                    }catch (_: InterruptedException){}
-                    finally {
-                        connected = false
+    private fun run() {
+        try {
+            while (!isClosed()) {
+                val s = Socket()
+                synchronized(lock){
+                    if (closed){
                         runCatching { s.close() }
-                        synchronized(lock){
-                            if (socket === s) socket = null
-                        }
+                        return
                     }
-                    waitReconnectDelay()
+                    socket = s
                 }
-            } catch (_: InterruptedException){}
-        }
-
-        private fun isClosed(): Boolean = synchronized(lock) { closed }
-
-        private fun watchForPeerClose(s: Socket, peerGone: AtomicBoolean) {
-            thread(isDaemon = true, name = "dmx-link-reader") {
                 try {
-                    val input = s.getInputStream()
-                    while (input.read() != -1) {
-                        // The submaster does not send responses; ignore any received bytes.
+                    s.connect(InetSocketAddress(host, port), 5000)
+                    if (isClosed()) break
+                    connected = true
+
+                    val peerGone = AtomicBoolean(false)
+                    watchForPeerClose(s, peerGone)
+
+                    sendAllLatest(s)
+
+                    while (true) {
+                        val stop = synchronized(lock) {
+                            while (!closed && !peerGone.get() && dirty.isEmpty()) {
+                                lock.wait()
+                            }
+                            closed || peerGone.get()
+                        }
+                        if (stop) break
+                        sendDirtyFrames(s)
                     }
                 } catch (_: IOException) {
-                    // The socket was closed locally or by the peer.
+                    // Connection or write failed, or close() closed the socket.
+                }catch (_: InterruptedException){}
+                finally {
+                    connected = false
+                    runCatching { s.close() }
+                    synchronized(lock){
+                        if (socket === s) socket = null
+                    }
                 }
-                peerGone.set(true)
-                synchronized(lock) { lock.notifyAll() }
+                waitReconnectDelay()
             }
+        } catch (_: InterruptedException) {
+            // close() interrupts the reconnect delay.
         }
+    }
 
-        private fun waitReconnectDelay() {
-            val deadline = System.nanoTime() + reconnectDelayMs * 1_000_000
-            synchronized(lock) {
-                while (!closed) {
-                    val remainingMs = (deadline - System.nanoTime()) / 1_000_000
-                    if (remainingMs <= 0) break
-                    lock.wait(remainingMs)
+    private fun isClosed(): Boolean = synchronized(lock) { closed }
+
+    private fun watchForPeerClose(s: Socket, peerGone: AtomicBoolean) {
+        thread(isDaemon = true, name = "dmx-link-reader") {
+            try {
+                val input = s.getInputStream()
+                while (input.read() != -1) {
+                    // The submaster does not send responses; ignore any received bytes.
                 }
+            } catch (_: IOException) {
+                // The socket was closed locally or by the peer.
+            }
+            peerGone.set(true)
+            synchronized(lock) { lock.notifyAll() }
+        }
+    }
+
+    private fun waitReconnectDelay() {
+        val deadline = System.nanoTime() + reconnectDelayMs * 1_000_000
+        synchronized(lock) {
+            while (!closed) {
+                val remainingMs = (deadline - System.nanoTime()) / 1_000_000
+                if (remainingMs <= 0) break
+                lock.wait(remainingMs)
             }
         }
+    }
 
     private fun sendAllLatest(s: Socket) {
         val frames = synchronized(lock) {
