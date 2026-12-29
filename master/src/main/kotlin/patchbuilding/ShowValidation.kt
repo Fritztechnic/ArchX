@@ -2,6 +2,7 @@
 package patchbuilding
 
 import dev.archx.schema.CueList
+import dev.archx.schema.Effect
 import dev.archx.schema.PatchEntry
 import dev.archx.schema.Showfile
 
@@ -186,6 +187,10 @@ fun validateShow(show: Showfile) {
     validateCueLists(show.cueListsList)
 }
 
+/** Checked everywhere an effect enters the master: a cycle without length would divide by zero. */
+fun isUsable(effect: Effect): Boolean =
+    effect.size in 0f..1f && effect.beats > 0f && effect.beats.isFinite() && effect.phase.isFinite()
+
 /** Cues may name fixtures that no longer exist: removing one must not make the whole show unloadable. */
 private fun validateCueLists(lists: List<CueList>) {
     require(lists.all { it.id >= 1 }) { "Cue list IDs must be at least 1" }
@@ -200,6 +205,7 @@ private fun validateCueLists(lists: List<CueList>) {
             require(cue.number >= 1) { "Cue numbers of list ${list.id} must be at least 1" }
             require(cue.fadeMs >= 0 && cue.delayMs >= 0 && cue.followMs >= 0) { "Times of cue ${cue.number} are out of range" }
             require(cue.valuesList.all { it.value in 0f..1f }) { "Values of cue ${cue.number} must be within 0..1" }
+            require(cue.valuesList.none { it.hasEffect() && !isUsable(it.effect) }) { "Effects of cue ${cue.number} are out of range" }
         }
     }
 }

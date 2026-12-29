@@ -1,6 +1,7 @@
 // Builds, validates, and loads editable show data from Protobuf records.
 package patchbuilding
 
+import com.google.protobuf.ByteString
 import dev.archx.schema.CueList
 import dev.archx.schema.FixtureType
 import dev.archx.schema.PatchEntry
@@ -13,6 +14,8 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
     val fixtureTypesList = mutableListOf<FixtureType>();
     val patchList = mutableListOf<PatchEntry>();
     private val cueLists = mutableListOf<CueList>()
+    private var bpm = 0
+    private var consoleData = ByteString.EMPTY
     var typeIdCounter = 1
     var patchIdCounter = 1
 
@@ -73,6 +76,8 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
         fixtureTypes += fixtureTypesList
         patch += patchList
         cueLists += this@ShowBuilder.cueLists
+        bpm = this@ShowBuilder.bpm
+        consoleData = this@ShowBuilder.consoleData
         nextPatchId = patchIdCounter     // The builder counter intentionally has a different name from the schema field.
     }
 
@@ -84,6 +89,8 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
             patchList += show.patchList
             cueLists.clear()
             cueLists += show.cueListsList
+            bpm = show.bpm
+            consoleData = show.consoleData
             typeIdCounter = (show.fixtureTypesList.maxOfOrNull { it.id } ?: 0) + 1
             patchIdCounter = maxOf(show.nextPatchId, (show.patchList.maxOfOrNull { it.id } ?: 0) + 1)
             showName = show.name
