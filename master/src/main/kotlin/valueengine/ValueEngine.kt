@@ -14,7 +14,9 @@ import dev.archx.schema.Showfile
  * Cell 0 refers to shared fixture channels; positive cells use SubFixtureDef.index.
  */
 class ValueEngine(val show: Showfile) {
-    val attributeSet = mutableSetOf<Attribute>()
+    private val typesById = show.fixtureTypesList.associateBy { it.id }
+    private val patchesById = show.patchList.associateBy { it.id }
+    private val patchesByUniverse = show.patchList.filter { it.address in 1..512 }.groupBy { it.universe }
     private var updateCounter = 0L
     private val activeValues = mutableMapOf<TargetKey, MutableMap<Int, SourceEntry>>()
 
@@ -36,17 +38,13 @@ class ValueEngine(val show: Showfile) {
      * Virtual-dimmer intensity is allowed even when the fixture has no physical dimmer channel.
      */
     fun setValue(source: Int, patchId: Int, attribute: Attribute, value: Float, cell: Int = 0) {
-        val fixtureTypesList = show.fixtureTypesList
-        val patchList = show.patchList
-        val typesById = show.fixtureTypesList.associateBy { it.id }
-
         val clampedValue = value.coerceIn(0.0f..1.0f)
 
-        val patch = patchList.find { it.id == patchId }
-            ?: throw IllegalArgumentException("Patch with Patch Id $patchId dosent exist")
+        val patch = patchesById[patchId]
+            ?: throw IllegalArgumentException("Patch $patchId does not exist")
 
-        val fixture = fixtureTypesList.find { it.id == patch.fixtureTypeId }
-            ?: throw IllegalArgumentException("Fixture with Id ${patch.fixtureTypeId} given by Patch dosent exist")
+        val fixture = typesById[patch.fixtureTypeId]
+            ?: throw IllegalArgumentException("Fixture type ${patch.fixtureTypeId} of patch $patchId does not exist")
 
         val target = if (cell == 0){
             fixture.channelsList
@@ -91,12 +89,8 @@ class ValueEngine(val show: Showfile) {
      */
     fun frame(universe: Int): ByteArray {
         val dmxFrame = ByteArray(512)
-        val typesById = show.fixtureTypesList.associateBy { it.id }
 
-        val patchesInUniverse = show.patchList.filter { it.universe == universe && it.address in 1..512 }
-
-
-        for (patch in patchesInUniverse) {
+        for (patch in patchesByUniverse[universe].orEmpty()) {
             val fixtureType = typesById[patch.fixtureTypeId] ?: continue
 
             // Resolve the virtual-dimmer factor: 1.0 when inactive, or 0.0 when active without a value.
