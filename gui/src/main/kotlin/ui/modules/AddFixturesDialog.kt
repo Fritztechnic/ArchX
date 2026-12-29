@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import archx.gui.panel.AddRequest
 import archx.gui.panel.DMX_SIZE
+import archx.gui.panel.FixtureType
 import archx.gui.panel.MAX_UNIVERSE
 import archx.gui.panel.PatchResult
 import archx.gui.panel.PatchService
@@ -68,9 +69,13 @@ import archx.gui.ui.theme.Palette
  */
 @Composable
 fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit, report: (PatchResult) -> String?) {
-    val makers = svc.types.map { it.maker }.distinct()
-    var maker by remember { mutableStateOf(makers.first()) }
-    val types = svc.types.filter { it.maker == maker }
+    var search by remember { mutableStateOf("") }
+    val hits = remember(svc.types, search) { findTypes(svc.types, search) }
+    val offered = hits.ifEmpty { svc.types }
+    val makers = remember(offered) { offered.map { it.maker }.distinct() }
+    var pickedMaker by remember { mutableStateOf(makers.first()) }
+    val maker = pickedMaker.takeIf { it in makers } ?: makers.first()
+    val types = offered.filter { it.maker == maker }
     var typeId by remember { mutableStateOf(types.first().id) }
     val type = types.firstOrNull { it.id == typeId } ?: types.first()
     var modeName by remember { mutableStateOf("") }
@@ -101,10 +106,15 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
     Modal(onClose, 860.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Neue Fixtures", color = Palette.TextHi, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            // bei den paar eingebauten Typen wäre sie nur im Weg
+            if (svc.types.size > SEARCH_FROM) {
+                if (hits.isEmpty()) Text("Nichts gefunden", color = Palette.TextLo, fontSize = 13.sp, modifier = Modifier.padding(end = 12.dp))
+                FieldBox(search, { search = it }, Modifier.padding(end = 12.dp).width(260.dp), focusFirst = true, placeholder = "Hersteller oder Typ suchen", onEscape = onClose)
+            }
             IconButton(Glyph.Close, "Schließen", onClose, filled = true)
         }
         Row(Modifier.padding(top = 14.dp).height(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Choices("Hersteller", makers.map { it.ifBlank { "Ohne" } to null }, makers.indexOf(maker), Modifier.weight(1f)) { maker = makers[it] }
+            Choices("Hersteller", makers.map { it.ifBlank { "Ohne" } to null }, makers.indexOf(maker), Modifier.weight(1f)) { pickedMaker = makers[it] }
             Choices("Typ", types.map { it.name to null }, types.indexOf(type), Modifier.weight(1.2f)) { typeId = types[it].id }
             Choices("Mode", type.modes.map { it.name to "${it.channels} Kanäle" }, type.modes.indexOf(mode), Modifier.weight(1.1f)) { modeName = type.modes[it].name }
             Column(Modifier.weight(1.4f).fillMaxHeight()) {
@@ -165,6 +175,16 @@ fun AddFixturesDialog(ctx: ModuleContext, svc: PatchService, onClose: () -> Unit
             SmallButton(if (count == 1) "Fixture anlegen" else "$count Fixtures anlegen", ::create, active = true, enabled = plan != null && name.isNotBlank())
         }
     }
+}
+
+/** Ab so vielen Typen gibt es eine Suche. */
+private const val SEARCH_FROM = 12
+
+/** Typen, in deren Hersteller, Name oder Modes jedes Wort von [search] vorkommt. */
+internal fun findTypes(types: List<FixtureType>, search: String): List<FixtureType> {
+    val words = search.trim().split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return types
+    return types.filter { t -> words.all { w -> t.maker.contains(w, true) || t.name.contains(w, true) || t.modes.any { it.name.contains(w, true) } } }
 }
 
 /** Eine Spalte der Bibliothek. */
