@@ -66,24 +66,45 @@ pub(crate) fn temp_path(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Write the show safely to a file: first to a temporary file, then rename it.
+/// Write a file so that it is either complete or unchanged: first to a temporary file, then rename it.
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = temp_path(path);
+    let mut file = File::create(&tmp)?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp); // the first error is the interesting one
+        return written;
+    }
+    sync_directory_of(path);
+    Ok(())
+}
+
+/// Without this, a power failure could still undo the rename. The file itself is already safe,
+/// and some file systems cannot sync a directory, so a failure here is no reason to report an error.
+fn sync_directory_of(path: &Path) {
+    let dir = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    if let Ok(dir) = File::open(dir) {
+        let _ = dir.sync_all();
+    }
+}
+
+/// Write the show safely to a file, see [`write_atomically`].
 pub fn save_show(path: &Path, show: &Showfile) -> Result<(), ContainerError> {
     let payload = show.encode_to_vec();
     let mut bytes = Vec::with_capacity(HEADER_LEN + payload.len());
-    let tmp = temp_path(path);
 
     bytes.extend_from_slice(MAGIC);
     bytes.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
     bytes.extend_from_slice(&(payload.len() as u64).to_le_bytes());
     bytes.extend_from_slice(&payload);
 
-    {
-        let mut file = File::create(&tmp)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-    }
-
-    fs::rename(&tmp, path)?;
+    write_atomically(path, &bytes)?;
     Ok(())
 }
 
@@ -336,6 +357,18 @@ mod tests {
 
         // The old file is still fully intact.
         assert_eq!(load_show(&path).unwrap().name, "Testshow");
+    }
+
+    // The rename fails because a directory with content is in the way; the temp file must not stay behind.
+    #[test]
+    fn failed_rename_removes_the_temp_file() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("test.archx");
+        fs::create_dir_all(path.join("inside")).unwrap();
+
+        assert!(save_show(&path, &sample_show()).is_err());
+
+        assert!(!temp_path(&path).exists());
     }
 
     // A stale temp file from an earlier crash must not interfere with saving.

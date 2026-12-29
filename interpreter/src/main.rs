@@ -55,7 +55,7 @@ fn unpack(input: &Path, output: &Path) -> Result<(), String> {
     let show = container::load_show(input)
         .map_err(|e| format!("Load failed: {e}"))?;
     let bytes = show.encode_to_vec();
-    fs::write(output, &bytes)
+    container::write_atomically(output, &bytes)
         .map_err(|e| format!("{} cannot be written: {e}", output.display()))?;
     println!("{} bytes from {} to {} unpacked", bytes.len(), input.display(), output.display());
     Ok(())
