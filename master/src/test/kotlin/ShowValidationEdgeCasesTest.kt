@@ -135,8 +135,12 @@ class ShowValidationEdgeCasesTest {
         val builder = ShowBuilder()
         builder.patchFixture("Klein 1", 1, small, patchUniverse = 1, patchAddress = 30)   // occupies 30..35
         builder.patchFixture("Gross", 2, big, patchUniverse = 1, patchAddress = 10)       // occupies 10..21
-        builder.patchFixture("Klein 2", 3, small, patchUniverse = 1, patchAddress = 20)   // occupies 20..25 and overlaps the larger fixture
-        assertFailsWith<IllegalArgumentException> { validateShow(builder.getShow()) }
+        builder.patchFixture("Klein 2", 3, small, patchUniverse = 1, patchAddress = 40)   // occupies 40..45
+        val show = builder.getShow()
+        validateShow(show)
+        // The builder refuses overlaps itself, so move the last patch to 20..25, into the larger fixture.
+        val broken = show.withPatches(show.patchList.dropLast(1) + show.patchList.last().copy { address = 20 })
+        assertFailsWith<IllegalArgumentException> { validateShow(broken) }
     }
 
     /** The example show with one cell added to its type; the channel count grows by [extraChannels]. */

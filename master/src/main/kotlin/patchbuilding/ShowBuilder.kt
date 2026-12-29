@@ -48,7 +48,11 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
         require(patchAddress + type.channelCount - 1 <= 512) {
                 "Das Fixture ragt über Kanal 512 hinaus"
         }
-
+        val last = patchAddress + type.channelCount - 1
+        val taken = patchList.find { other ->
+            other.universe == patchUniverse && other.address <= last && patchAddress <= lastAddressOf(other)
+        }
+        require(taken == null) { "Adresse $patchUniverse.$patchAddress ist schon durch \"${taken?.name}\" belegt" }
 
         val typeId = addFixtureType(type)
         val entry = buildPatchEntry(
@@ -58,6 +62,9 @@ open class ShowBuilder(private var showName: String = "Neue Show"): PatchBuilder
         patchList += entry
         return entry
     }
+
+    private fun lastAddressOf(patch: PatchEntry): Int =
+        patch.address + fixtureTypesList.first { it.id == patch.fixtureTypeId }.channelCount - 1
 
     fun build(showName: String): Showfile = showfile {
         name = showName
