@@ -216,6 +216,52 @@ static void test_invalid_files_throw_runtime_errors() {
     CHECK(ImportThrows(Replaced(kUnused, "\"type\": \"Intensity\"", "\"type\": 5"), "3-channel"));
 }
 
+static const std::string kSpot = R"json({
+  "name": "Test Spot",
+  "meta": { "lastModifyDate": "2022-03-03" },
+  "wheels": {
+    "Color Wheel": { "slots": [ { "type": "Open" }, { "type": "Color", "name": "Red" } ] },
+    "Gobo Wheel":  { "slots": [ { "type": "Open" }, { "type": "Gobo" } ] },
+    "Prism Wheel": { "slots": [ { "type": "Open" }, { "type": "Prism" } ] }
+  },
+  "availableChannels": {
+    "Color Wheel": { "capabilities": [
+      { "dmxRange": [0, 127], "type": "WheelSlot", "slotNumber": 1 },
+      { "dmxRange": [128, 255], "type": "WheelRotation", "speed": "fast CW" } ] },
+    "Gobos": { "capabilities": [
+      { "dmxRange": [0, 200], "type": "WheelSlot", "wheel": "Gobo Wheel", "slotNumber": 2 },
+      { "dmxRange": [201, 255], "type": "WheelShake", "wheel": "Gobo Wheel" } ] },
+    "Gobo Rotation": { "capability": { "type": "WheelSlotRotation", "wheel": "Gobo Wheel" } },
+    "Prism": { "capability": { "type": "WheelSlot", "wheel": ["Prism Wheel"] } },
+    "Prism Rotation": { "capability": { "type": "WheelSlotRotation", "wheel": "Prism Wheel" } },
+    "Mystery": { "capability": { "type": "WheelSlot", "wheel": "Unknown" } },
+    "Dimmer/Strobe": { "capabilities": [
+      { "dmxRange": [0, 7], "type": "ShutterStrobe", "shutterEffect": "Closed" },
+      { "dmxRange": [8, 134], "type": "Intensity" },
+      { "dmxRange": [135, 239], "type": "ShutterStrobe", "shutterEffect": "Strobe" },
+      { "dmxRange": [240, 255], "type": "Generic" } ] }
+  },
+  "modes": [
+    { "name": "all", "channels": ["Color Wheel", "Gobos", "Gobo Rotation", "Prism", "Prism Rotation", "Mystery", "Dimmer/Strobe"] }
+  ],
+  "fixtureKey": "test-spot",
+  "manufacturerKey": "test"
+})json";
+
+static void test_wheels_are_recognized_by_their_slots() {
+    const FixtureType type = ImportOflMode(kSpot, "Test", "all");
+    CHECK_EQ(type.channels(0).attribute(), ATTRIBUTE_COLOR_WHEEL);
+    CHECK_EQ(type.channels(1).attribute(), ATTRIBUTE_GOBO);
+    CHECK_EQ(type.channels(2).attribute(), ATTRIBUTE_GOBO_ROTATION);
+    CHECK_EQ(type.channels(3).attribute(), ATTRIBUTE_PRISM);
+    CHECK_EQ(type.channels(4).attribute(), ATTRIBUTE_PRISM_ROTATION);
+    CHECK_EQ(type.channels(5).attribute(), ATTRIBUTE_OTHER);
+}
+
+static void test_the_widest_function_names_a_combined_channel() {
+    CHECK_EQ(ImportOflMode(kSpot, "Test", "all").channels(6).attribute(), ATTRIBUTE_INTENSITY);
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
@@ -227,6 +273,8 @@ int main() {
             test_unused_channel_counts_but_is_not_listed();
         }
         test_invalid_files_throw_runtime_errors();
+        test_wheels_are_recognized_by_their_slots();
+        test_the_widest_function_names_a_combined_channel();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";
