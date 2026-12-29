@@ -28,7 +28,7 @@ fun main(args: Array<String>) {
 
     val app = try {
         val first = firstShow(config)
-        MasterApp(config, first.show, first.store, first.name, showFolder(config)).apply { start() }
+        MasterApp(config, first.show, first.store, first.name, showFolder(config), config.fixtureDir?.let { dir -> { readFixtures(config.fixtureReader, dir) } }).apply { start() }
     }catch(e: Exception) {
         System.err.println("Start fehlgeschlagen: ${e.message ?: e}")
         exitProcess(1)

@@ -110,7 +110,8 @@ class MasterConfigTest {
     fun showOptionsAreApplied() {
         val c = config("--show", "tour.archx", "--show-dir", "shows", "--autosave-dir", "backups", "--interpreter", "/opt/archx/interpreter")
         assertEquals(listOf("tour.archx", "shows", "backups", "/opt/archx/interpreter"), listOf(c.showFile, c.showDir, c.autosaveDir, c.interpreter))
-        for (opt in listOf("--show", "--show-dir", "--autosave-dir", "--interpreter")) {
+        assertEquals("ofl" to "/opt/reader", config("--fixture-dir", "ofl", "--fixture-reader", "/opt/reader").let { it.fixtureDir to it.fixtureReader })
+        for (opt in listOf("--show", "--show-dir", "--autosave-dir", "--interpreter", "--fixture-dir", "--fixture-reader")) {
             assertInvalid(opt, opt)
             assertInvalid(opt, opt, " ")
         }

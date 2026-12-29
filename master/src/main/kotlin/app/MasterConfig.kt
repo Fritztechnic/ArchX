@@ -18,6 +18,10 @@ data class MasterConfig(
     val autosaveDir: String? = null,
     /** Programm, das .archx-Dateien liest und schreibt. */
     val interpreter: String = "archx-interpreter",
+    /** Ordner mit Geräten der Open Fixture Library; null = nur die Typen der Show und die eingebauten. */
+    val fixtureDir: String? = null,
+    /** Programm, das [fixtureDir] liest. */
+    val fixtureReader: String = "ofl_library",
 ) {
     /** Ergebnis von [parse]. */
     sealed interface Args {
@@ -40,6 +44,8 @@ data class MasterConfig(
                                 Ohne --show beginnt der Master mit der zuletzt gespeicherten daraus.
               --autosave-dir O  Ordner für Sicherungen, nur mit --show oder --show-dir (Vorgabe: keine)
               --interpreter P   Programm für .archx-Dateien           (Vorgabe archx-interpreter im Suchpfad)
+              --fixture-dir O   Ordner mit Geräten der Open Fixture Library (Vorgabe: keine)
+              --fixture-reader P Programm, das sie liest              (Vorgabe ofl_library im Suchpfad)
               --help, -h        diese Hilfe
         """.trimIndent()
 
@@ -90,13 +96,15 @@ data class MasterConfig(
                         config = config.copy(dmxHost = host)
                         i += 2
                     }
-                    "--show", "--show-dir", "--autosave-dir", "--interpreter" -> {
+                    "--show", "--show-dir", "--autosave-dir", "--interpreter", "--fixture-dir", "--fixture-reader" -> {
                         val value = args.getOrNull(i + 1) ?: return Args.Invalid("$option: Wert fehlt")
                         if (value.isBlank()) return Args.Invalid("$option: darf nicht leer sein")
                         config = when (option) {
                             "--show" -> config.copy(showFile = value)
                             "--show-dir" -> config.copy(showDir = value)
                             "--autosave-dir" -> config.copy(autosaveDir = value)
+                            "--fixture-dir" -> config.copy(fixtureDir = value)
+                            "--fixture-reader" -> config.copy(fixtureReader = value)
                             else -> config.copy(interpreter = value)
                         }
                         i += 2

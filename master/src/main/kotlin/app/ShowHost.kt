@@ -9,8 +9,10 @@ import archx.guilink.proto.ShowSaved
 import archx.master.dmxlink.OutputLink
 import archx.master.guilink.GuiBridge
 import archx.master.guilink.GuiLinkHandler
+import archx.master.guilink.libraryMessage
 import archx.master.guilink.linkUniverseOf
 import dev.archx.master.ValueEngine
+import dev.archx.schema.FixtureType
 import dev.archx.schema.Showfile
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -50,7 +52,8 @@ class ShowHost(
         private var muted = false
         val engine = ValueEngine(show).apply { load() }
         val bridge: GuiBridge = GuiBridge(engine, OutputLink { universe, data -> synchronized(gate) { if (!muted) output.sendFrame(universe, data) } },
-            canSave = { place != null }, requestSave = { place?.keeper?.requestSave() ?: false })
+            canSave = { place != null }, requestSave = { place?.keeper?.requestSave() ?: false },
+            library = { library })
         @Volatile var place: Place? = store?.let { placeIn(it, name) }
 
         val unsaved: Boolean get() = place?.keeper?.unsaved ?: (bridge.showRevision != 0L)
@@ -65,7 +68,14 @@ class ShowHost(
 
     private val telling = Any()     // hält die Reihenfolge der Nachrichten an die GUI beim Wechsel
     private val files = Executors.newSingleThreadExecutor { task -> Thread(task, "master_shows").apply { isDaemon = true } }
+    @Volatile private var library = emptyList<FixtureType>()
     @Volatile private var current = OpenShow(show, store, name)
+
+    /** Ab jetzt lassen sich auch diese Typen patchen. */
+    fun offer(types: List<FixtureType>) = synchronized(telling) {
+        library = types
+        tell(libraryMessage(types))
+    }
 
     fun publishAll() = current.bridge.publishAll()
 

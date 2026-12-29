@@ -212,4 +212,14 @@ class ShowHostTest {
         assertEquals(setOf("a", "b"), folder.shows.keys)
         assertEquals(moved, folder.shows["b"])
     }
+
+    @Test
+    fun theLibraryIsOfferedAtOnceAndAfterEveryConnect() {
+        val h = host()
+        assertFalse(h.initialMessages().any { it.hasFixtureLibrary() })
+        h.offer(usableTypes(example.fixtureTypesList))
+        assertEquals(1, next().fixtureLibrary.typesCount)
+        assertEquals("", h.request(Action.NEW, "Neu"))
+        assertTrue(h.initialMessages().last().hasFixtureLibrary())
+    }
 }

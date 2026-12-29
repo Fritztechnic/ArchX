@@ -37,6 +37,7 @@ import dev.archx.master.ValueEngine
 import dev.archx.schema.Attribute
 import dev.archx.schema.CueTrigger
 import dev.archx.schema.Effect
+import dev.archx.schema.FixtureType
 import dev.archx.schema.Showfile
 import dev.archx.schema.cue
 import dev.archx.schema.cueValue
@@ -88,6 +89,7 @@ class GuiBridge(
     private val clock: () -> Long = System::nanoTime,
     private val canSave: () -> Boolean = { false },
     private val requestSave: () -> Boolean = { false },
+    private val library: () -> List<FixtureType> = { emptyList() },
 ) : GuiLinkHandler {
     val stats = BridgeStats()
     private val guiValues = mutableMapOf<Target, Held>()
@@ -139,7 +141,8 @@ class GuiBridge(
         answers.clear()
         changedTargets.clear()
         deck.all.forEach { toldRevisions[it.list.id] = it.revision }
-        listOf(initialView(), masterState(), session()) + deck.all.map(::playbackState)
+        listOf(initialView(), masterState(), session()) + deck.all.map(::playbackState) +
+            listOfNotNull(library().takeIf { it.isNotEmpty() }?.let(::libraryMessage))
     }
 
     override fun onDisconnected() = synchronized(lock){ letGo() }
@@ -415,7 +418,7 @@ class GuiBridge(
     private fun setPatch(cmd: SetPatch): Boolean {
         val before = engine.show
         val error = try {
-            engine.replaceShow(withPatch(before, cmd.patchList))
+            engine.replaceShow(withPatch(before, cmd.patchList, library()))
             null
         } catch (e: IllegalArgumentException) {
             e.message ?: "Der Patch ist ungültig"

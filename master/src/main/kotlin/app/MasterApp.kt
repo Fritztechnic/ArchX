@@ -3,10 +3,12 @@ package archx.master.app
 import archx.master.dmxlink.DmxLinkClient
 import archx.master.dmxlink.OutputLink
 import archx.master.guilink.GuiLinkServer
+import dev.archx.schema.FixtureType
 import dev.archx.schema.Showfile
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** So oft pro Sekunde rechnen Übergänge weiter, passend zur Bildrate der DMX-Ausgabe. */
 private const val FADE_RATE_HZ = 44
@@ -42,6 +44,8 @@ class MasterApp(
     /** Name von [show] in [folder], leer = sie liegt nicht dort. */
     private val showName: String = "",
     private val folder: ShowFolder? = null,
+    /** Liest zusätzliche Gerätetypen. Läuft nach dem Start im Hintergrund, bis dahin geht alles andere schon. */
+    private val readLibrary: (() -> List<FixtureType>)? = null,
 ) : AutoCloseable {
 
     private var dmxClient: DmxLinkClient? = null
@@ -86,6 +90,12 @@ class MasterApp(
                 repeating("master_fades", FADE_RATE_HZ) { running.tick() },
                 repeating("master_gui_updates", GUI_UPDATE_RATE_HZ) { running.sendUpdates() },
             )
+
+            readLibrary?.let { read ->
+                thread(isDaemon = true, name = "master_library") {
+                    runCatching { running.offer(read()) }.onFailure { System.err.println("Keine Gerätebibliothek: ${it.message ?: it}") }
+                }
+            }
 
             val cleanUp = synchronized(lock){
                 if (closed){

@@ -1,6 +1,8 @@
 package archx.master.guilink
 
+import archx.guilink.proto.FixtureLibrary
 import archx.guilink.proto.FixtureTypeView
+import archx.guilink.proto.MasterToGui
 import archx.guilink.proto.PatchData
 import archx.guilink.proto.PatchView
 import dev.archx.schema.FixtureType
@@ -16,6 +18,9 @@ fun patchView(show: Showfile): PatchView = PatchView.newBuilder()
     .addAllTypes(offeredTypes(show).map(::linkType))
     .setNextId(nextPatchId(show))
     .build()
+
+fun libraryMessage(types: List<FixtureType>): MasterToGui =
+    MasterToGui.newBuilder().setFixtureLibrary(FixtureLibrary.newBuilder().addAllTypes(types.map(::linkType))).build()
 
 /** Die Typen der Show und dahinter die eingebauten, die sie noch nicht enthält. */
 private fun offeredTypes(show: Showfile): List<FixtureType> {
@@ -37,12 +42,12 @@ private fun linkType(t: FixtureType): FixtureTypeView = FixtureTypeView.newBuild
     .build()
 
 /**
- * [show] mit dem Patch [entries]. Eingebaute Typen wandern in die Show, sobald ein Fixture sie benutzt; unbenutzte bleiben
+ * [show] mit dem Patch [entries]. Eingebaute Typen und die aus der [library] wandern in die Show, sobald ein Fixture sie benutzt; unbenutzte bleiben
  * darin, damit Rückgängig weiter funktioniert. Einstellungen einzelner Zellen, die die GUI nicht kennt, bleiben erhalten.
  * @throws IllegalArgumentException wenn der Patch so nicht geht.
  */
-fun withPatch(show: Showfile, entries: List<PatchData>): Showfile {
-    val types = offeredTypes(show).associateBy { it.id }
+fun withPatch(show: Showfile, entries: List<PatchData>, library: List<FixtureType> = emptyList()): Showfile {
+    val types = (library + offeredTypes(show)).associateBy { it.id }   // was die Show schon hat, geht vor
     val known = show.fixtureTypesList.mapTo(HashSet()) { it.id }
     val old = show.patchList.associateBy { it.id }
     require(entries.all { it.id >= 1 }) { "Patch-Ids beginnen bei 1" }
