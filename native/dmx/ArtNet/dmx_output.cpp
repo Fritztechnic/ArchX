@@ -77,6 +77,10 @@ namespace archx {
         return packets_sent_.load();
     }
 
+    uint64_t DmxOutput::SendErrors() const {
+        return send_errors_.load();
+    }
+
     void DmxOutput::Run() {
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -110,10 +114,13 @@ namespace archx {
 
                 const std::vector<uint8_t> packet = BuildArtDmx(universe - 1, sequence, data);
 
-                sendto(socket_, packet.data(), packet.size(), 0, reinterpret_cast<const sockaddr *>(&addr),
-                       sizeof(addr));
-
-                ++packets_sent_;
+                const ssize_t sent = sendto(socket_, packet.data(), packet.size(), 0,
+                                            reinterpret_cast<const sockaddr *>(&addr), sizeof(addr));
+                if (sent == static_cast<ssize_t>(packet.size())) {
+                    ++packets_sent_;
+                } else {
+                    ++send_errors_; // For example an unplugged cable. The loop repeats the frame anyway.
+                }
             }
 
             next_tick += tick;

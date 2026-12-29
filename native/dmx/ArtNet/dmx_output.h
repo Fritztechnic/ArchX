@@ -47,6 +47,9 @@ namespace archx {
         // Number of packets sent across all universes.
         uint64_t PacketsSent() const;
 
+        // Number of packets the system refused to send, for example because the network is down.
+        uint64_t SendErrors() const;
+
     private:
         void Run(); // Send-thread loop.
 
@@ -55,6 +58,7 @@ namespace archx {
         std::map<uint16_t, std::vector<uint8_t> > frames_; // Universe (starting at 1) -> latest frame.
         std::atomic<bool> running_{false};
         std::atomic<uint64_t> packets_sent_{0};
+        std::atomic<uint64_t> send_errors_{0};
         std::thread thread_;
         int socket_ = -1;
     };

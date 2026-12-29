@@ -306,6 +306,19 @@ static void test_start_rejects_an_invalid_configuration() {
     }
 }
 
+// Port zero is no valid destination, so the system refuses every packet.
+static void test_failed_packets_are_not_counted_as_sent() {
+    DmxOutputConfig config;
+    config.port = 0;
+    DmxOutput out(config);
+    out.SetFrame(1, Ramp512());
+    out.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    out.Stop();
+    CHECK_EQ(out.PacketsSent(), uint64_t{0});
+    CHECK(out.SendErrors() > 0);
+}
+
 int main() {
     RUN(test_invalid_frames_are_rejected);
     RUN(test_start_rejects_an_invalid_configuration);
@@ -316,6 +329,7 @@ int main() {
     RUN(test_new_frame_replaces_the_old_one);
     RUN(test_all_universes_are_sent);
     RUN(test_stop_ends_sending);
+    RUN(test_failed_packets_are_not_counted_as_sent);
     RUN(test_rate_is_about_44_hz);
 
     if (failures == 0) {
