@@ -66,15 +66,15 @@ class Playback(list: CueList, private val engine: ValueEngine, private val sourc
         return true
     }
 
-    /** Lets go of all values at once and returns the patches concerned. */
-    fun release(): Set<Int> {
-        val patches = values.keys.mapTo(HashSet()) { it.patchId }
-        for (t in values.keys) engine.clearValue(source, t.patchId, t.attribute, t.cell)
+    /** Lets go of all values at once and returns them. */
+    fun release(): Set<CueTarget> {
+        val released = values.keys.toSet()
+        for (t in released) engine.clearValue(source, t.patchId, t.attribute, t.cell)
         values.clear()
         goals.clear()
         moves.clear()
         current = null
-        return patches
+        return released
     }
 
     /** Replaces the list after an edit. The active cue keeps its look until the next one starts. */

@@ -16,6 +16,10 @@ message GuiToMaster {
   oneof msg {
     SetValue set_value = 1;
     SetMaster set_master = 2;
+    PlaybackCommand playback = 3;
+    RecordCue record_cue = 4;
+    DeleteCue delete_cue = 5;
+    ClearValues clear_values = 6;
   }
 }
 
@@ -34,6 +38,37 @@ message SetMaster {
   optional bool blackout = 2;
 }
 
+// Cue-Nummern zählen überall in Tausendsteln: 1500 = Cue 1.5.
+message PlaybackCommand {
+  enum Action {
+    GO = 0;        // nächster Cue
+    BACK = 1;      // Cue davor
+    GOTO = 2;      // springt zu cue_number
+    RELEASE = 3;   // gibt alle Werte frei, die Liste beginnt wieder oben
+  }
+  uint32 cue_list_id = 1;
+  Action action = 2;
+  uint32 cue_number = 3;
+}
+
+// Speichert alle Werte, die die GUI gerade hält. Eine vorhandene Nummer wird ersetzt, eine fehlende Liste angelegt.
+message RecordCue {
+  uint32 cue_list_id = 1;
+  uint32 number = 2;              // 0 = hinten anfügen
+  string name = 3;
+  uint32 fade_ms = 4;
+  uint32 delay_ms = 5;
+  optional uint32 follow_ms = 6;  // gesetzt: startet von selbst, so lange nach dem Ende des Cues davor
+}
+
+message DeleteCue {
+  uint32 cue_list_id = 1;
+  uint32 number = 2;
+}
+
+// Die GUI lässt alle ihre Werte los (Programmer leeren).
+message ClearValues {}
+
 // ---------------------------------------------------------------- Master -> GUI
 message MasterToGui {
   oneof msg {
@@ -41,6 +76,7 @@ message MasterToGui {
     ValueChanged value_changed = 2;  // ein Wert hat sich geändert (z. B. durch ein Pult)
     ShowViewPart show_view_part = 3; // Fortsetzung der show_view davor (große Shows)
     MasterState master_state = 4;    // Grand Master und Blackout, nach dem Verbinden und bei Änderung
+    PlaybackState playback_state = 5; // Stand einer Cueliste, nach dem Verbinden und bei Änderung
   }
 }
 
@@ -85,4 +121,21 @@ message ValueChanged {
 message MasterState {
   float grand_master = 1;
   bool blackout = 2;
+}
+
+message PlaybackState {
+  uint32 cue_list_id = 1;
+  string name = 2;
+  repeated CueInfo cues = 3;
+  uint32 current = 4;   // Nummer des aktiven Cues, 0 = die Liste läuft nicht
+  uint32 next = 5;      // Nummer des nächsten Cues, 0 = keiner mehr
+  bool running = 6;     // ein Übergang läuft gerade
+}
+
+message CueInfo {
+  uint32 number = 1;
+  string name = 2;
+  uint32 fade_ms = 3;
+  uint32 delay_ms = 4;
+  optional uint32 follow_ms = 5;
 }

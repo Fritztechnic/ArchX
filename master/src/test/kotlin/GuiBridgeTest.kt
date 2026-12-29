@@ -1,6 +1,7 @@
 package archx.master.guilink
 
 import archx.guilink.proto.GuiToMaster
+import archx.guilink.proto.PlaybackCommand
 import archx.guilink.proto.SetValue
 import archx.master.dmxlink.OutputLink
 import dev.archx.master.ValueEngine
@@ -261,5 +262,108 @@ class GuiBridgeTest {
         assertTrue(state.blackout)
         b.onCommand(master { grandMaster = Float.NaN })
         assertEquals(1L, b.stats.commandsRejected)
+    }
+
+    // ------------------------------------------------------------ Cuelisten
+
+    private var now = 0L
+
+    private fun clockedBridge() = GuiBridge(
+        ValueEngine(S.show(S.PatchSpec("A", S.rgbDimmer, 1, 1), S.PatchSpec("B", S.rgb, 2, 10))), out, clock = { now },
+    )
+
+    private fun message(change: GuiToMaster.Builder.() -> Unit): GuiToMaster = GuiToMaster.newBuilder().apply(change).build()
+
+    private fun record(number: Int, fade: Int = 0) = message { recordCueBuilder.setCueListId(1).setNumber(number).setFadeMs(fade) }
+
+    private fun play(action: PlaybackCommand.Action, number: Int = 0) =
+        message { playbackBuilder.setCueListId(1).setAction(action).setCueNumber(number) }
+
+    private val clear = message { clearValuesBuilder }
+
+    private fun changes(b: GuiBridge) = b.takeUpdates().filter { it.hasValueChanged() }
+        .associate { it.valueChanged.run { "$patchId $attribute" to value } }
+
+    @Test
+    fun aRecordedLookFadesInAgainAndReachesOutputAndGui() {
+        val b = clockedBridge()
+        b.onCommand(cmd(1, "Dimmer", 1f))
+        b.onCommand(cmd(2, "Red", 1f))
+        assertEquals(emptyMap(), changes(b), "eigene Werte kommen nie zurück")
+        b.onCommand(record(1000, fade = 1000))
+        b.onCommand(clear)
+        assertEquals(0, byteAt(out.frames.last { it.first == 0 }.second, 0))
+        assertEquals(mapOf("1 Dimmer" to 0f, "2 Red" to 0f), changes(b))
+
+        b.onCommand(play(PlaybackCommand.Action.GO))
+        now = 400_000_000
+        out.frames.clear()
+        b.tick()
+        assertEquals(listOf(0, 1), out.frames.map { it.first })
+        assertEquals(102, byteAt(out.frames[0].second, 0))
+        assertEquals(102, byteAt(out.frames[1].second, 9))
+        near(0.4f, changes(b).getValue("1 Dimmer"))
+        assertEquals(0L, b.stats.commandsRejected)
+    }
+
+    @Test
+    fun cuesWithoutTimeActAtOnceAndIdleTicksSendNothing() {
+        val b = clockedBridge()
+        b.onCommand(cmd(1, "Red", 1f))
+        b.onCommand(record(1000))
+        b.onCommand(clear)
+        b.onCommand(play(PlaybackCommand.Action.GO))
+        assertEquals(255, byteAt(out.frames.last().second, 1))
+        out.frames.clear()
+        repeat(3) { b.tick() }
+        assertEquals(0, out.frames.size)
+        b.onCommand(play(PlaybackCommand.Action.RELEASE))
+        assertEquals(0, byteAt(out.frames.last().second, 1))
+    }
+
+    @Test
+    fun aNewGuiSeesTheRunningCueAndItsValues() {
+        val b = clockedBridge()
+        b.onCommand(cmd(1, "Red", 1f))
+        b.onCommand(record(0))
+        b.onCommand(record(0))
+        b.onCommand(clear)
+        b.onCommand(play(PlaybackCommand.Action.GOTO, 1000))
+        val first = b.initialMessages()
+        assertEquals(1f, first[0].showView.fixturesList[0].attributesList.first { it.name == "Red" }.value)
+        val state = first.single { it.hasPlaybackState() }.playbackState
+        assertEquals(listOf(1000, 2000), state.cuesList.map { it.number })
+        assertEquals(listOf(1000, 2000), listOf(state.current, state.next))
+        assertEquals(emptyList(), b.takeUpdates(), "alles schon in der ersten Sicht")
+    }
+
+    @Test
+    fun recordedCuesArePartOfTheShow() {
+        val b = clockedBridge()
+        assertEquals(0L, b.showRevision)
+        b.onCommand(cmd(1, "Red", 0.5f))
+        assertEquals(0L, b.showRevision, "Regler ändern die Show nicht")
+        b.onCommand(record(1000))
+        val list = b.currentShow().cueListsList.single()
+        near(0.5f, list.cuesList.single().valuesList.single().value)
+        patchbuilding.validateShow(b.currentShow())
+        b.onCommand(message { deleteCueBuilder.setCueListId(1).setNumber(1000) })
+        assertEquals(0, b.currentShow().cueListsList.single().cuesCount)
+        assertEquals(2L, b.showRevision)
+    }
+
+    @Test
+    fun impossibleCueCommandsAreRejected() {
+        val b = clockedBridge()
+        b.onCommand(record(1000))                                       // es gibt nichts aufzunehmen
+        b.onCommand(play(PlaybackCommand.Action.GO))                    // keine Liste
+        b.onCommand(cmd(1, "Red", 1f))
+        b.onCommand(record(1000, fade = -1))                            // uint32 über 2^31
+        b.onCommand(message { recordCueBuilder.setNumber(1000) })       // Liste 0
+        b.onCommand(record(1000))
+        b.onCommand(play(PlaybackCommand.Action.BACK))                  // läuft noch nicht
+        b.onCommand(play(PlaybackCommand.Action.GOTO, 7))
+        b.onCommand(message { playbackBuilder.setCueListId(1).setActionValue(99) })
+        assertEquals(7L, b.stats.commandsRejected)
     }
 }

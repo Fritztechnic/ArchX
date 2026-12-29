@@ -171,7 +171,7 @@ class PlaybackTest {
         val p = play(cue(1000, at(ATTRIBUTE_RED, 1f)))
         engine.setValue(GUI, 1, ATTRIBUTE_RED, 0.3f)
         p.go(0); p.tick(0)
-        assertEquals(setOf(1), p.release())
+        assertEquals(setOf(CueTarget(1, 0, ATTRIBUTE_RED)), p.release())
         assertEquals(0.3f, red())
         assertNull(p.current)
         assertEquals(1000, p.next?.number)
