@@ -6,7 +6,15 @@ import archx.master.guilink.GuiBridge
 import archx.master.guilink.GuiLinkServer
 import dev.archx.master.ValueEngine
 import dev.archx.schema.Showfile
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/** So oft pro Sekunde rechnen Übergänge weiter, passend zur Bildrate der DMX-Ausgabe. */
+private const val FADE_RATE_HZ = 44
+
+/** So oft pro Sekunde bekommt die GUI geänderte Werte. Mehr sieht niemand. */
+private const val GUI_UPDATE_RATE_HZ = 20
 
 /**
  * Der komplette Master (Phase 2) als Klasse, testbar ohne eigenen Prozess:
@@ -24,6 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *      2. DmxLinkClient anlegen (noch nicht starten) und GuiBridge mit OutputLink darauf
  *      3. GuiLinkServer starten                     <- schlägt zuerst fehl, wenn der GUI-Port belegt ist
  *      4. bridge.publishAll() und danach DmxLinkClient.start()   (Standardwerte sofort ausgeben)
+ *  - Danach laufen zwei Takte in eigenen Threads: Übergänge ([GuiBridge.tick]) und Neuigkeiten für die GUI
+ *    ([GuiBridge.takeUpdates]). Getrennt, weil eine GUI, die nicht liest, nur den zweiten aufhalten darf.
  *  - Zweiter [start] oder Start nach [close]: IllegalStateException.
  *  - [close] ist idempotent, kehrt zügig zurück, schließt GUI-Server und DMX-Client (in dieser Reihenfolge).
  */
@@ -36,6 +46,7 @@ class MasterApp(
     private var dmxClient: DmxLinkClient? = null
     private var bridge: GuiBridge? = null
     private var guiServer: GuiLinkServer? = null
+    private var timers: List<ScheduledExecutorService> = emptyList()
     private val lock = Any()
 
     private var started = false
@@ -55,6 +66,7 @@ class MasterApp(
 
         var localDmx: DmxLinkClient? = null
         var localGui: GuiLinkServer? = null
+        var localTimers = emptyList<ScheduledExecutorService>()
 
         try {
 
@@ -68,6 +80,12 @@ class MasterApp(
             localBridge.publishAll()
             localDmx.start()
 
+            val gui = localGui
+            localTimers = listOf(
+                repeating("master_fades", FADE_RATE_HZ) { localBridge.tick() },
+                repeating("master_gui_updates", GUI_UPDATE_RATE_HZ) { localBridge.takeUpdates().forEach(gui::send) },
+            )
+
             val cleanUp = synchronized(lock){
                 if (closed){
                     true
@@ -77,16 +95,19 @@ class MasterApp(
                     bridge = localBridge
                     dmxClient = localDmx
                     guiServer = localGui
+                    timers = localTimers
                     false
                 }
             }
 
             if (cleanUp){
+                localTimers.forEach { it.shutdownNow() }
                 runCatching { localGui?.close() }
                 runCatching { localDmx?.close() }
             }
 
         }catch (t: Throwable){
+            localTimers.forEach { it.shutdownNow() }
             runCatching { localGui?.close() }
             runCatching { localDmx?.close() }
 
@@ -101,6 +122,7 @@ class MasterApp(
     override fun close() {
         val guiToClose: GuiLinkServer?
         val dmxToClose: DmxLinkClient?
+        val timersToStop: List<ScheduledExecutorService>
 
         synchronized(lock){
             if (closed) return
@@ -109,6 +131,7 @@ class MasterApp(
 
             guiToClose = guiServer
             dmxToClose = dmxClient
+            timersToStop = timers
 
             guiServer = null
             dmxClient = null
@@ -116,8 +139,16 @@ class MasterApp(
             engine = null
         }
 
+        timersToStop.forEach { it.shutdownNow() }
         runCatching { guiToClose?.close() }
         runCatching { dmxToClose?.close() }
-        
+    }
+
+    /** Ruft [action] regelmäßig in einem eigenen Daemon-Thread auf. Ein Fehler beendet nur diesen einen Durchlauf. */
+    private fun repeating(name: String, rateHz: Int, action: () -> Unit): ScheduledExecutorService {
+        val executor = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, name).apply { isDaemon = true } }
+        val periodNanos = 1_000_000_000L / rateHz
+        executor.scheduleAtFixedRate({ runCatching(action) }, periodNanos, periodNanos, TimeUnit.NANOSECONDS)
+        return executor
     }
 }

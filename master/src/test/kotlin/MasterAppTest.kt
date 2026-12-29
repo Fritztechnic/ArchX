@@ -234,4 +234,31 @@ class MasterAppTest {
     fun closeWithoutStartIsHarmless() {
         newApp().close()
     }
+
+    // ------------------------------------------------------------ Cuelisten
+
+    private fun send(gui: Socket, change: GuiToMaster.Builder.() -> Unit) =
+        gui.writeRaw(FrameCodec.encode(GuiToMaster.newBuilder().apply(change).build().toByteArray()))
+
+    @Test
+    fun aRecordedCueFadesOnTheDmxSideAndTheGuiFollows() {
+        val app = newApp().also { it.start() }
+        val dmx = acceptDmx()
+        dmx.drainDmx(300)
+        val (gui, _) = connectGui(app)
+        gui.writeRaw(FrameCodec.encode(cmd(1, "Dimmer", 1f).toByteArray()))
+        send(gui) { recordCueBuilder.setCueListId(1).setNumber(1000).setFadeMs(400) }
+        send(gui) { clearValuesBuilder }
+        send(gui) { playbackBuilder.setCueListId(1) }                    // GO
+
+        val levels = dmx.drainDmx(300).filter { it.first == 0 }.map { it.second[0].toInt() and 0xFF }
+        val fade = levels.drop(levels.lastIndexOf(0))
+        assertEquals(255, fade.last())
+        assertEquals(fade.sorted(), fade, "der Übergang darf nicht springen")
+        assertTrue(fade.size > 8, "nur ${fade.size} Schritte in 400 ms")
+
+        gui.soTimeout = 3000
+        val seen = generateSequence { MasterToGui.parseFrom(gui.readFrame()!!) }
+        assertTrue(seen.first { it.hasValueChanged() && it.valueChanged.value == 1f }.valueChanged.attribute == "Dimmer")
+    }
 }
