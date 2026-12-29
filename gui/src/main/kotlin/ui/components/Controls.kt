@@ -235,13 +235,13 @@ fun SmallButton(
 
 /** Breite Taste für Dialoge. [primary] ist die eine Haupthandlung, alle anderen haben nur einen Rand. */
 @Composable
-fun WideButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
+fun WideButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true) {
     Box(
         modifier.fillMaxWidth().height(36.dp).focusRing(ControlShape).clip(ControlShape)
-            .then(if (primary) Modifier.hoverFill(Palette.Primary, Color.White) else Modifier.border(1.dp, Palette.Raised, ControlShape).hoverFill(Color.Transparent, Palette.Strip))
-            .clickable(role = Role.Button, onClick = onClick),
+            .then(if (primary && enabled) Modifier.hoverFill(Palette.Primary, Color.White) else if (!enabled) Modifier.border(1.dp, Palette.Raised, ControlShape) else Modifier.border(1.dp, Palette.Raised, ControlShape).hoverFill(Color.Transparent, Palette.Strip))
+            .clickable(enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = if (primary) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    ) { Text(text, color = if (!enabled) Palette.TextLo.copy(alpha = 0.6f) else if (primary) Palette.Ink else Palette.TextHi, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
 }
 
 @Stable
