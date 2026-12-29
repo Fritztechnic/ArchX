@@ -44,11 +44,11 @@ data class MasterConfig(
 
                     "--gui-port" -> {
                         if (i + 1 >= args.size){
-                            return Args.Invalid("Value Missing for --gui-port")
+                            return Args.Invalid("--gui-port: Wert fehlt")
                         }
                         val value = args[i + 1].toIntOrNull()
                         if (value == null || value !in  0..65535){
-                            return Args.Invalid("--gui-port: invalid port '${args[i + 1]}. expected 0..65535")
+                            return Args.Invalid("--gui-port: ungültiger Port \'${args[i + 1]}\', erlaubt 0..65535")
                         }
                         config = config.copy(guiPort = value)
                         i += 2
@@ -56,11 +56,11 @@ data class MasterConfig(
 
                     "--dmx-port" -> {
                         if (i + 1 >= args.size){
-                            return Args.Invalid("Value Missing for --dmx-port")
+                            return Args.Invalid("--dmx-port: Wert fehlt")
                         }
                         val value = args[i + 1].toIntOrNull()
                         if (value == null || value !in  1..65535){
-                            return Args.Invalid("--dmx-port: invalid port '${args[i + 1]}. expected 1..65535")
+                            return Args.Invalid("--dmx-port: ungültiger Port \'${args[i + 1]}\', erlaubt 1..65535")
                         }
                         config = config.copy(dmxPort = value)
                         i += 2
@@ -68,16 +68,16 @@ data class MasterConfig(
 
                     "--dmx-host" -> {
                         if (i + 1 >= args.size){
-                            return Args.Invalid("Value Missing for --dmx-host")
+                            return Args.Invalid("--dmx-host: Wert fehlt")
                         }
                         val host = args[i + 1]
                         if (host.isBlank()){
-                            return Args.Invalid("--dmx-host: blank")
+                            return Args.Invalid("--dmx-host: darf nicht leer sein")
                         }
                         config = config.copy(dmxHost = host)
                         i += 2
                     }
-                    else -> return Args.Invalid("Unknown argument: $option")
+                    else -> return Args.Invalid("Unbekanntes Argument: $option")
                 }
             }
             return Args.Run(config)

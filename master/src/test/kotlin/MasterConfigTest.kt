@@ -99,4 +99,10 @@ class MasterConfigTest {
         // Kein NumberFormatException o. Ä.: ungültige Zahlen liefern Invalid.
         assertIs<MasterConfig.Args.Invalid>(parse("--gui-port", "99999999999999999999"))
     }
+
+    @Test
+    fun theMessageQuotesTheRejectedValue() {
+        assertInvalid("'70000'", "--gui-port", "70000")
+        assertInvalid("'0'", "--dmx-port", "0")
+    }
 }

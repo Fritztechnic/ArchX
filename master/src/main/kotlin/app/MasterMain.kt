@@ -29,7 +29,7 @@ fun main(args: Array<String>) {
     try {
         app.start()
     }catch(e: Exception) {
-        System.err.println(e.message)
+        System.err.println("Start fehlgeschlagen: ${e.message ?: e}")
         exitProcess(1)
     }
 
