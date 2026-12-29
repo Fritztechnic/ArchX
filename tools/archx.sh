@@ -2,14 +2,16 @@
 # Startet ArchX: baut, was sich geändert hat, und startet DMX-Submaster, Master und GUI. Ist die GUI zu, endet auch der Rest.
 #
 # Aufruf:
-#   tools/archx.sh                                  # Art-Net nur an diesen Rechner
-#   tools/archx.sh --target-ip 192.168.1.50         # an ein Art-Net-Gerät
+#   tools/archx.sh                                  # DMX wie in der GUI eingestellt, am Anfang nur an diesen Rechner
+#   tools/archx.sh --target-ip 192.168.1.50         # diesmal an ein Art-Net-Gerät
 #   tools/archx.sh --protocol sacn                  # sACN an die Multicast-Gruppen
 #   tools/archx.sh --no-build --no-gui              # nichts bauen, ohne GUI bis Strg+C
-# Alles außer --no-build, --no-gui und --help geht an den DMX-Submaster.
+# Alles außer --no-build, --no-gui und --help geht an den DMX-Submaster. Ein Ziel hier gilt vor dem aus der GUI
+# (Menü hinter dem Logo, DMX-Ausgabe), bis man es dort ändert.
 #
 # Umgebungsvariablen:
 #   ARCHX_DATA   Ordner mit shows/, autosave/ und libraries/ofl/   (Vorgabe: ~/.local/share/archx, siehe ADR 0006)
+#   ARCHX_CONFIG Ordner für Einstellungen dieses Rechners          (Vorgabe: ~/.config/archx)
 #   BUILD_DIR    Ordner für die C++-Programme                      (Vorgabe: build)
 #
 # Eigene Geräte: Dateien der Open Fixture Library nach libraries/ofl/<hersteller>/<gerät>.json legen. ArchX lädt nichts herunter.
@@ -17,6 +19,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 DATA="${ARCHX_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/archx}"
+CONFIG="${ARCHX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/archx}"
 BUILD_DIR="${BUILD_DIR:-build}"
 GUI_PORT=46100
 BUILD=1
@@ -30,7 +33,6 @@ for arg in "$@"; do
         *) OUTPUT+=("$arg") ;;
     esac
 done
-[ ${#OUTPUT[@]} -gt 0 ] || OUTPUT=(--target-ip 127.0.0.1)
 
 SUBMASTER="$BUILD_DIR/dmx_submaster"
 FIXTURES="$BUILD_DIR/ofl_library"
@@ -72,7 +74,7 @@ mkdir -p "$DATA/shows" "$DATA/autosave"
 OPTIONS=(--gui-port "$GUI_PORT" --show-dir "$DATA/shows" --autosave-dir "$DATA/autosave" --interpreter "$INTERPRETER")
 [ ! -d "$DATA/libraries/ofl" ] || OPTIONS+=(--fixture-dir "$DATA/libraries/ofl" --fixture-reader "$FIXTURES")
 
-"$SUBMASTER" "${OUTPUT[@]}" &
+"$SUBMASTER" --settings "$CONFIG/dmx-output.txt" ${OUTPUT[@]+"${OUTPUT[@]}"} &
 SUBMASTER_PID=$!
 "$MASTER" "${OPTIONS[@]}" &
 MASTER_PID=$!
