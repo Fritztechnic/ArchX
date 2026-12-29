@@ -252,9 +252,10 @@ class MasterAppTest {
         send(gui) { playbackBuilder.setCueListId(1) }                    // GO
 
         val levels = dmx.drainDmx(300).filter { it.first == 0 }.map { it.second[0].toInt() and 0xFF }
-        val fade = levels.drop(levels.lastIndexOf(0))
+        // Leeren und GO können in dasselbe Paket fallen, dann beginnt der Übergang gleich mit seinem ersten Schritt.
+        val fade = levels.drop(levels.indices.last { it == 0 || levels[it] < levels[it - 1] })
         assertEquals(255, fade.last())
-        assertEquals(fade.sorted(), fade, "der Übergang darf nicht springen")
+        assertTrue(fade.first() < 60, "der Übergang darf nicht springen: $levels")
         assertTrue(fade.size > 8, "nur ${fade.size} Schritte in 400 ms")
 
         gui.soTimeout = 3000

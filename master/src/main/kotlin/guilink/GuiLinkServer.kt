@@ -1,5 +1,6 @@
 package archx.master.guilink
 
+import archx.guilink.proto.GuiLink
 import archx.guilink.proto.MasterToGui
 import archx.master.dmxlink.FrameCodec
 import archx.master.dmxlink.FrameDecoder
@@ -67,6 +68,8 @@ class GuiLinkServer(
         synchronized(lock){
             check(!started) { "Server already started" }
             check(!closed) { "Server already closed" }
+            // Lädt die Beschreibung der Nachrichten. Sonst täte es der erste Vergleich zweier Nachrichten und hielte das Licht 200 ms auf.
+            GuiLink.getDescriptor()
 
             val socket = ServerSocket()
 
