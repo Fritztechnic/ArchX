@@ -2,8 +2,8 @@ package archx.gui.panel
 
 import archx.gui.guilink.FixtureView
 
-/** Belegte Kanäle eines Fixtures (jedes Attribut = ein Kanal). */
-fun FixtureView.channels(): Int = attributes.size.coerceAtLeast(1)
+/** Belegte Kanäle eines Fixtures. Sagt der Master nichts dazu, zählt jedes Attribut als einer. */
+fun FixtureView.channels(): Int = (if (channelCount > 0) channelCount else attributes.size).coerceAtLeast(1)
 
 fun FixtureView.lastAddress(): Int = address + channels() - 1
 

@@ -2,7 +2,8 @@ package archx.gui.panel
 
 import archx.gui.guilink.FixtureView
 
-class FixtureMode(val name: String, val attributes: List<String>)
+/** [channels] ist mehr als die Zahl der Attribute, wenn eins zwei Kanäle belegt (16 Bit) oder Kanäle fest stehen. */
+class FixtureMode(val name: String, val attributes: List<String>, val channels: Int = attributes.size)
 
 class FixtureType(val id: String, val maker: String, val name: String, val modes: List<FixtureMode>) {
     val label: String get() = if (maker.isBlank()) name else "$maker $name"
@@ -39,8 +40,8 @@ sealed interface PatchResult {
 }
 
 /**
- * Alles, was man am Patch ändern kann. Die Demo hat eine lokale Version, mit einem echten Master
- * kann das später über das Protokoll laufen. Ohne Service ist die Patch-Liste nur eine Anzeige.
+ * Alles, was man am Patch ändern kann. Die Demo hat eine lokale Version ([DemoPatchService]), mit einem
+ * echten Master gehen die Änderungen an ihn ([MasterPatchService]). Ohne Service ist die Patch-Liste nur eine Anzeige.
  */
 interface PatchService {
     val types: List<FixtureType>
