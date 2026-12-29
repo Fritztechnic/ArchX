@@ -23,12 +23,12 @@ class BridgeStats(
  *
  * Regeln (GuiBridgeTest):
  *  - [onCommand] mit SetValue: Attributname -> Attribut ([AttributeNames]), dann
- *    `engine.setValue(GUI_SOURCE_ID, patchId, attribut, wert)`. Danach genau EIN Rahmen für das Universum
+ *    `engine.setValue(GUI_SOURCE_ID, patchId, attribut, wert, zelle)` (Zelle 0 = ganzes Fixture). Danach genau EIN Rahmen für das Universum
  *    des Patches über [output] (`output.sendFrame(linkUniverseOf(universe), engine.frame(universe))`),
  *    nicht für andere Universen.
  *  - Ungültige Befehle werden gezählt (commandsRejected) und sonst ignoriert, ohne Ausnahme und ohne Ausgabe:
  *    unbekannter Patch, Patch ohne Ausgabe ([isOutputPatch] false oder Typ fehlt), unbekannter Attributname,
- *    Attribut ohne Kanal am Patch (engine wirft IllegalArgumentException), NaN/Unendlich, kein oneof gesetzt.
+ *    unbekannte Zelle, Attribut ohne Kanal am Patch (engine wirft IllegalArgumentException), NaN/Unendlich, kein oneof gesetzt.
  *  - Werte werden auf 0..1 begrenzt; die GUI-Werte werden gemerkt (Quelle GUI), damit [initialView]
  *    sie nach jedem Verbinden wieder anzeigt (der Master ist die Wahrheit).
  *  - Andere Quellen in der Engine bleiben erhalten und werden mit HTP/LTP gemischt.
@@ -41,12 +41,12 @@ class GuiBridge(
     private val engine: ValueEngine,
     private val output: OutputLink,
 ) : GuiLinkHandler {
-    // TODO: Zustand: lock + Map<Pair<Int, Attribute>, Float> der von der GUI gesetzten (begrenzten) Werte.
     val stats = BridgeStats()
-    val guiValues = mutableMapOf<Pair<Int, Attribute>, Float>()
-    val lock = Any()
+    private val guiValues = mutableMapOf<Target, Float>()
+    private val lock = Any()
 
-
+    /** Zelle 0 = die gemeinsamen Kanäle des Fixtures. */
+    private data class Target(val patchId: Int, val cell: Int, val attribute: Attribute)
 
     /** Schickt nach dem Laden einer Show den Stand aller Universen einmal an die Ausgabe (Standardwerte!). */
     fun publishAll() {
@@ -61,19 +61,12 @@ class GuiBridge(
     }
 
     override fun initialView(): MasterToGui {
-        // TODO: buildShowView(engine.show) { patch, attribute -> gemerkter GUI-Wert }
         return synchronized(lock){
-            buildShowView(engine.show){
-                patchId, attribute ->
-                guiValues[patchId to attribute]
-
-            }
+            buildShowView(engine.show){ patchId, attribute -> guiValues[Target(patchId, 0, attribute)] }
         }
     }
 
     override fun onCommand(command: GuiToMaster) {
-        // TODO: command.msgCase prüfen (SET_VALUE), Argumente prüfen, unter dem Lock engine.setValue,
-        //       Wert merken, Rahmen berechnen; AUSSERHALB oder innerhalb des Locks senden (nicht blockierend).
         if (command.msgCase != GuiToMaster.MsgCase.SET_VALUE){
             synchronized(lock){
                 stats.commandsRejected++
@@ -110,13 +103,13 @@ class GuiBridge(
             }
 
             try {
-                engine.setValue(GUI_SOURCE_ID, cmd.patchId, attribute, clampedValue)
+                engine.setValue(GUI_SOURCE_ID, cmd.patchId, attribute, clampedValue, cmd.cell)
             }catch (e: IllegalArgumentException){
                 stats.commandsRejected++
                 return
             }
 
-            guiValues[cmd.patchId to attribute] = clampedValue
+            guiValues[Target(cmd.patchId, cmd.cell, attribute)] = clampedValue
             stats.commandsApplied++
 
             // Unter dem Lock senden: sonst könnte ein älterer Rahmen einen neueren überholen.

@@ -208,4 +208,31 @@ class GuiBridgeTest {
         assertEquals(2, sent.size)
         assertEquals(255, byteAt(sent.last(), 1))
     }
+
+    // ------------------------------------------------------------ Zellen
+
+    /** Gemeinsamer Dimmer 1, Zelle 1 mit Rot 2, Zelle 2 mit Rot 3. */
+    private val twoCells = S.type(
+        "Bar", S.channel(1, Attribute.ATTRIBUTE_INTENSITY),
+        cells = listOf(S.cell(1, S.channel(2, Attribute.ATTRIBUTE_RED)), S.cell(2, S.channel(3, Attribute.ATTRIBUTE_RED))),
+    ).toBuilder().setChannelCount(3).build()
+
+    private fun cellCmd(patch: Int, cell: Int, attr: String, value: Float): GuiToMaster =
+        cmd(patch, attr, value).toBuilder().apply { setValueBuilder.cell = cell }.build()
+
+    @Test
+    fun aCellCommandMovesOnlyThatCell() {
+        val b = GuiBridge(ValueEngine(S.show(S.PatchSpec("Bar", twoCells, 1, 1))), out)
+        b.onCommand(cellCmd(1, 2, "Red", 1f))
+        assertEquals(listOf(0, 0, 255), (0..2).map { byteAt(out.frames.last().second, it) })
+    }
+
+    @Test
+    fun commandsForUnknownCellsAreRejected() {
+        val b = GuiBridge(ValueEngine(S.show(S.PatchSpec("Bar", twoCells, 1, 1))), out)
+        b.onCommand(cellCmd(1, 3, "Red", 1f))
+        b.onCommand(cellCmd(1, 1, "Dimmer", 1f))                // den Dimmer gibt es nur für das ganze Fixture
+        assertEquals(2L, b.stats.commandsRejected)
+        assertEquals(0, out.frames.size)
+    }
 }
