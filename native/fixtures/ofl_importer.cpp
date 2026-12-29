@@ -2,7 +2,10 @@
 
 #include "ofl_importer.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <stdexcept>
@@ -14,6 +17,9 @@
 
 namespace archx {
     namespace {
+        // Keeps the order of the file, which matters for pixel groups.
+        using Json = nlohmann::ordered_json;
+
         const std::map<std::string, Attribute> &SimpleTypes() {
             static const std::map<std::string, Attribute> types = {
                 {"Intensity", ATTRIBUTE_INTENSITY},
@@ -60,7 +66,7 @@ namespace archx {
         }
 
         // What a wheel does, decided by its first slot that is not just open or closed.
-        Attribute WheelAttribute(const nlohmann::json &fixture, const std::string &wheel_name) {
+        Attribute WheelAttribute(const Json &fixture, const std::string &wheel_name) {
             static const std::map<std::string, Attribute> slots = {
                 {"Color", ATTRIBUTE_COLOR_WHEEL}, {"Gobo", ATTRIBUTE_GOBO}, {"AnimationGoboStart", ATTRIBUTE_GOBO},
                 {"Prism", ATTRIBUTE_PRISM}, {"Iris", ATTRIBUTE_IRIS}, {"Frost", ATTRIBUTE_FROST},
@@ -75,14 +81,14 @@ namespace archx {
         }
 
         // A wheel capability names its wheel; without a name, the wheel is called like the channel.
-        std::string WheelName(const nlohmann::json &capability, const std::string &channel_name) {
+        std::string WheelName(const Json &capability, const std::string &channel_name) {
             const auto wheel = capability.find("wheel");
             if (wheel == capability.end()) return channel_name;
             return (wheel->is_array() ? wheel->at(0) : *wheel).get<std::string>();
         }
 
-        Attribute AttributeFor(const nlohmann::json &fixture, const std::string &channel_name,
-                               const nlohmann::json &capability) {
+        Attribute AttributeFor(const Json &fixture, const std::string &channel_name,
+                               const Json &capability) {
             const std::string type = capability.at("type").get<std::string>();
 
             if (type == "ColorIntensity") {
@@ -106,8 +112,8 @@ namespace archx {
 
         // Many channels combine functions, for example shutter closed, dimmer, and strobe.
         // The function that covers most of the DMX range decides; the first one wins a tie.
-        Attribute ChannelAttribute(const nlohmann::json &fixture, const std::string &channel_name,
-                                   const nlohmann::json &info) {
+        Attribute ChannelAttribute(const Json &fixture, const std::string &channel_name,
+                                   const Json &info) {
             if (info.contains("capability")) return AttributeFor(fixture, channel_name, info.at("capability"));
             if (!info.contains("capabilities")) return ATTRIBUTE_OTHER;
 
@@ -135,8 +141,8 @@ namespace archx {
         constexpr int kMaxBytes = 6; // far more than any fixture has, and safe to shift
 
         // Number of bytes in which the file states the DMX values of a channel.
-        int ValueBytes(const nlohmann::json &info) {
-            int bytes = 1 + static_cast<int>(info.value("fineChannelAliases", nlohmann::json::array()).size());
+        int ValueBytes(const Json &info) {
+            int bytes = 1 + static_cast<int>(info.value("fineChannelAliases", Json::array()).size());
             const std::string resolution = info.value("dmxValueResolution", "");
             if (!resolution.empty()) bytes = std::stoi(resolution) / 8; // "8bit", "16bit", ...
             if (bytes < 1 || bytes > kMaxBytes) throw std::runtime_error("Unsupported DMX value resolution");
@@ -148,7 +154,7 @@ namespace archx {
         }
 
         // Reads a DMX value ("50%" or a number) in the resolution of the file.
-        int64_t DmxValue(const nlohmann::json &value, int bytes) {
+        int64_t DmxValue(const Json &value, int bytes) {
             const int64_t max = MaxValue(bytes);
             int64_t result = 0;
             if (value.is_string()) {
@@ -165,21 +171,180 @@ namespace archx {
             return result;
         }
 
+        // A pixel, or a group of pixels, that can have channels of its own.
+        struct Cell {
+            std::string key;
+            std::array<int, 3> position{}; // x, y, z, starting at zero
+        };
+
+        // All cells of a fixture: the pixels like reading a book (x, then y, then z), then the groups.
+        struct Matrix {
+            std::vector<Cell> cells;
+            size_t pixels = 0; // The first cells are pixels, the rest are groups.
+        };
+
+        constexpr int64_t kMaxPixels = 512; // More cannot have a channel each.
+
+        Matrix ReadMatrix(const Json &fixture) {
+            Matrix matrix;
+            if (!fixture.contains("matrix")) return matrix;
+            const Json &description = fixture.at("matrix");
+
+            if (description.contains("pixelKeys")) {
+                int z = 0;
+                for (const auto &layer: description.at("pixelKeys")) {
+                    int y = 0;
+                    for (const auto &row: layer) {
+                        int x = 0;
+                        for (const auto &key: row) {
+                            if (!key.is_null()) matrix.cells.push_back({key.get<std::string>(), {x, y, z}});
+                            ++x;
+                        }
+                        ++y;
+                    }
+                    ++z;
+                }
+            } else {
+                const auto count = description.at("pixelCount").get<std::array<int64_t, 3>>();
+                int64_t total = 1;
+                for (const int64_t n: count) {
+                    if (n < 1 || n > kMaxPixels) throw std::runtime_error("Unsupported matrix size");
+                    total *= n;
+                }
+                if (total > kMaxPixels) throw std::runtime_error("Unsupported matrix size");
+                // Default keys name only the axes in use: "3", "(3, 1)" or "(3, 1, 2)".
+                for (int z = 0; z < count[2]; ++z) {
+                    for (int y = 0; y < count[1]; ++y) {
+                        for (int x = 0; x < count[0]; ++x) {
+                            const std::array<int, 3> position = {x, y, z};
+                            std::string key;
+                            int axes = 0;
+                            for (size_t axis = 0; axis < 3; ++axis) {
+                                if (count[axis] == 1) continue;
+                                key += (axes++ > 0 ? ", " : "") + std::to_string(position[axis] + 1);
+                            }
+                            if (axes == 0) key = "1";
+                            if (axes > 1) key = "(" + key + ")";
+                            matrix.cells.push_back({key, position});
+                        }
+                    }
+                }
+            }
+
+            matrix.pixels = matrix.cells.size();
+            if (description.contains("pixelGroups")) {
+                for (const auto &group: description.at("pixelGroups").items()) matrix.cells.push_back({group.key(), {}});
+            }
+            return matrix;
+        }
+
+        // Like people sort: "Led 2" before "Led 10".
+        bool NaturalLess(const std::string &a, const std::string &b) {
+            const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+            size_t i = 0, j = 0;
+            while (i < a.size() && j < b.size()) {
+                if (digit(a[i]) && digit(b[j])) {
+                    const auto number = [&](const std::string &text, size_t &at) {
+                        while (at + 1 < text.size() && text[at] == '0' && digit(text[at + 1])) ++at;
+                        const size_t start = at;
+                        while (at < text.size() && digit(text[at])) ++at;
+                        return text.substr(start, at - start);
+                    };
+                    const std::string x = number(a, i), y = number(b, j);
+                    if (x.size() != y.size()) return x.size() < y.size();
+                    if (x != y) return x < y;
+                } else {
+                    if (a[i] != b[j]) return a[i] < b[j];
+                    ++i;
+                    ++j;
+                }
+            }
+            return a.size() - i < b.size() - j;
+        }
+
+        // The keys a "matrixChannels" entry repeats its channels for.
+        std::vector<std::string> RepeatKeys(const Matrix &matrix, const Json &repeat_for) {
+            if (repeat_for.is_array()) return repeat_for.get<std::vector<std::string>>();
+
+            const std::string order = repeat_for.get<std::string>();
+            const auto groups = matrix.cells.begin() + static_cast<std::ptrdiff_t>(matrix.pixels);
+            std::vector<Cell> cells(matrix.cells.begin(), groups);
+            if (order == "eachPixelGroup") {
+                cells.assign(groups, matrix.cells.end());
+            } else if (order == "eachPixelABC") {
+                std::ranges::stable_sort(cells, NaturalLess, &Cell::key);
+            } else {
+                // "eachPixelXYZ" and its permutations; the first letter changes fastest.
+                std::string axes = order.starts_with("eachPixel") ? order.substr(9) : "";
+                std::string sorted = axes;
+                std::ranges::sort(sorted);
+                if (sorted != "XYZ") throw std::runtime_error("Unknown pixel order: " + order);
+                std::ranges::stable_sort(cells, [&](const Cell &a, const Cell &b) {
+                    for (size_t i = 3; i-- > 0;) {
+                        const auto axis = static_cast<size_t>(axes[i] - 'X');
+                        if (a.position[axis] != b.position[axis]) return a.position[axis] < b.position[axis];
+                    }
+                    return false;
+                });
+            }
+            std::vector<std::string> keys;
+            for (const Cell &cell: cells) keys.push_back(cell.key);
+            return keys;
+        }
+
+        std::string WithPixelKey(std::string text, const std::string &key) {
+            static const std::string placeholder = "$pixelKey";
+            for (size_t at = text.find(placeholder); at != std::string::npos; at = text.find(placeholder, at + key.size())) {
+                text.replace(at, placeholder.size(), key);
+            }
+            return text;
+        }
+
+        // The channel names of a mode in DMX order, with "matrixChannels" entries written out. Empty = unused.
+        std::vector<std::string> ModeChannels(const Matrix &matrix, const Json &mode) {
+            std::vector<std::string> names;
+            const auto add = [&](const Json &name, const std::string &key) {
+                names.push_back(name.is_null() ? "" : WithPixelKey(name.get<std::string>(), key));
+            };
+            for (const auto &entry: mode.at("channels")) {
+                if (!entry.is_object()) {
+                    names.push_back(entry.is_null() ? "" : entry.get<std::string>());
+                    continue;
+                }
+                if (entry.at("insert") != "matrixChannels") throw std::runtime_error("Unknown channel entry: " + entry.dump());
+                const auto keys = RepeatKeys(matrix, entry.at("repeatFor"));
+                const Json &templates = entry.at("templateChannels");
+                if (entry.at("channelOrder") == "perPixel") {
+                    for (const auto &key: keys) for (const auto &name: templates) add(name, key);
+                } else if (entry.at("channelOrder") == "perChannel") {
+                    for (const auto &name: templates) for (const auto &key: keys) add(name, key);
+                } else {
+                    throw std::runtime_error("Unknown channel order: " + entry.at("channelOrder").dump());
+                }
+            }
+            return names;
+        }
+
         // Where a channel name of a mode leads: to a channel description, and there to the coarse value (0),
         // the first fine channel (1), and so on.
         struct Source {
-            const nlohmann::json *info = nullptr; // null: known, but without a function
+            const Json *info = nullptr; // null: known, but without a function
             std::string channel; // name of the coarse channel
+            std::string key; // pixel key of a template channel
             size_t fine = 0;
+            size_t cell = 0; // position in Matrix::cells plus one; zero = shared by the whole fixture
         };
 
         using Sources = std::map<std::string, Source>;
 
-        void AddSources(Sources &sources, const std::string &name, const nlohmann::json &info) {
-            sources.insert_or_assign(name, Source{&info, name, 0});
+        // For template channels, [key] replaces "$pixelKey" in all names.
+        void AddSources(Sources &sources, const std::string &template_name, const Json &info,
+                        const std::string &key = "", size_t cell = 0) {
+            const std::string name = WithPixelKey(template_name, key);
+            sources.insert_or_assign(name, Source{&info, name, key, 0, cell});
             size_t fine = 0;
-            for (const auto &alias: info.value("fineChannelAliases", nlohmann::json::array())) {
-                sources.insert_or_assign(alias.get<std::string>(), Source{&info, name, ++fine});
+            for (const auto &alias: info.value("fineChannelAliases", Json::array())) {
+                sources.insert_or_assign(WithPixelKey(alias.get<std::string>(), key), Source{&info, name, key, ++fine, cell});
             }
         }
 
@@ -197,11 +362,12 @@ namespace archx {
                     if (!capability.contains("switchChannels")) continue;
                     const auto &range = capability.at("dmxRange");
                     const bool active = value >= range.at(0).get<int64_t>() && value <= range.at(1).get<int64_t>();
-                    for (const auto &[alias, target]: capability.at("switchChannels").items()) {
+                    for (const auto &[alias_name, target]: capability.at("switchChannels").items()) {
+                        const std::string alias = WithPixelKey(alias_name, trigger.key);
                         if (!active) {
                             aliases.try_emplace(alias); // known, but maybe unused by default
                         } else if (!target.is_null()) {
-                            const auto found = sources.find(target.get<std::string>());
+                            const auto found = sources.find(WithPixelKey(target.get<std::string>(), trigger.key));
                             if (found == sources.end()) throw std::runtime_error("Unknown channel: " + target.dump());
                             aliases.insert_or_assign(alias, found->second);
                         }
@@ -229,8 +395,8 @@ namespace archx {
             return static_cast<unsigned>(value);
         }
 
-        void FillChannel(const nlohmann::json &fixture, const Placed &placed, ChannelDef *channel) {
-            const nlohmann::json &info = *placed.source.info;
+        void FillChannel(const Json &fixture, const Placed &placed, ChannelDef *channel) {
+            const Json &info = *placed.source.info;
             channel->set_offset(placed.offset);
             channel->set_fine_offset(placed.fine_offset);
             channel->set_name(placed.name);
@@ -250,10 +416,10 @@ namespace archx {
             }
         }
 
-    FixtureType ConvertMode(const nlohmann::json &fixture,
+    FixtureType ConvertMode(const Json &fixture,
                             const std::string &manufacturer_name,
                             const std::string &mode_name) {
-        const nlohmann::json *mode = nullptr;
+        const Json *mode = nullptr;
 
         for (const auto &candidate: fixture.at("modes")) {
             if (candidate.at("name").get<std::string>() == mode_name) {
@@ -266,19 +432,25 @@ namespace archx {
         }
 
 
+        const Matrix matrix = ReadMatrix(fixture);
         Sources sources;
-        for (const auto &[name, info]: fixture.at("availableChannels").items()) AddSources(sources, name, info);
+        if (fixture.contains("templateChannels")) {
+            for (const auto &[name, info]: fixture.at("templateChannels").items()) {
+                for (size_t i = 0; i < matrix.cells.size(); ++i) AddSources(sources, name, info, matrix.cells[i].key, i + 1);
+            }
+        }
+        // These come last because an ordinary channel may replace a single channel of a template.
+        if (fixture.contains("availableChannels")) {
+            for (const auto &[name, info]: fixture.at("availableChannels").items()) AddSources(sources, name, info);
+        }
         AddSwitchingChannels(sources);
 
         std::vector<Placed> placed;
         std::vector<std::pair<std::string, unsigned>> fine_positions; // coarse channel name -> DMX position
         unsigned pos = 0;
-        for (const auto &entry: mode->at("channels")) {
+        for (const std::string &name: ModeChannels(matrix, *mode)) {
             pos++;
-            if (entry.is_null()) continue;
-            if (entry.is_object()) throw std::runtime_error("Matrix-Channels are not supported yet");
-
-            const std::string name = entry.get<std::string>();
+            if (name.empty()) continue;
             const auto source = sources.find(name);
             if (source == sources.end()) throw std::runtime_error("Unknown channel: " + name);
             if (source->second.info == nullptr) continue; // a switching channel without a default function
@@ -294,7 +466,21 @@ namespace archx {
         }
 
         FixtureType type;
-        for (const Placed &p: placed) FillChannel(fixture, p, type.add_channels());
+        for (const Placed &p: placed) {
+            if (p.source.cell == 0) FillChannel(fixture, p, type.add_channels());
+        }
+        for (size_t i = 0; i < matrix.cells.size(); ++i) {
+            SubFixtureDef cell;
+            for (const Placed &p: placed) {
+                if (p.source.cell == i + 1) FillChannel(fixture, p, cell.add_channels());
+            }
+            if (cell.channels().empty()) continue; // This mode does not control the cell on its own.
+            cell.set_index(static_cast<unsigned>(type.sub_fixtures_size()) + 1);
+            cell.set_name(matrix.cells[i].key);
+            cell.set_pos_x(static_cast<float>(matrix.cells[i].position[0]));
+            cell.set_pos_y(static_cast<float>(matrix.cells[i].position[1]));
+            *type.add_sub_fixtures() = std::move(cell);
+        }
 
         type.set_name(fixture.at("name").get<std::string>());
         type.set_manufacturer(manufacturer_name);
@@ -312,8 +498,8 @@ namespace archx {
                               const std::string &manufacturer_name,
                               const std::string &mode_name) {
         try {
-            return ConvertMode(nlohmann::json::parse(json_text), manufacturer_name, mode_name);
-        } catch (const nlohmann::json::exception &e) {
+            return ConvertMode(Json::parse(json_text), manufacturer_name, mode_name);
+        } catch (const Json::exception &e) {
             // Broken JSON as well as missing or mistyped fields.
             throw std::runtime_error(std::string("Invalid fixture file: ") + e.what());
         } catch (const std::logic_error &e) {

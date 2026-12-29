@@ -311,6 +311,106 @@ static void test_switching_channels_use_their_default_function() {
     CHECK(ImportThrows(Replaced(json, "\"Extra\": \"Speed\"", "\"Extra\": \"Missing\""), "3ch"));
 }
 
+// Two by two pixels with one gap, a group, and a shared dimmer.
+static const std::string kMatrix = R"json({
+  "name": "Test Matrix",
+  "meta": { "lastModifyDate": "2022-04-04" },
+  "matrix": {
+    "pixelKeys": [ [ ["Led 10", "Led 2"], [null, "Led 1"] ] ],
+    "pixelGroups": { "Top": ["Led 10", "Led 2"], "All": "all" }
+  },
+  "availableChannels": { "Dimmer": { "capability": { "type": "Intensity" } } },
+  "templateChannels": {
+    "Red $pixelKey":  { "fineChannelAliases": ["Red $pixelKey fine"], "capability": { "type": "ColorIntensity", "color": "Red" } },
+    "Blue $pixelKey": { "capability": { "type": "ColorIntensity", "color": "Blue" } }
+  },
+  "modes": [
+    { "name": "pixel", "channels": ["Dimmer", { "insert": "matrixChannels", "repeatFor": "eachPixelXYZ",
+      "channelOrder": "perPixel", "templateChannels": ["Red $pixelKey", "Red $pixelKey fine", null, "Blue $pixelKey"] }] },
+    { "name": "abc", "channels": [{ "insert": "matrixChannels", "repeatFor": "eachPixelABC",
+      "channelOrder": "perChannel", "templateChannels": ["Red $pixelKey", "Blue $pixelKey"] }] },
+    { "name": "yxz", "channels": [{ "insert": "matrixChannels", "repeatFor": "eachPixelYXZ",
+      "channelOrder": "perPixel", "templateChannels": ["Red $pixelKey"] }] },
+    { "name": "groups", "channels": [{ "insert": "matrixChannels", "repeatFor": "eachPixelGroup",
+      "channelOrder": "perPixel", "templateChannels": ["Red $pixelKey"] }] },
+    { "name": "list", "channels": ["Blue Led 1", { "insert": "matrixChannels", "repeatFor": ["All", "Led 2"],
+      "channelOrder": "perPixel", "templateChannels": ["Red $pixelKey"] }] }
+  ],
+  "fixtureKey": "test-matrix",
+  "manufacturerKey": "test"
+})json";
+
+static const SubFixtureDef *CellNamed(const FixtureType &type, const std::string &name) {
+    for (const auto &cell: type.sub_fixtures()) if (cell.name() == name) return &cell;
+    throw std::logic_error("No cell " + name);
+}
+
+static unsigned OffsetOf(const FixtureType &type, const std::string &cell) {
+    return CellNamed(type, cell)->channels(0).offset();
+}
+
+static void test_matrix_channels_become_cells() {
+    const FixtureType type = ImportOflMode(kMatrix, "Test", "pixel");
+    CHECK_EQ(type.channel_count(), 13u);
+    CHECK_EQ(type.channels_size(), 1);
+    CHECK_EQ(type.sub_fixtures_size(), 3); // Groups without channels are left out.
+    const SubFixtureDef &second = type.sub_fixtures(1);
+    CHECK_EQ(second.index(), 2u);
+    CHECK_EQ(second.name(), std::string("Led 2"));
+    CHECK_EQ(second.pos_x(), 1.0f);
+    CHECK_EQ(second.pos_y(), 0.0f);
+    CHECK_EQ(second.channels_size(), 2);
+    CHECK_EQ(second.channels(0).attribute(), ATTRIBUTE_RED);
+    CHECK_EQ(second.channels(0).offset(), 6u);
+    CHECK_EQ(second.channels(0).fine_offset(), 7u);
+    CHECK_EQ(second.channels(1).attribute(), ATTRIBUTE_BLUE);
+    CHECK_EQ(second.channels(1).offset(), 9u);
+    CHECK_EQ(type.sub_fixtures(2).pos_y(), 1.0f);
+}
+
+static void test_matrix_orders_and_groups() {
+    const FixtureType abc = ImportOflMode(kMatrix, "Test", "abc");
+    CHECK_EQ(OffsetOf(abc, "Led 1"), 1u);
+    CHECK_EQ(OffsetOf(abc, "Led 2"), 2u);
+    CHECK_EQ(OffsetOf(abc, "Led 10"), 3u);
+    CHECK_EQ(CellNamed(abc, "Led 1")->channels(1).offset(), 4u); // Blue follows after all reds.
+
+    const FixtureType yxz = ImportOflMode(kMatrix, "Test", "yxz"); // column by column
+    CHECK_EQ(OffsetOf(yxz, "Led 10"), 1u);
+    CHECK_EQ(OffsetOf(yxz, "Led 2"), 2u);
+    CHECK_EQ(OffsetOf(yxz, "Led 1"), 3u);
+
+    const FixtureType groups = ImportOflMode(kMatrix, "Test", "groups"); // in the order of the file
+    CHECK_EQ(OffsetOf(groups, "Top"), 1u);
+    CHECK_EQ(OffsetOf(groups, "All"), 2u);
+
+    const FixtureType list = ImportOflMode(kMatrix, "Test", "list");
+    CHECK_EQ(OffsetOf(list, "Led 1"), 1u);
+    CHECK_EQ(OffsetOf(list, "All"), 2u);
+    CHECK_EQ(OffsetOf(list, "Led 2"), 3u);
+}
+
+static void test_default_pixel_keys_and_single_template_channels() {
+    const auto first_cell = [](const std::string &count, const std::string &channel) {
+        std::string json = Replaced(kMatrix, R"("pixelKeys": [ [ ["Led 10", "Led 2"], [null, "Led 1"] ] ])", "\"pixelCount\": " + count);
+        json = Replaced(json, "\"Blue Led 1\", { \"insert\": \"matrixChannels\", \"repeatFor\": [\"All\", \"Led 2\"]",
+                        "\"" + channel + "\", { \"insert\": \"matrixChannels\", \"repeatFor\": [\"All\"]");
+        return ImportOflMode(json, "Test", "list").sub_fixtures(0).name();
+    };
+    CHECK_EQ(first_cell("[8, 1, 1]", "Red 3"), std::string("3"));
+    CHECK_EQ(first_cell("[1, 1, 1]", "Red 1"), std::string("1"));
+    CHECK_EQ(first_cell("[4, 2, 1]", "Red (3, 2)"), std::string("(3, 2)"));
+    CHECK_EQ(first_cell("[4, 2, 2]", "Red (3, 2, 1)"), std::string("(3, 2, 1)"));
+}
+
+static void test_broken_matrices_are_rejected() {
+    CHECK(ImportThrows(Replaced(kMatrix, "eachPixelXYZ", "eachPixelXXZ"), "pixel"));
+    CHECK(ImportThrows(Replaced(kMatrix, "\"perPixel\"", "\"random\""), "pixel"));
+    CHECK(ImportThrows(Replaced(kMatrix, "[\"All\", \"Led 2\"]", "[\"Led 99\"]"), "list"));
+    CHECK(ImportThrows(Replaced(kMatrix, R"("pixelKeys": [ [ ["Led 10", "Led 2"], [null, "Led 1"] ] ])",
+                                "\"pixelCount\": [500, 500, 500]"), "pixel"));
+}
+
 int main() {
     try {
         test_mini_tri_par_basics();
@@ -324,6 +424,10 @@ int main() {
         test_fine_channels_may_come_first_and_a_third_byte_is_only_counted();
         test_default_and_highlight_values_use_the_resolution_of_the_mode();
         test_switching_channels_use_their_default_function();
+        test_matrix_channels_become_cells();
+        test_matrix_orders_and_groups();
+        test_default_pixel_keys_and_single_template_channels();
+        test_broken_matrices_are_rejected();
     } catch (const std::exception &e) {
         // A test threw an unexpected exception (for example, because the importer is not implemented yet).
         std::cerr << "Unexpected exception: " << e.what() << "\n";
