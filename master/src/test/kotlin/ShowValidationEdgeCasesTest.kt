@@ -1,4 +1,7 @@
 // Tests show validation at boundary conditions and across multiple patches.
+import kotlin.test.assertTrue
+import dev.archx.schema.subFixtureDef
+import dev.archx.schema.channelDef
 import patchbuilding.ShowBuilder
 import patchbuilding.validateShow
 import dev.archx.schema.PatchEntry
@@ -133,5 +136,30 @@ class ShowValidationEdgeCasesTest {
         builder.patchFixture("Gross", 2, big, patchUniverse = 1, patchAddress = 10)       // occupies 10..21
         builder.patchFixture("Klein 2", 3, small, patchUniverse = 1, patchAddress = 20)   // occupies 20..25 and overlaps the larger fixture
         assertFailsWith<IllegalArgumentException> { validateShow(builder.getShow()) }
+    }
+
+    /** The example show with one cell added to its type; the channel count grows by [extraChannels]. */
+    private fun withCell(cellIndex: Int, channelOffset: Int, extraChannels: Int = 1): Showfile {
+        val show = validShow()
+        val type = show.fixtureTypesList[0].copy {
+            channelCount += extraChannels
+            subFixtures += subFixtureDef {
+                index = cellIndex
+                channels += channelDef { offset = channelOffset; name = "Cell red" }
+            }
+        }
+        return show.copy {
+            fixtureTypes.clear()
+            fixtureTypes += type
+            patch.clear()
+            patch += show.patchList[0]
+        }
+    }
+
+    // Channels of cells go through a separate check, which used to throw without any text.
+    @Test
+    fun cellChannelOutsideTheFixtureIsNamedInTheMessage() {
+        val error = assertFailsWith<IllegalArgumentException> { validateShow(withCell(cellIndex = 1, channelOffset = 9)) }
+        assertTrue(error.message.orEmpty().contains("Cell red"), "message was: ${error.message}")
     }
 }

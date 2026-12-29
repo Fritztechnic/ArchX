@@ -70,11 +70,16 @@ fun validateShow(show: Showfile) {
 
         // Apply the general channel offset checks to every channel.
         for (channel in allChannels) {
-            if (channel.offset <= 0) { throw IllegalArgumentException("Channel offset cant be smaller than 0")}
-            if (channel.offset > fixture.channelCount) { throw IllegalArgumentException()}
-            if (channel.fineOffset < 0) { throw IllegalArgumentException("Channel fine offset cant be smaller than 0")}
-            if (channel.fineOffset > fixture.channelCount) { throw IllegalArgumentException() }
-            if (channel.fineOffset != 0 && channel.fineOffset == channel.offset) { throw IllegalArgumentException() }
+            val where = "${channel.name} of ${fixture.name}"
+            require(channel.offset in 1..fixture.channelCount) {
+                "Channel offset ${channel.offset} of $where must be within 1..${fixture.channelCount}"
+            }
+            require(channel.fineOffset in 0..fixture.channelCount) {
+                "Channel fine offset ${channel.fineOffset} of $where must be within 0..${fixture.channelCount}"
+            }
+            require(channel.fineOffset != channel.offset) {
+                "Channel fine offset of $where must differ from its offset ${channel.offset}"
+            }
         }
 
 
