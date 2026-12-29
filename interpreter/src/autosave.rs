@@ -45,7 +45,7 @@ fn numbered_autosaves(dir: &Path, show_name: &str) -> Result<Vec<(u64, PathBuf)>
             found.push((number, entry.path()));
         }
     }
-    found.sort_by(|a, b| b.0.cmp(&a.0)); // highest number first
+    found.sort_by_key(|(number, _)| std::cmp::Reverse(*number)); // highest number first
     Ok(found)
 }
 
