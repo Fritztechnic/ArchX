@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 private const val FADE_RATE_HZ = 44
 
 /** So oft pro Sekunde bekommt die GUI geänderte Werte. Mehr sieht niemand. */
-private const val GUI_UPDATE_RATE_HZ = 20
+private const val GUI_UPDATE_RATE_HZ = 30
 
 /**
  * Der komplette Master (Phase 2) als Klasse, testbar ohne eigenen Prozess:
