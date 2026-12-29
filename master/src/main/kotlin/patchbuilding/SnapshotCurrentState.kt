@@ -12,11 +12,9 @@ class SnapshotCurrentState(private val showProvider: () -> Showfile) {
     fun exportToBinary(target: File) {
         val show = showProvider()    // Evaluate the provider on export so the snapshot reflects the latest show state.
         val bytes = show.toByteArray()
-        target.parentFile.mkdirs()
+        target.absoluteFile.parentFile?.mkdirs()    // A bare file name has no parent of its own.
         target.writeBytes(bytes)
         println("${bytes.size} Bytes nach ${target.absolutePath} geschrieben")
-        println(show.toString())
-
     }
 
 
