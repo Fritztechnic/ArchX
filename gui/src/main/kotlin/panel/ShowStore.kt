@@ -96,10 +96,14 @@ object ShowCodec {
 
 /**
  * Shows als Dateien in [dir], eine davon ist offen und wird laufend gesichert. Ohne [dir] bleibt alles im Speicher.
+ *
+ * Mit [desk] gehört die Show dem Master: Cuelists gehen einzeln an ihn, der Rest als Text ([MasterDesk.keep]). Die Dateien
+ * in [dir] bleiben unberührt und lassen sich mit [bring] übernehmen.
  */
 class ShowStore(
     private val dir: File?, private val groups: GroupStore, private val presets: PresetStore, private val cues: CueStore, private val engine: PlaybackEngine,
     private val stage: StageStore = StageStore(), private val macros: MacroStore = MacroStore(), private val morph: MorphPad? = null, private val control: ControlHub? = null,
+    private val desk: MasterDesk? = null,
 ) {
     var name by mutableStateOf(DEFAULT)
         private set
@@ -115,7 +119,7 @@ class ShowStore(
     private var written: String? = null
 
     init {
-        if (dir != null) {
+        if (dir != null && desk == null) {
             val wanted = runCatching { last.readText().trim() }.getOrNull()?.takeIf { nameError(it) == null } ?: DEFAULT
             // lässt sich die Datei nicht lesen, bleibt sie unangetastet und es geht unter anderem Namen weiter
             if (file(wanted).isFile && load(wanted) != null) name = free("Neue Show")
@@ -125,10 +129,16 @@ class ShowStore(
     fun names(): List<String> = dir?.listFiles { f -> f.name.endsWith(EXT) }.orEmpty().map { it.name.removeSuffix(EXT) }.sortedBy { it.lowercase() }
 
     fun encoded(): String = ShowCodec.encode(ShowData(
-        groups.groups.toList(), presets.presets.toList(), cues.lists.toList(), engine.bpm, stage.placed.toMap(), macros.macros.toList(), morph?.corners?.toList().orEmpty(), control?.map?.toMap().orEmpty(),
+        groups.groups.toList(), presets.presets.toList(), if (desk == null) cues.lists.toList() else emptyList(), if (desk == null) engine.bpm else 120, stage.placed.toMap(), macros.macros.toList(), morph?.corners?.toList().orEmpty(), control?.map?.toMap().orEmpty(),
     ))
 
     fun save() {
+        if (desk != null) {
+            if (sealed) return
+            val text = encoded()
+            if (written != null && text != written && desk.keep(text)) written = text
+            return
+        }
         val d = dir ?: return
         val text = encoded()
         if (text == written) return
@@ -137,6 +147,33 @@ class ShowStore(
             write(file(name), text)
             write(last, name)
         }.onSuccess { written = text; problem = null }.onFailure { problem = "Show konnte nicht gespeichert werden: ${it.message}" }
+    }
+
+    /** Der Master hat Daten einer neueren GUI. Sie werden nie überschrieben. */
+    private var sealed = false
+
+    internal fun rename(master: String) { name = master.ifBlank { DEFAULT } }
+
+    /** Show des Masters übernehmen. [text] leer: dort hat noch nie eine GUI etwas gesichert. */
+    internal fun adopt(master: String, text: String, lists: List<Cuelist>) {
+        rename(master)
+        cues.adopt(lists)
+        val d = if (text.isEmpty()) ShowData(emptyList(), PresetStore.defaults(), emptyList(), 120) else ShowCodec.decode(text)
+        sealed = d == null
+        if (d == null) problem = "Gruppen und Presets dieser Show kommen von einer neueren ArchX-Version. Änderungen daran werden nicht gesichert." else put(d)
+    }
+
+    /** Ab jetzt zählt jede Abweichung vom jetzigen Stand als Änderung. */
+    internal fun settle() { written = encoded() }
+
+    /** Eine Show aus [dir] in die des Masters übernehmen. Sie ersetzt Cuelists, Gruppen, Presets und alles andere außer dem Patch. */
+    fun bring(wanted: String): String? {
+        val text = runCatching { file(wanted).readText() }.getOrNull() ?: return "„$wanted“ ließ sich nicht lesen"
+        val d = ShowCodec.decode(text) ?: return "„$wanted“ ist keine lesbare Show dieser Version"
+        put(d)
+        cues.replace(d.lists)
+        engine.changeBpm(d.bpm)
+        return null
     }
 
     /** Null bei Erfolg, sonst der Grund. */
@@ -177,15 +214,19 @@ class ShowStore(
 
     private fun apply(d: ShowData) {
         engine.stop()
-        groups.groups.clear(); groups.groups += d.groups
-        presets.presets.clear(); presets.presets += d.presets
+        put(d)
         cues.replace(d.lists)
         engine.changeBpm(d.bpm)
+        onReplaced()
+    }
+
+    private fun put(d: ShowData) {
+        groups.groups.clear(); groups.groups += d.groups
+        presets.presets.clear(); presets.presets += d.presets
         stage.placed.clear(); stage.placed.putAll(d.spots)
         macros.macros.clear(); macros.macros += d.macros
         morph?.reset(d.corners)
         control?.let { it.learning = null; it.map.clear(); it.map.putAll(d.midi) }
-        onReplaced()
     }
 
     private fun free(wanted: String) = generateSequence(1) { it + 1 }.map { if (it == 1) wanted else "$wanted $it" }.first { !file(it).exists() }
