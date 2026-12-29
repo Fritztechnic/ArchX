@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import archx.gui.guilink.MasterEvent
+import archx.gui.guilink.PlayAction
 import kotlin.math.floor
 
 /**
@@ -69,6 +71,12 @@ class CueStore {
         for (l in all) lists += l.copy(id = next++, cues = l.cues.map { it.copy(id = next++) }.sortedBy { it.number })
     }
 
+    /** Stand des Masters, die Ids bleiben: laufende Listen gehören weiter dazu. */
+    internal fun adopt(all: List<Cuelist>) {
+        next = maxOf(next, (all.flatMap { l -> l.cues.map { it.id } + l.id }.maxOrNull() ?: 0) + 1)
+        lists.clear(); lists += all
+    }
+
     private fun freeName() = generateSequence(1) { it + 1 }.map { "Cuelist $it" }.first { n -> lists.none { it.name == n } }
 }
 
@@ -90,10 +98,10 @@ class Run internal constructor(internal val from: Map<Channel, Lane>, internal v
 }
 
 /**
- * Spielt Cuelists und Effekte ab. Der Master kennt keine Cues, deshalb rechnet die GUI und schickt fertige Werte;
- * ist sie zu, steht das Licht. Dimmer mehrerer Listen: der höchste gewinnt. Alles andere: die zuletzt gestartete.
+ * Spielt Cuelists und Effekte ab. Mit [desk] rechnet der Master, und hier läuft nur die Anzeige mit ([follow]):
+ * das Licht läuft weiter, auch wenn die GUI zu ist. Ohne rechnet die GUI selbst. Dimmer mehrerer Listen: der höchste gewinnt. Alles andere: die zuletzt gestartete.
  */
-class PlaybackEngine(private val store: CueStore, private val programmer: Programmer, private val resolve: (Channel, Look) -> Float = { _, l -> l.value }) {
+class PlaybackEngine(private val store: CueStore, private val programmer: Programmer, private val resolve: (Channel, Look) -> Float = { _, l -> l.value }, private val desk: Desk? = null) {
     private val runs = mutableStateMapOf<Int, Run>()
     private val order = ArrayList<Int>()
     private val levels = mutableStateMapOf<Int, Float>()
@@ -109,31 +117,41 @@ class PlaybackEngine(private val store: CueStore, private val programmer: Progra
     var bpm by mutableStateOf(120)
         private set
 
-    fun changeBpm(v: Int) { bpm = v.coerceIn(20, 300) }
+    fun changeBpm(v: Int) { bpm = v.coerceIn(20, 300); desk?.touch() }
 
     fun run(list: Int): Run? = runs[list]
     fun level(list: Int): Float = levels[list] ?: 1f
-    fun setLevel(list: Int, v: Float) { levels[list] = v.coerceIn(0f, 1f) }
+    fun setLevel(list: Int, v: Float) { levels[list] = v.coerceIn(0f, 1f); desk?.touch() }
+    internal fun adoptLevel(list: Int, v: Float) { levels.getOrPut(list) { v } }
     val running: Boolean get() = runs.isNotEmpty()
 
     /** Nächster Cue, bei einer pausierten Liste läuft zuerst die Blende weiter. */
     fun go(list: Int) {
+        if (desk != null) { desk.play(list, PlayAction.GO); return }
         val r = runs[list]
         if (r?.paused == true) { r.paused = false; return }
         store.byId(list)?.after(r?.cue?.number)?.let { start(list, it) }
     }
 
     fun back(list: Int) {
+        if (desk != null) { desk.play(list, PlayAction.BACK); return }
         val n = runs[list]?.cue?.number ?: return
         store.byId(list)?.before(n)?.let { start(list, it) }
     }
 
-    fun goTo(list: Int, cue: Int) { store.byId(list)?.cues?.firstOrNull { it.id == cue }?.let { start(list, it) } }
+    fun goTo(list: Int, cue: Int) {
+        if (desk != null) { store.byId(list)?.let { l -> l.cues.indexOfFirst { it.id == cue }.let { if (it >= 0) desk.play(list, PlayAction.GOTO, l.numbers()[it]) } }; return }
+        store.byId(list)?.cues?.firstOrNull { it.id == cue }?.let { start(list, it) }
+    }
 
-    fun pause(list: Int) { runs[list]?.let { if (!it.releasing) it.paused = !it.paused } }
+    fun pause(list: Int) {
+        val r = runs[list]?.takeIf { !it.releasing } ?: return
+        if (desk != null) desk.play(list, if (r.paused) PlayAction.RESUME else PlayAction.PAUSE) else r.paused = !r.paused
+    }
 
     fun release(list: Int) {
         val r = runs[list] ?: return
+        if (desk != null) { if (!r.releasing) desk.play(list, PlayAction.RELEASE, fadeMs = ReleaseMs.toInt()); return }
         if (!r.releasing) runs[list] = Run(lanes(r), emptyMap(), null, now ?: 0, ReleaseMs, 0f)
     }
 
@@ -141,10 +159,23 @@ class PlaybackEngine(private val store: CueStore, private val programmer: Progra
 
     /** Sofort alles loslassen, z. B. vor einer anderen Show. */
     fun stop() {
+        if (desk != null) { for (id in runs.keys.toList()) desk.play(id, PlayAction.RELEASE); return }
         runs.clear(); order.clear(); levels.clear()
         for ((k, v) in base) programmer.feed(k.first, k.second, v)
         base.clear(); sent.clear()
     }
+
+    /** Der Master sagt, was läuft. */
+    internal fun follow(s: MasterEvent.PlaybackState, ms: Long) {
+        val list = store.byId(s.list) ?: return
+        if (s.current == 0 && !s.releasing) { runs.remove(s.list); return }
+        // unbekannte Nummer: die Liste wurde eben geändert, der nächste Stand passt wieder
+        val cue = if (s.releasing) null else list.cues.getOrNull(list.numbers().indexOf(s.current)) ?: return
+        runs[s.list] = Run(emptyMap(), emptyMap(), cue, ms - s.elapsedMs, s.fadeMs.toFloat(), s.delayMs.toFloat()).also { it.paused = s.paused; it.advance(ms) }
+    }
+
+    /** Der Master schickt gleich neu, was läuft. */
+    internal fun forget() { runs.clear(); levels.clear() }
 
     private val taps = ArrayList<Long>()
 
@@ -183,6 +214,10 @@ class PlaybackEngine(private val store: CueStore, private val programmer: Progra
         val step = (ms - (now ?: ms)).coerceAtLeast(0)
         now = ms
         beat += step / 60_000.0 * bpm
+        if (desk != null) {
+            for ((id, r) in runs.toMap()) if (store.byId(id) == null) runs.remove(id) else if (r.paused) r.start += step else r.advance(ms)
+            return
+        }
         for ((id, r) in runs.toMap()) {
             val list = store.byId(id)
             // Liste gelöscht, während sie lief
