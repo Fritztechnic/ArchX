@@ -13,9 +13,9 @@ private fun near(expected: Float, actual: Float) = assertTrue(abs(expected - act
 private fun FixtureView.value(name: String): Float = attributesList.first { it.name == name }.value
 
 class GuiViewBuilderTest {
-    private val noValues: (Int, Attribute) -> Float? = { _, _ -> null }
+    private val noValues: (Int, Int, Attribute) -> Float? = { _, _, _ -> null }
 
-    private fun fixtures(show: dev.archx.schema.Showfile, values: (Int, Attribute) -> Float? = noValues) =
+    private fun fixtures(show: dev.archx.schema.Showfile, values: (Int, Int, Attribute) -> Float? = noValues) =
         buildShowView(show, values).showView.fixturesList
 
     // ------------------------------------------------------------ controllableAttributes
@@ -106,7 +106,7 @@ class GuiViewBuilderTest {
     fun valuesComeFromTheCallbackFirst() {
         val show = S.show(S.PatchSpec("A", S.rgb, 1, 1))
         val id = show.patchList[0].id
-        val f = fixtures(show) { patch, attr -> if (patch == id && attr == Attribute.ATTRIBUTE_GREEN) 0.75f else null }[0]
+        val f = fixtures(show) { patch, _, attr -> if (patch == id && attr == Attribute.ATTRIBUTE_GREEN) 0.75f else null }[0]
         near(0.75f, f.value("Green"))
         near(0f, f.value("Red"))
     }
@@ -125,7 +125,7 @@ class GuiViewBuilderTest {
     fun valuesAreAlwaysClampedToZeroOne() {
         val over = S.type("O", S.channel(1, Attribute.ATTRIBUTE_ZOOM, default = 300))   // über 255
         val show = S.show(S.PatchSpec("Z", over, 1, 1), S.PatchSpec("R", S.rgb, 1, 20))
-        val f = fixtures(show) { patch, attr -> if (patch == 2 && attr == Attribute.ATTRIBUTE_RED) 2.5f else if (patch == 2 && attr == Attribute.ATTRIBUTE_BLUE) -1f else null }
+        val f = fixtures(show) { patch, _, attr -> if (patch == 2 && attr == Attribute.ATTRIBUTE_RED) 2.5f else if (patch == 2 && attr == Attribute.ATTRIBUTE_BLUE) -1f else null }
         near(1f, f[0].value("Zoom"))
         near(1f, f[1].value("Red"))
         near(0f, f[1].value("Blue"))
@@ -135,5 +135,18 @@ class GuiViewBuilderTest {
     fun virtualDimmerWithoutChannelStartsAtZero() {
         val show = S.show(S.PatchSpec("V", S.rgb, 1, 1, vDimmer = true))
         near(0f, fixtures(show)[0].value("Dimmer"))
+    }
+
+    @Test
+    fun cellsAreListedWithTheirOwnValues() {
+        val bar = S.type(
+            "Bar", S.channel(1, Attribute.ATTRIBUTE_INTENSITY),
+            cells = listOf(S.cell(1, S.channel(2, Attribute.ATTRIBUTE_RED)), S.cell(2, S.channel(3, Attribute.ATTRIBUTE_RED, default = 51))),
+        ).toBuilder().setChannelCount(3).build()
+        val view = buildShowView(S.show(S.PatchSpec("Bar", bar, 1, 1))) { _, cell, _ -> if (cell == 1) 1f else null }
+        val fixture = view.showView.fixturesList.single()
+        assertEquals(listOf("Dimmer"), fixture.attributesList.map { it.name })
+        assertEquals(listOf(1, 2), fixture.cellsList.map { it.index })
+        assertEquals(listOf(1f, 0.2f), fixture.cellsList.map { it.attributesList.single().value })
     }
 }

@@ -66,7 +66,7 @@ class GuiBridge(
 
     override fun initialView(): MasterToGui {
         return synchronized(lock){
-            buildShowView(engine.show){ patchId, attribute -> guiValues[Target(patchId, 0, attribute)] }
+            buildShowView(engine.show){ patchId, cell, attribute -> guiValues[Target(patchId, cell, attribute)] }
         }
     }
 

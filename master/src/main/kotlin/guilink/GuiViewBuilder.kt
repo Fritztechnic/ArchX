@@ -1,16 +1,15 @@
 package archx.master.guilink
 
 import archx.guilink.proto.AttributeView
+import archx.guilink.proto.CellView
 import archx.guilink.proto.FixtureView
 import archx.guilink.proto.MasterToGui
 import archx.guilink.proto.ShowView
-import archx.guilink.proto.showView
 import dev.archx.schema.Attribute
 import dev.archx.schema.ChannelDef
 import dev.archx.schema.FixtureType
 import dev.archx.schema.PatchEntry
 import dev.archx.schema.Showfile
-import dev.archx.schema.fixtureType
 
 
 /** Hilfe (fertig): Ein Patch erzeugt nur Ausgabe, wenn Universum >= 1 und Adresse 1..512 gesetzt sind. */
@@ -20,8 +19,8 @@ fun isOutputPatch(patch: PatchEntry): Boolean = patch.universe >= 1 && patch.add
 fun maxRawValue(channel: ChannelDef): Int = if (channel.fineOffset > 0) 65535 else 255
 
 /**
- * Welche Attribute die GUI für einen Patch als Regler anbietet. Nur gemeinsame Kanäle (Zelle 0);
- * Zellen von Pixel-Fixtures (SubFixtureDef) kommen später (dafür bräuchte das Protokoll ein cell-Feld).
+ * Welche Attribute die GUI für einen Patch als Regler anbietet, nur gemeinsame Kanäle (Zelle 0).
+ * Die Zellen von Pixel-Fixtures stehen getrennt davon in `FixtureView.cells`.
  *
  * Regeln (GuiViewBuilderTest):
  *  - Reihenfolge der Kanäle (wie in `type.channelsList`), jedes Attribut nur einmal (erstes Vorkommen);
@@ -31,11 +30,7 @@ fun maxRawValue(channel: ChannelDef): Int = if (channel.fineOffset > 0) 65535 el
  *    keinen, kommt es an den ANFANG; gibt es einen, bleibt er an seiner Stelle (nicht doppelt).
  */
 fun controllableAttributes(type: FixtureType, virtualDimmer: Boolean): List<Attribute> {
-    // TODO
-    val attributes = type.channelsList
-        .map { it.attribute }
-        .filter { it != Attribute.ATTRIBUTE_UNSPECIFIED && it != Attribute.UNRECOGNIZED }
-        .distinct()
+    val attributes = attributesOf(type.channelsList)
 
     // 2. Virtual Dimmer: Wenn aktiv und noch kein physischer INTENSITY-Kanal existiert, an den Anfang setzen
     return if (virtualDimmer && Attribute.ATTRIBUTE_INTENSITY !in attributes) {
@@ -52,57 +47,52 @@ fun controllableAttributes(type: FixtureType, virtualDimmer: Boolean): List<Attr
  *  - Nur Patches mit [isOutputPatch] UND vorhandenem Fixture-Typ, in der Reihenfolge von `show.patchList`.
  *  - Pro Patch: patchId, name, universe und address UNVERÄNDERT aus der Show (Show-Nummern, einsbasiert).
  *  - Pro Attribut aus [controllableAttributes]: Name über [AttributeNames.nameOf], Wert =
- *    `valueOf(patchId, attribute)` wenn nicht null, sonst Standardwert des Kanals
+ *    `valueOf(patchId, zelle, attribute)` wenn nicht null, sonst Standardwert des Kanals
  *    (`defaultValue / maxRawValue(kanal)`, Kanal = erster mit diesem Attribut), sonst 0.
  *    Immer auf 0.0..1.0 begrenzt. Virtual-Dimmer ohne Kanal: 0.
+ *  - Pixel-Fixtures: je SubFixtureDef eine CellView, in der Reihenfolge des Typs.
  *  - Leere Show -> `show_view` ohne Fixtures (trotzdem gesetztes oneof!).
  */
-fun buildShowView(show: Showfile, valueOf: (patchId: Int, attribute: Attribute) -> Float?): MasterToGui {
-    // TODO: MasterToGui.newBuilder().setShowView(ShowView.newBuilder()....) mit den Java-Buildern
-    //       (FixtureView, AttributeView aus archx.guilink.proto). Die Kotlin-DSL geht auch, aber
-    //       bei oneof-Feldern mit gleichnamiger Funktion (showView = showView { }) bleibt es lesbarer mit Buildern.
-
+fun buildShowView(show: Showfile, valueOf: (patchId: Int, cell: Int, attribute: Attribute) -> Float?): MasterToGui {
     val fixtureTypesById = show.fixtureTypesList.associateBy { it.id }
     val showViewBuilder = ShowView.newBuilder()
 
     for (patch in show.patchList) {
-        if(!isOutputPatch(patch)) {
-            continue
-        }
+        if (!isOutputPatch(patch)) continue
+        val fixtureType = fixtureTypesById[patch.fixtureTypeId] ?: continue
 
-        val fixtureType = fixtureTypesById[patch.fixtureTypeId]
-            ?: continue
+        fun views(cell: Int, channels: List<ChannelDef>, attributes: List<Attribute>): List<AttributeView> =
+            attributes.mapNotNull { attribute ->
+                val name = AttributeNames.nameOf(attribute) ?: return@mapNotNull null
+                val value = valueOf(patch.id, cell, attribute) ?: defaultValue(channels, attribute)
+                AttributeView.newBuilder().setName(name).setValue(value.coerceIn(0f, 1f)).build()
+            }
 
         val fixtureBuilder = FixtureView.newBuilder()
             .setPatchId(patch.id)
             .setName(patch.name)
             .setUniverse(patch.universe)
             .setAddress(patch.address)
-
-        for (attribute in controllableAttributes(fixtureType, patch.virtualDimmer)) {
-            val attrName = AttributeNames.nameOf(attribute) ?: continue
-
-            val rawValue = valueOf(patch.id, attribute)?: run {
-                val firstChannel = fixtureType.channelsList.firstOrNull {it.attribute == attribute }
-                if (firstChannel != null) {
-                    firstChannel.defaultValue.toFloat() / maxRawValue(firstChannel)
-                }
-                else{
-                    0f
-                }
-            }
-
-            fixtureBuilder.addAttributes(
-                AttributeView.newBuilder()
-                .setName(attrName)
-                .setValue(rawValue.coerceIn(0f, 1f))
-                    .build()
+            .addAllAttributes(views(0, fixtureType.channelsList, controllableAttributes(fixtureType, patch.virtualDimmer)))
+        for (cell in fixtureType.subFixturesList) {
+            fixtureBuilder.addCells(
+                CellView.newBuilder().setIndex(cell.index).setName(cell.name)
+                    .addAllAttributes(views(cell.index, cell.channelsList, attributesOf(cell.channelsList))),
             )
         }
-
-        showViewBuilder.addFixtures(fixtureBuilder.build())
+        showViewBuilder.addFixtures(fixtureBuilder)
     }
     return MasterToGui.newBuilder()
         .setShowView(showViewBuilder.build())
         .build()
+}
+
+private fun attributesOf(channels: List<ChannelDef>): List<Attribute> = channels
+    .map { it.attribute }
+    .filter { it != Attribute.ATTRIBUTE_UNSPECIFIED && it != Attribute.UNRECOGNIZED }
+    .distinct()
+
+private fun defaultValue(channels: List<ChannelDef>, attribute: Attribute): Float {
+    val channel = channels.firstOrNull { it.attribute == attribute } ?: return 0f
+    return channel.defaultValue.toFloat() / maxRawValue(channel)
 }

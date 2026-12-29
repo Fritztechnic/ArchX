@@ -60,6 +60,14 @@ message FixtureView {
   uint32 universe = 3;
   uint32 address = 4;
   repeated AttributeView attributes = 5;
+  repeated CellView cells = 6;   // nur bei Pixel-Fixtures
+}
+
+// Eine einzeln steuerbare Zelle; index gehört in das cell-Feld der Befehle.
+message CellView {
+  uint32 index = 1;
+  string name = 2;
+  repeated AttributeView attributes = 3;
 }
 
 message AttributeView {
