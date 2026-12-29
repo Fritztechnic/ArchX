@@ -33,6 +33,7 @@ message GuiToMaster {
     Fragment fragment = 17;
     ShowRequest show_request = 18;
     ListShows list_shows = 19;
+    OutputSettings set_output = 20;
   }
 }
 
@@ -208,6 +209,18 @@ message PatchData {
   bool invert_tilt = 9;
 }
 
+// Wohin die DMX-Ausgabe sendet. Die Antwort ist OutputState. Gehört zum Rechner, nicht zur Show.
+message OutputSettings {
+  enum Protocol {
+    ART_NET = 0;
+    SACN = 1;
+  }
+  Protocol protocol = 1;
+  string target_ip = 2;      // IPv4, ein Gerät oder ein ganzes Netz (Broadcast); leer nur bei SACN: Multicast
+  string interface_ip = 3;   // nur Multicast: Adresse der Netzwerkkarte, leer = das System wählt
+  uint32 priority = 4;       // nur SACN: 0..200, der höchste Sender gewinnt
+}
+
 // ---------------------------------------------------------------- Master -> GUI
 message MasterToGui {
   oneof msg {
@@ -223,6 +236,7 @@ message MasterToGui {
     ShowList show_list = 10;         // Antwort auf ListShows
     ShowOpened show_opened = 11;     // Ergebnis von ShowRequest
     FixtureLibrary fixture_library = 12;
+    OutputState output_state = 13;   // nach dem Verbinden, bei Änderung und als Antwort auf set_output
   }
 }
 
@@ -341,6 +355,21 @@ message ShowOpened {
 // Ein Fixture darf sie im Patch wie jeden anderen Typ benutzen, der Typ wandert dann in die Show.
 message FixtureLibrary {
   repeated FixtureTypeView types = 1;
+}
+
+// Stand der DMX-Ausgabe, so wie ihn das Programm meldet, das sendet.
+message OutputState {
+  bool connected = 1;             // false: dieses Programm läuft nicht oder ist nicht erreichbar
+  OutputSettings settings = 2;    // was gerade gilt; fehlt, wenn es davon nichts erzählt
+  string error = 3;               // leer = die letzte Änderung hat geklappt
+  bool failing = 4;               // das System nimmt gerade keine Pakete an
+  repeated NetworkCard cards = 5; // eingeschaltete Netzwerkkarten
+}
+
+message NetworkCard {
+  string name = 1;
+  string address = 2;
+  string broadcast = 3;           // erreicht alle Geräte in diesem Netz
 }
 
 message ShowSaved {
