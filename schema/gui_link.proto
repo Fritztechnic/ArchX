@@ -32,10 +32,17 @@ message MasterToGui {
   oneof msg {
     ShowView show_view = 1;          // kompletter Stand, direkt nach dem Verbinden
     ValueChanged value_changed = 2;  // ein Wert hat sich geändert (z. B. durch ein Pult)
+    ShowViewPart show_view_part = 3; // Fortsetzung der show_view davor (große Shows)
   }
 }
 
 message ShowView {
+  repeated FixtureView fixtures = 1;
+}
+
+// Eine Nachricht fasst höchstens 65 536 Bytes. Passt die Sicht nicht hinein, folgen auf die ShowView
+// so viele Teile wie nötig. Ihre Fixtures gehören ans Ende der Liste.
+message ShowViewPart {
   repeated FixtureView fixtures = 1;
 }
 

@@ -28,7 +28,7 @@ import java.net.Socket
  *  - Wirft der Handler, wird das abgefangen: die Verbindung bleibt offen.
  *  - Ein angefangener Rahmen einer abgebrochenen Verbindung wird verworfen (neuer FrameDecoder je Verbindung).
  *  - [send] schickt eine Nachricht an die aktive Verbindung; false, wenn keine besteht oder das Schreiben
- *    fehlschlägt. Schreiben nie gleichzeitig aus zwei Threads (Rahmen dürfen sich nicht vermischen).
+ *    fehlschlägt. Eine zu große ShowView geht in mehreren Rahmen raus ([splitForLink]). Schreiben nie gleichzeitig aus zwei Threads (Rahmen dürfen sich nicht vermischen).
  *  - [close] ist idempotent, kehrt zügig zurück (< 1 s, auch bei blockierten Reads/accept) und schließt alles.
  */
 class GuiLinkServer(
@@ -219,12 +219,16 @@ class GuiLinkServer(
     }
 
     private fun sendToSocket(target: Socket, message: MasterToGui): Boolean {
-        val encoded = FrameCodec.encode(message.toByteArray())
+        val frames = try {
+            splitForLink(message).map { FrameCodec.encode(it.toByteArray()) }
+        } catch (_: IllegalArgumentException) {
+            return false   // passt in keinen Rahmen
+        }
         return try {
             synchronized(writeLock) {
                 if (active !== target || closed) return false
                 val out = target.getOutputStream()
-                out.write(encoded)
+                for (frame in frames) out.write(frame)
                 out.flush()
                 true
             }

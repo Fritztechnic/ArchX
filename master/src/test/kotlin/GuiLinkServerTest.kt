@@ -317,4 +317,36 @@ class GuiLinkServerTest {
         threads.forEach { it.join(5000) }
         assertEquals(800, received)
     }
+
+    // Ab etwa 400 Fixtures passte die Sicht nicht in einen Rahmen: der Client flog raus und verband sich endlos neu.
+    @Test
+    fun aViewTooBigForOneFrameArrivesInParts() {
+        val fixtures = (1..3000).map { id ->
+            FixtureView.newBuilder().setPatchId(id).setName("Scheinwerfer $id").setUniverse(1 + id / 40).setAddress(1).build()
+        }
+        val big = MasterToGui.newBuilder().setShowView(ShowView.newBuilder().addAllFixtures(fixtures)).build()
+        assertTrue(big.serializedSize > FrameCodec.MAX_PAYLOAD_SIZE)
+        val server = startedServer()
+        val client = connect(server)
+        assertTrue(server.send(big))
+
+        val first = MasterToGui.parseFrom(client.readFrame()!!)
+        assertEquals(MasterToGui.MsgCase.SHOW_VIEW, first.msgCase)
+        val received = first.showView.fixturesList.toMutableList()
+        while (received.size < fixtures.size) received += MasterToGui.parseFrom(client.readFrame()!!).showViewPart.fixturesList
+        assertEquals(fixtures, received)
+        client.writeRaw(FrameCodec.encode(cmd(1, "Rot", 0.5f).toByteArray()))      // Verbindung lebt noch
+        assertTrue(awaitTrue { handler.commands.size == 1 })
+    }
+
+    @Test
+    fun aMessageThatFitsNoFrameIsRefusedAndTheConnectionStaysOpen() {
+        val server = startedServer()
+        val client = connect(server)
+        val huge = MasterToGui.newBuilder().setValueChanged(
+            archx.guilink.proto.ValueChanged.newBuilder().setAttribute("x".repeat(FrameCodec.MAX_PAYLOAD_SIZE)),
+        ).build()
+        assertFalse(server.send(huge))
+        assertFalse(client.waitForClose(200))
+    }
 }
