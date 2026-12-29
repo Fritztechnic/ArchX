@@ -155,7 +155,8 @@ fun validateShow(show: Showfile) {
     for (patch in patchList) {
         val type = typesById[patch.fixtureTypeId]
             ?: throw IllegalArgumentException("Unknown type ID ${patch.fixtureTypeId} at  Patch ${patch.id}")
-        if(patch.address + type.channelCount -1 > 512){
+        // Checked one by one: the sum of two huge numbers would overflow and look valid.
+        if(patch.address > 512 || type.channelCount > 512 || patch.address + type.channelCount - 1 > 512){
             throw IllegalArgumentException("Patch ${patch.id} address would overextend this Universes Limits")
         }
     }

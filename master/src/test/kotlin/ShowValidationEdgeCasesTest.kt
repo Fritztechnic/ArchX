@@ -169,4 +169,14 @@ class ShowValidationEdgeCasesTest {
         validateShow(withCell(cellIndex = 1, channelOffset = 7))
         assertFailsWith<IllegalArgumentException> { validateShow(withCell(cellIndex = 0, channelOffset = 7)) }
     }
+
+    @Test
+    fun hugeAddressDoesNotOverflowIntoAValidOne() {
+        val show = validShow()
+        val broken = show.copy {
+            patch.clear()
+            patch += show.patchList[0].copy { address = Int.MAX_VALUE }
+        }
+        assertFailsWith<IllegalArgumentException> { validateShow(broken) }
+    }
 }
