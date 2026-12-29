@@ -105,11 +105,13 @@ The Art-Net monitor and sender are development tools and are currently intended 
 ### Running the whole chain
 
 ```bash
-tools/archx.sh                             # Art-Net to this computer only
-tools/archx.sh --target-ip 192.168.1.50    # Art-Net to a node
+tools/archx.sh                             # DMX goes where the GUI last sent it, at first to this computer only
+tools/archx.sh --target-ip 192.168.1.50    # start with Art-Net to a node
 ```
 
 The script (Linux, WSL, macOS with Bash 4.3 or newer) builds what has changed and starts the submaster, the Master, and the GUI. Closing the GUI stops the others. Shows are stored in `~/.local/share/archx/shows`; the Master opens the one saved last. Fixture files of the [Open Fixture Library](https://open-fixture-library.org) placed in `~/.local/share/archx/libraries/ofl/<manufacturer>/` appear in the GUI when adding fixtures. ArchX does not download them. `tools/archx.sh --help` lists all options.
+
+Click the logo and open "DMX-Ausgabe" to choose the protocol (Art-Net or sACN) and the receivers while everything is running. The submaster remembers the choice for this computer in `~/.config/archx/dmx-output.txt`; it is not part of the show. A target on the command line takes precedence at the start.
 
 To start the parts by hand, build them first (`./gradlew installDist` in `master/`, `cargo build --release` in `interpreter/`, and the native build above). Then start the submaster and the Master, each in its own terminal:
 
@@ -119,7 +121,7 @@ To start the parts by hand, build them first (`./gradlew installDist` in `master
     --interpreter ./interpreter/target/release/archx-interpreter
 ```
 
-The show file must exist; `pack` from above creates one. The GUI can open the other shows of its folder. With `--show-dir` instead of `--show`, the Master opens the show saved last in that folder. Without either, it uses a built-in example show that is not saved. `--fixture-dir` names a folder of OFL fixtures and `--fixture-reader` the `ofl_library` program from the native build. `dmx_submaster --protocol sacn` sends sACN to the multicast group of each universe instead of Art-Net. Both programs explain their options with `--help`.
+The show file must exist; `pack` from above creates one. The GUI can open the other shows of its folder. With `--show-dir` instead of `--show`, the Master opens the show saved last in that folder. Without either, it uses a built-in example show that is not saved. `--fixture-dir` names a folder of OFL fixtures and `--fixture-reader` the `ofl_library` program from the native build. `dmx_submaster --protocol sacn` sends sACN to the multicast group of each universe instead of Art-Net, and `--settings FILE` lets it remember the output chosen in the GUI. Both programs explain their options with `--help`.
 
 ### CI
 
