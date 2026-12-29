@@ -1,8 +1,11 @@
 // Ende-zu-Ende-Tests für DmxSubmaster: TCP-Rahmen vom "Master" -> LinkServer -> DmxOutput -> UDP/Art-Net.
 // Der Master wird durch einen TcpClient ersetzt, das Art-Net-Ziel durch einen UdpReceiver (beides auf 127.0.0.1).
+#include <cstdlib>
+#include <filesystem>
 #include <memory>
 
 #include "../../include/link/dmx_submaster.h"
+#include "dmx_link.pb.h"
 #include "test_udp.h"
 
 using namespace archx::dmx::link;
@@ -222,6 +225,138 @@ TEST(golden_proto_vectors_reach_artnet_with_the_real_parser) {
     if (!r.sees(static_cast<std::uint16_t>(v.universe), v.fill))
       ARCHX_FAIL_AT("Vektor " + v.name + " kam nicht als Art-Net-Universum " + std::to_string(v.universe) + " an");
   }
+}
+
+namespace {
+Bytes changeTo(const OutputSettings& settings) {
+  DmxFrame change;
+  change.output = settings;
+  return framed(serializeDmxFrame(change));
+}
+OutputSettings artnet(const std::string& ip) { return {archx::DmxProtocol::kArtNet, ip, "", 100}; }
+
+// Wartet auf einen Stand, der pred erfüllt. Netzwerkkarten können sich jederzeit dazwischen melden.
+std::optional<archx::dmxlink::OutputStatus> statusWhere(TcpClient& c, const std::function<bool(const archx::dmxlink::OutputStatus&)>& pred) {
+  for (int i = 0; i < 20; ++i) {
+    const auto bytes = c.nextMessage();
+    archx::dmxlink::OutputStatus status;
+    if (!bytes || !status.ParseFromArray(bytes->data(), static_cast<int>(bytes->size()))) return std::nullopt;
+    if (pred(status)) return status;
+  }
+  return std::nullopt;
+}
+auto targetIs(const std::string& ip) {
+  return [ip](const archx::dmxlink::OutputStatus& s) { return s.settings().target_ip() == ip && s.error().empty(); };
+}
+
+struct SettingsFile {
+  std::filesystem::path dir;
+  SettingsFile() {
+    std::string pattern = (std::filesystem::temp_directory_path() / "archx-submaster-XXXXXX").string();
+    if (mkdtemp(pattern.data()) == nullptr) throw std::runtime_error("kein Ordner zum Testen");
+    dir = pattern;
+  }
+  ~SettingsFile() { std::filesystem::remove_all(dir); }
+  std::string path() const { return dir / "output.txt"; }
+};
+}  // namespace
+
+TEST(the_master_moves_the_output_and_hears_about_it) {
+  UdpReceiver rx;
+  SubmasterConfig cfg;
+  cfg.link_port = 0;
+  cfg.target_ip = "127.0.0.2";                    // dort hört niemand zu
+  cfg.artnet_port = rx.port();
+  DmxSubmaster sm(cfg);
+  sm.Start();
+  TcpClient c;
+  CHECK(c.connect(sm.link_port()));
+  CHECK(statusWhere(c, targetIs("127.0.0.2")).has_value());   // gleich nach dem Verbinden
+  CHECK(c.sendAll(wireMessage(0, 0x42)));
+  CHECK(!rx.next(200).has_value());
+
+  CHECK(c.sendAll(changeTo(artnet("127.0.0.1"))));
+  CHECK(statusWhere(c, targetIs("127.0.0.1")).has_value());
+  CHECK(rx.waitForPacket([](const ArtDmx& a) { return a.universe == 0 && allEqual(a.data, 0x42); }));  // ohne neuen Rahmen
+
+  CHECK(c.sendAll(changeTo(artnet("nirgends"))));
+  const auto refused = statusWhere(c, [](const auto& s) { return !s.error().empty(); });
+  CHECK(refused.has_value());
+  CHECK_EQ(refused->settings().target_ip(), std::string("127.0.0.1"));
+  rx.flush();
+  CHECK(rx.next(500).has_value());                // die Lampen bleiben an
+}
+
+TEST(a_missing_network_card_is_named_and_changes_nothing) {
+  Rig r(parseDmxFrame);
+  TcpClient c;
+  CHECK(c.connect(r.sm->link_port()));
+  CHECK(c.sendAll(changeTo({archx::DmxProtocol::kSacn, "", "192.0.2.1", 100})));   // Adresse nur für Dokumentation
+  const auto refused = statusWhere(c, [](const auto& s) { return !s.error().empty(); });
+  CHECK(refused.has_value() && refused->error().find("192.0.2.1") != std::string::npos);
+  CHECK(refused->settings().protocol() == archx::dmxlink::OutputSettings::ART_NET);
+}
+
+TEST(the_output_is_remembered_unless_the_command_line_names_one) {
+  SettingsFile file;
+  UdpReceiver rx;
+  SubmasterConfig cfg;
+  cfg.link_port = 0;
+  cfg.target_ip = "127.0.0.2";
+  cfg.artnet_port = rx.port();
+  cfg.settings_file = file.path();
+  {
+    DmxSubmaster sm(cfg);
+    sm.Start();
+    CHECK_EQ(sm.status().settings.target_ip, std::string("127.0.0.2"));
+    TcpClient c;
+    CHECK(c.connect(sm.link_port()));
+    CHECK(c.sendAll(changeTo(artnet("127.0.0.1"))));
+    CHECK(statusWhere(c, targetIs("127.0.0.1")).has_value());
+  }
+  {
+    DmxSubmaster sm(cfg);
+    sm.Start();
+    TcpClient c;
+    CHECK(c.connect(sm.link_port()));
+    CHECK(c.sendAll(wireMessage(0, 0x33)));
+    CHECK(rx.waitForPacket([](const ArtDmx& a) { return allEqual(a.data, 0x33); }));
+  }
+  cfg.output_given = true;
+  DmxSubmaster sm(cfg);
+  sm.Start();
+  CHECK_EQ(sm.status().settings.target_ip, std::string("127.0.0.2"));
+}
+
+TEST(a_remembered_card_that_is_gone_does_not_stop_the_start) {
+  SettingsFile file;
+  CHECK_EQ(SaveOutput(file.path(), {archx::DmxProtocol::kSacn, "", "192.0.2.1", 100}), std::string());
+  UdpReceiver rx;
+  SubmasterConfig cfg;
+  cfg.link_port = 0;
+  cfg.sacn_port = rx.port();
+  cfg.settings_file = file.path();
+  DmxSubmaster sm(cfg);
+  sm.Start();
+  CHECK(sm.status().settings.protocol == archx::DmxProtocol::kSacn);
+  CHECK(sm.status().settings.interface_ip.empty());
+  CHECK(sm.status().error.find("192.0.2.1") != std::string::npos);
+}
+
+TEST(the_master_hears_when_packets_do_not_go_out) {
+  SubmasterConfig cfg;
+  cfg.link_port = 0;
+  cfg.target_ip = "127.0.0.1";
+  cfg.artnet_port = 0;                            // dorthin kann nichts gesendet werden
+  DmxSubmaster sm(cfg);
+  sm.Start();
+  TcpClient c;
+  CHECK(c.connect(sm.link_port()));
+  CHECK(c.sendAll(wireMessage(0, 1)));
+  CHECK(waitFor([&] { return sm.SendErrors() > 0; }));
+  sm.Observe();
+  CHECK(sm.status().failing);
+  CHECK(statusWhere(c, [](const auto& s) { return s.failing(); }).has_value());
 }
 
 ARCHX_TEST_MAIN()

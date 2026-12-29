@@ -53,29 +53,27 @@ int main(int argc, char* argv[]) {
     }
 
     std::cout << "dmx_submaster running: Link 127.0.0.1:" << submaster.link_port() << ", ";
-    const auto& config = result.config;
-    if (config.protocol == archx::DmxProtocol::kSacn) {
-        std::cout << "sACN -> " << (config.target_ip.empty() ? "multicast" : config.target_ip) << ":" << config.sacn_port;
+    const auto started = submaster.status();
+    const auto& output = started.settings;
+    if (output.protocol == archx::DmxProtocol::kSacn) {
+        std::cout << "sACN -> " << (output.target_ip.empty() ? "multicast" : output.target_ip) << ":" << result.config.sacn_port;
     } else {
-        std::cout << "Art-Net -> " << config.target_ip << ":" << config.artnet_port;
+        std::cout << "Art-Net -> " << output.target_ip << ":" << result.config.artnet_port;
     }
     std::cout << std::endl; // flush: another program may wait for this line
+    if (!started.error.empty()) {
+        std::cerr << started.error << "\n";
+    }
 
     // Say once when sending starts to fail and once when it works again, not for every packet.
-    std::uint64_t sent = 0, errors = 0;
     bool failing = false;
     while (!g_stop.load(std::memory_order_relaxed)) {
         std::this_thread::sleep_for(100ms);
-        const auto new_sent = submaster.PacketsSent(), new_errors = submaster.SendErrors();
-        if (!failing && new_errors > errors) {
-            failing = true;
-            std::cerr << "DMX packets cannot be sent, still trying\n";
-        } else if (failing && new_errors == errors && new_sent > sent) {
-            failing = false;
-            std::cerr << "DMX packets are sent again\n";
+        submaster.Observe();
+        if (submaster.status().failing != failing) {
+            failing = !failing;
+            std::cerr << (failing ? "DMX packets cannot be sent, still trying\n" : "DMX packets are sent again\n");
         }
-        sent = new_sent;
-        errors = new_errors;
     }
 
     submaster.Stop();

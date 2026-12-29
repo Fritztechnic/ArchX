@@ -29,11 +29,14 @@ ParseResult ParseSubmasterArgs(int argc, const char* const* argv) {
     }
 
     if (arg == "--link-port" || arg == "--artnet-port" || arg == "--fps" || arg == "--target-ip" ||
-        arg == "--protocol" || arg == "--priority" || arg == "--interface-ip") {
+        arg == "--protocol" || arg == "--priority" || arg == "--interface-ip" || arg == "--settings") {
       if (i+1 >= argc) {
         return fail(arg, "Invalid Value Missing");
       }
       std::string_view val = argv[++i];
+      if (arg == "--protocol" || arg == "--target-ip" || arg == "--priority" || arg == "--interface-ip") {
+        r.config.output_given = true;
+      }
 
       if (arg == "--link-port" || arg == "--artnet-port") {
         int port = 0;
@@ -77,6 +80,11 @@ ParseResult ParseSubmasterArgs(int argc, const char* const* argv) {
           return fail(arg, "Must be within 0..200");
         }
         r.config.sacn_priority = static_cast<std::uint8_t>(priority);
+      }else if (arg == "--settings") {
+        if (val.empty()) {
+          return fail(arg, "Must not be empty");
+        }
+        r.config.settings_file = std::string(val);
       }else {  // --target-ip, --interface-ip
         std::string ip_str(val);
         in_addr addr{};

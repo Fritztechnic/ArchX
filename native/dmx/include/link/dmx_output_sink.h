@@ -5,6 +5,8 @@
 // in CMake kompiliert. Passe sie an deinen Stil an (z. B. "ArtNet/dmx_output.h").
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <utility>
 
 #include "../../ArtNet/dmx_output.h"
 #include "frame_sink.h"
@@ -23,15 +25,21 @@ namespace archx::dmx::link {
 // der Adapter braucht daher kein eigenes Lock.
 class DmxOutputSink : public FrameSink {
  public:
-  explicit DmxOutputSink(archx::DmxOutput& output) : output_(output) {}
+  // change: stellt die Ausgabe um, wenn der Master es verlangt.
+  explicit DmxOutputSink(archx::DmxOutput& output, std::function<void(const OutputSettings&)> change = nullptr)
+      : output_(output), change_(std::move(change)) {}
 
   void setFrame(std::uint16_t universe, const UniverseData& data) override;
+  void setOutput(const OutputSettings& settings) override {
+    if (change_) change_(settings);
+  }
 
   // Wie viele Rahmen der Adapter verworfen hat (Universum außerhalb des Bereichs oder DmxOutput lehnte ab).
   std::uint64_t rejectedFrames() const { return rejected_.load(); }
 
  private:
   archx::DmxOutput& output_;
+  std::function<void(const OutputSettings&)> change_;
   std::atomic<std::uint64_t> rejected_{0};
 };
 

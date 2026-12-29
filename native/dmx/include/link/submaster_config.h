@@ -16,6 +16,8 @@ struct SubmasterConfig {
   std::uint8_t sacn_priority = 100;       // 0..200, bei mehreren Sendern gewinnt der höchste Wert
   std::string sacn_interface;             // Adresse der Netzwerkkarte für Multicast; leer = das System wählt
   double frames_per_second = 44.0;        // Wiederholrate der Sendeschleife
+  std::string settings_file;              // merkt sich, wohin der Master die Ausgabe schickt; leer = nur bis zum Ende
+  bool output_given = false;              // die Ausgabe steht in der Kommandozeile, die gemerkte bleibt beim Start außen vor
 };
 
 struct ParseResult {
@@ -37,6 +39,8 @@ inline std::string SubmasterUsage() {
          "  --artnet-port N   Art-Net-UDP-Port, 1..65535          (Vorgabe 6454)\n"
          "  --priority N      sACN-Priorität, 0..200              (Vorgabe 100)\n"
          "  --interface-ip A  Netzwerkkarte für sACN-Multicast    (Vorgabe: das System wählt)\n"
+         "  --settings DATEI  merkt sich, was in der GUI als Ausgabe eingestellt wird, und beginnt damit\n"
+         "                    (nur ohne --protocol, --target-ip, --priority und --interface-ip)\n"
          "  --fps X           Wiederholrate, 1..100               (Vorgabe 44)\n"
          "  --help, -h        diese Hilfe\n";
 }

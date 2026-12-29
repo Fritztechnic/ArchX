@@ -130,4 +130,16 @@ TEST(a_failed_parse_is_not_ok_even_after_valid_options) {
   CHECK(!r.error.empty());
 }
 
+TEST(settings_name_a_file_and_the_command_line_output_is_noticed) {
+  ParseResult r = parse({"--settings", "/tmp/output.txt", "--artnet-port", "6455"});
+  CHECK(r.ok);
+  CHECK_EQ(r.config.settings_file, std::string("/tmp/output.txt"));
+  CHECK(!r.config.output_given);
+  for (auto args : {std::vector<std::string>{"--protocol", "sacn"}, {"--target-ip", "10.0.0.1"}, {"--priority", "5"}, {"--interface-ip", "10.0.0.1"}}) {
+    CHECK(parse(args).config.output_given);
+  }
+  expectError({"--settings"}, "--settings");
+  expectError({"--settings", ""}, "--settings");
+}
+
 ARCHX_TEST_MAIN()
