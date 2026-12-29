@@ -8,6 +8,7 @@ import archx.gui.guilink.GroupMasterData
 import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiLinkListener
 import archx.gui.guilink.MasterEvent
+import archx.gui.guilink.OutputSettings
 import archx.gui.guilink.PlayAction
 import archx.gui.guilink.ShowAction
 import archx.gui.guilink.Target
@@ -43,6 +44,13 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
     var folder by mutableStateOf<MasterEvent.ShowList?>(null)
         private set
 
+    /** Wohin die DMX-Ausgabe sendet. Null = der Master ist weg oder kann davon nichts erzählen. */
+    var output by mutableStateOf<MasterEvent.OutputState?>(null)
+        private set
+    /** Steht aus, bis die DMX-Ausgabe geantwortet hat. */
+    var wantedOutput by mutableStateOf<OutputSettings?>(null)
+        private set
+
     private var parts: Parts? = null
     private val inbox = ConcurrentLinkedQueue<(Parts) -> Unit>()
     private var now = 0L
@@ -76,7 +84,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
     fun attach(p: Parts) { parts = p }
 
     override fun onConnected() { inbox += ::connected }
-    override fun onDisconnected() { inbox += { p -> live = false; saving = false; p.model.setConnected(false); answer("Die Verbindung zum Master ist abgerissen") } }
+    override fun onDisconnected() { inbox += { p -> live = false; saving = false; p.model.setConnected(false); output = null; wantedOutput = null; answer("Die Verbindung zum Master ist abgerissen") } }
     override fun onEvent(event: MasterEvent) { inbox += { p -> take(p, event) } }
 
     private fun connected(p: Parts) {
@@ -109,6 +117,7 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
             is MasterEvent.ShowList -> folder = e
             is MasterEvent.ShowOpened -> opened(p, e)
             is MasterEvent.FixtureLibrary -> patch.offer(e.types)
+            is MasterEvent.OutputState -> outputChanged(p, e)
             is MasterEvent.PatchResult -> {
                 patch.answered(e.patch, e.error.isNotEmpty())
                 if (e.error.isNotEmpty()) p.say("Patch nicht übernommen: ${e.error}", true)
@@ -134,6 +143,29 @@ class MasterDesk(private val send: (GuiCommand) -> Boolean) : Desk, GuiLinkListe
         answer(e.error.ifEmpty { null })
         // was beim Warten liegen blieb
         if (live) catchUp(p)
+    }
+
+    private fun outputChanged(p: Parts, now: MasterEvent.OutputState) {
+        val before = output
+        output = now
+        val wanted = wantedOutput
+        when {
+            wanted != null && (now.settings == wanted || now.error.isNotEmpty() || !now.connected) -> {
+                wantedOutput = null
+                if (now.error.isEmpty() && now.connected) p.say("DMX-Ausgabe umgestellt", false)
+            }
+            before == null -> {}
+            // Beides sieht man am Pult sonst nur daran, dass die Lampen nicht mehr folgen
+            before.connected && !now.connected -> p.say("Die DMX-Ausgabe läuft nicht mehr", true)
+            !before.failing && now.failing -> p.say("Das Netzwerk nimmt kein DMX mehr an", true)
+        }
+    }
+
+    /** Schickt die DMX-Ausgabe woandershin. Null, wenn die Bitte raus ist, die Antwort steht danach in [output]. */
+    fun changeOutput(to: OutputSettings): String? {
+        if (!send(GuiCommand.SetOutput(to))) return "Keine Verbindung zum Master"
+        wantedOutput = to
+        return null
     }
 
     private fun answer(error: String?) { val done = changing ?: return; changing = null; done(error) }

@@ -46,6 +46,14 @@ data class FixtureTypeView(val id: Int, val manufacturer: String, val name: Stri
 /** Der ganze Patch und was sich patchen lässt. [nextId] ist die erste freie Id. */
 data class PatchView(val patch: List<PatchData>, val types: List<FixtureTypeView>, val nextId: Int)
 
+enum class OutputProtocol { ART_NET, SACN }
+
+/** Wohin die DMX-Ausgabe sendet. [target] leer = sACN-Multicast, dann ist [card] die Adresse der Netzwerkkarte oder leer (das System wählt). */
+data class OutputSettings(val protocol: OutputProtocol, val target: String, val card: String = "", val priority: Int = 100)
+
+/** An [broadcast] Geschicktes erreicht alle Geräte im Netz dieser Karte. */
+data class NetworkCard(val name: String, val address: String, val broadcast: String)
+
 enum class PlayAction { GO, BACK, GOTO, RELEASE, PAUSE, RESUME }
 
 /** Was der Master der GUI schickt. */
@@ -80,6 +88,9 @@ sealed interface MasterEvent {
     /** Gerätetypen zusätzlich zu denen aus [PatchView]. */
     data class FixtureLibrary(val types: List<FixtureTypeView>) : MasterEvent
 
+    /** Stand der DMX-Ausgabe. [settings] null = unbekannt, [error] leer = die letzte Änderung hat geklappt, [failing] = das Netzwerk nimmt nichts an. */
+    data class OutputState(val connected: Boolean, val settings: OutputSettings?, val error: String, val failing: Boolean, val cards: List<NetworkCard>) : MasterEvent
+
     /** Antwort auf [GuiCommand.SetPatch]. [error] leer = übernommen, [patch] gilt jetzt in jedem Fall. */
     data class PatchResult(val error: String, val patch: PatchView) : MasterEvent
 }
@@ -106,6 +117,7 @@ sealed interface GuiCommand {
     data class DeleteCueList(val list: Int) : GuiCommand
     data class SetConsoleData(val text: String) : GuiCommand
     data class SetPatch(val patch: List<PatchData>) : GuiCommand
+    data class SetOutput(val settings: OutputSettings) : GuiCommand
     data object SaveShow : GuiCommand
     data object ListShows : GuiCommand
     data class ShowRequest(val action: ShowAction, val name: String, val saveFirst: Boolean = false) : GuiCommand

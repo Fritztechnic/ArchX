@@ -14,6 +14,7 @@ import archx.guilink.proto.groupMaster
 import archx.guilink.proto.guiToMaster
 import archx.guilink.proto.highlight
 import archx.guilink.proto.listShows
+import archx.guilink.proto.outputSettings
 import archx.guilink.proto.patchData
 import archx.guilink.proto.playbackCommand
 import archx.guilink.proto.releaseValue
@@ -66,6 +67,10 @@ object GuiProto {
                         virtualDimmer = p.virtualDimmer; invertPan = p.invertPan; invertTilt = p.invertTilt
                     }
                 }
+            }
+            is GuiCommand.SetOutput -> setOutput = outputSettings {
+                protocol = archx.guilink.proto.OutputSettings.Protocol.valueOf(c.settings.protocol.name)
+                targetIp = c.settings.target; interfaceIp = c.settings.card; priority = c.settings.priority
             }
             GuiCommand.SaveShow -> saveShow = saveShow {}
             GuiCommand.ListShows -> listShows = listShows {}
@@ -153,6 +158,10 @@ object GuiProto {
             }
             MasterToGui.MsgCase.FIXTURE_LIBRARY -> MasterEvent.FixtureLibrary(proto.fixtureLibrary.typesList.map(::typeOf))
 
+            MasterToGui.MsgCase.OUTPUT_STATE -> proto.outputState.let { o ->
+                MasterEvent.OutputState(o.connected, if (o.hasSettings()) outputOf(o.settings) else null, o.error, o.failing, o.cardsList.map { NetworkCard(it.name, it.address, it.broadcast) })
+            }
+
             // Fortsetzungen und Stücke setzt der ShowViewAssembler zusammen; alles Weitere kennt die GUI nicht.
             else -> null
         }
@@ -181,6 +190,10 @@ object GuiProto {
         p.typesList.map(::typeOf),
         p.nextId,
     )
+
+    /** Null bei einem Protokoll, das erst eine neuere Fassung kennt. */
+    private fun outputOf(s: archx.guilink.proto.OutputSettings) =
+        OutputProtocol.entries.firstOrNull { it.name == s.protocol.name }?.let { OutputSettings(it, s.targetIp, s.interfaceIp, s.priority) }
 
     private fun typeOf(t: archx.guilink.proto.FixtureTypeView) = FixtureTypeView(t.id, t.manufacturer, t.name, t.mode, t.channelCount, t.attributesList.toList())
 }

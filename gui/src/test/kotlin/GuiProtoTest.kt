@@ -7,6 +7,9 @@ import archx.gui.guilink.FixtureTypeView
 import archx.gui.guilink.GuiCommand
 import archx.gui.guilink.GuiProto
 import archx.gui.guilink.MasterEvent
+import archx.gui.guilink.NetworkCard
+import archx.gui.guilink.OutputProtocol
+import archx.gui.guilink.OutputSettings
 import archx.gui.guilink.PatchData
 import archx.gui.guilink.PatchView
 import archx.gui.guilink.PlayAction
@@ -107,6 +110,18 @@ class GuiProtoTest {
     }
 
     @Test
+    fun theOutputTravelsBothWays() {
+        val settings = OutputSettings(OutputProtocol.SACN, "", "10.0.0.5", 120)
+        val sent = GuiToMaster.parseFrom(GuiProto.serialize(GuiCommand.SetOutput(settings))).setOutput
+        val answer = MasterToGui.newBuilder().apply {
+            outputStateBuilder.setConnected(true).setSettings(sent).setError("voll").setFailing(true).addCardsBuilder().setName("eth0").setAddress("10.0.0.5").broadcast = "10.0.0.255"
+        }.build()
+        assertEquals(MasterEvent.OutputState(true, settings, "voll", true, listOf(NetworkCard("eth0", "10.0.0.5", "10.0.0.255"))), GuiProto.parse(answer.toByteArray()))
+        val unknown = MasterToGui.newBuilder().apply { outputStateBuilder.settingsBuilder.protocolValue = 7 }.build()
+        assertEquals(MasterEvent.OutputState(false, null, "", false, emptyList()), GuiProto.parse(unknown.toByteArray()))
+    }
+
+    @Test
     fun everyCommandSetsItsMessage() {
         val v = value
         val expected = mapOf(
@@ -120,6 +135,7 @@ class GuiProtoTest {
             GuiCommand.DeleteCueList(1) to GuiToMaster.MsgCase.DELETE_CUE_LIST,
             GuiCommand.SetConsoleData("") to GuiToMaster.MsgCase.SET_CONSOLE_DATA,
             GuiCommand.SetPatch(emptyList()) to GuiToMaster.MsgCase.SET_PATCH,
+            GuiCommand.SetOutput(OutputSettings(OutputProtocol.SACN, "")) to GuiToMaster.MsgCase.SET_OUTPUT,
             GuiCommand.SaveShow to GuiToMaster.MsgCase.SAVE_SHOW,
         )
         for ((command, case) in expected) assertEquals(case, GuiToMaster.parseFrom(GuiProto.serialize(command)).msgCase, "$command")
