@@ -31,8 +31,11 @@ fun paramGroup(attribute: String): ParamGroup {
  * Was von Hand gesetzt wurde. Jeder Wert merkt sich, was darunter gilt; [clear] und [release] stellen das wieder her.
  * Laufende Cues schreiben über [feed] und ändern so nur, was unter dem Programmer liegt.
  * Dimmer laufen über den [GrandMaster], hier steht immer der Wert davor.
+ *
+ * Mit [desk] hält der Master die Werte über seine Cuelisten und lässt sie beim Freigeben wieder darauf zurückfallen.
+ * Hier stehen sie dann alle in [center], und im Model steht, was der Master meldet.
  */
-class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster) {
+class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster, private val desk: Desk? = null) {
     private val before = mutableStateMapOf<Channel, Float>()
 
     // mit Effekt ist die Ausgabe in Bewegung, der eingestellte Wert steht dann hier
@@ -44,6 +47,10 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     /** Blind: der Programmer ändert nichts am Licht. Seine Werte stehen dann alle in [center]. */
     var blind by mutableStateOf(false)
+        private set
+
+    /** Was gerade als Highlight leuchtet. */
+    var highlighted by mutableStateOf(emptySet<Int>())
         private set
 
     // was ohne Highlight ausgegeben würde
@@ -73,6 +80,11 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     fun changeBlind(on: Boolean) {
         if (on == blind) return
+        if (desk != null) {
+            blind = on
+            for (k in before.keys.toList()) if (on) desk.release(k) else tell(k)
+            return
+        }
         if (on) {
             for (k in before.keys) if (k !in center) center[k] = level(k.first, k.second)
             blind = true
@@ -103,7 +115,7 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
         before.getOrPut(k) { level(id, attribute) }
         val v = value.coerceIn(0f, 1f)
         if (ref == null) refs.remove(k) else refs[k] = ref
-        if (k in effects || blind) center[k] = v else write(k, v)
+        if (desk != null) { center[k] = v; tell(k) } else if (k in effects || blind) center[k] = v else write(k, v)
     }
 
     /** Alle um denselben Betrag verschieben, Unterschiede bleiben. */
@@ -121,6 +133,11 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
         if (!exists(id, attribute)) return
         edits++
         val k = id to attribute
+        if (desk != null) {
+            if (fx == null) effects.remove(k) ?: return else { val v = level(id, attribute); before.getOrPut(k) { v }; center[k] = v; effects[k] = fx }
+            tell(k)
+            return
+        }
         if (fx == null) { effects.remove(k) ?: return; if (!blind) center.remove(k)?.let { write(k, it) }; return }
         val v = level(id, attribute)
         before.getOrPut(k) { v }
@@ -130,7 +147,7 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     /** Ein Bild der laufenden Effekte ausgeben. */
     fun tick(beat: Double) {
-        if (blind) return
+        if (blind || desk != null) return
         for ((k, fx) in effects.toMap()) center[k]?.let { write(k, (it + fx.offset(beat)).coerceIn(0f, 1f)) }
     }
 
@@ -144,11 +161,12 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
     fun remap(f: (PresetRef) -> PresetRef) {
         edits++
         for ((k, r) in refs.toMap()) refs[k] = f(r)
+        resend()
     }
 
     fun release(ids: Collection<Int>, attributes: Collection<String>) {
         edits++
-        for (id in ids) for (a in attributes) { val k = id to a; before.remove(k)?.let { drop(k); write(k, it) } }
+        for (id in ids) for (a in attributes) { val k = id to a; before.remove(k)?.let { drop(k); fall(k, it) } }
     }
 
     /** Leert den Programmer. Der Rückgabewert setzt alles wieder so, wie es war. */
@@ -157,13 +175,15 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
         val old = before.toMap()
         edits++
         before.clear(); center.clear(); effects.clear(); refs.clear()
-        for ((k, v) in old) write(k, v)
+        for ((k, v) in old) fall(k, v)
         return { load(now) }
     }
 
     /** [ids] hell und weiß zeigen, um sie auf der Bühne zu finden. Mit einer leeren Menge ist alles wieder wie vorher. */
     fun highlight(ids: Set<Int>) {
-        val want = ids.flatMapTo(HashSet()) { id -> litAttributes.filter { exists(id, it) }.map { id to it } }
+        highlighted = ids
+        if (desk != null) { desk.touch(); return }
+        val want = ids.flatMapTo(HashSet()) { id -> GrandMaster.WHITE.filter { exists(id, it) }.map { id to it } }
         for (k in lit.keys.toList()) if (k !in want) lit.remove(k)?.let { emit(k, it) }
         for (k in want) if (k !in lit) { lit[k] = output(k); emit(k, 1f) }
     }
@@ -178,11 +198,37 @@ class Programmer(private val model: FaderPanelModel, private val gm: GrandMaster
 
     private fun output(k: Channel): Float = if (k.second == GrandMaster.DIMMER) gm.shown(k.first) else model.valueOf(k.first, k.second) ?: 0f
 
+    /** Was unter dem freigegebenen Wert liegt, weiß mit [desk] nur der Master. */
+    private fun fall(k: Channel, v: Float) { if (desk != null) desk.release(k) else write(k, v) }
+
+    private fun tell(k: Channel) {
+        if (blind) return
+        val v = center[k] ?: return
+        // schon zeigen, der Master meldet feste Werte nicht zurück
+        if (k !in effects) model.onRemoteValueChanged(k.first, k.second, v)
+        desk?.hold(k, Look(v, effects[k], refs[k]))
+    }
+
+    /** Steht hier ein fester Wert, zählt nicht, was der Master dazu meldet: es kann nur älter sein. */
+    internal fun holds(id: Int, attribute: String) = (id to attribute).let { it in before && it !in effects } && !blind
+
+    /** Nach einer neuen Übersicht vom Master wieder die eigenen Werte zeigen. */
+    internal fun reassert() { if (!blind) for (k in before.keys) if (k !in effects) center[k]?.let { model.onRemoteValueChanged(k.first, k.second, it) } }
+
+    /** Dem Master alles sagen, was hier steht. */
+    internal fun resend() { if (desk != null) for (k in before.keys.toList()) tell(k) }
+
+    /** Stand des Masters übernehmen. */
+    internal fun adopt(looks: Map<Channel, Look>) {
+        blind = false
+        edits++
+        for (map in listOf(before, center, effects, refs)) map.clear()
+        for ((k, l) in looks) if (exists(k.first, k.second)) { before[k] = l.value; center[k] = l.value; l.fx?.let { effects[k] = it }; l.ref?.let { refs[k] = it } }
+    }
+
     private fun write(k: Channel, v: Float) { if (k in lit) lit[k] = v else emit(k, v) }
 
     private fun emit(k: Channel, v: Float) {
         if (k.second == GrandMaster.DIMMER) gm.setBase(listOf(k.first), v) else model.setValueFromUser(k.first, k.second, v)
     }
-
-    private companion object { val litAttributes = listOf(GrandMaster.DIMMER, "Red", "Green", "Blue", "White") }
 }
